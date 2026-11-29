@@ -81,7 +81,7 @@
 
 ## 与本项目的对照
 
-总体结论：3 项实质重合（Markdown 文档、单文件 `.md` 导入、本地优先存储），4 项部分重合（组织维度、删除策略、列表能力、检索），对方独有的能力集中在同步与生态一侧，共 6 类。
+总体结论：3 项实质重合（Markdown 文档、单文件 `.md` 导入、本地优先存储），3 项部分重合（组织维度、删除策略、列表能力），对方独有的能力集中在同步与生态一侧，共 6 类。
 
 ### 实质重合
 
@@ -98,15 +98,6 @@
 | 单级分类（`categories` 表） | 笔记本（`Folder.parent_id` 可嵌套）+ 标签（多对多） | 本项目是单层容器，一个文档归属一个分类或未分类；对方是「树形容器 + 平级标签」双维度，同一笔记可同时属于一个笔记本和多个标签。组织表达力不同，不是同一模型 |
 | 文档删除（`documents/service.py:delete_document`） | `deleted_time` 软删除 + 回收站 + 清空 | 双方均为软删除，差异在清理方式：对方提供独立「清空回收站」命令并区分正常/回收站查询；本项目 `delete_document` 写 `deleted_at`，`purge_document` 逐篇物理删除，无批量清空 |
 | 文档列表（`documents/service.py:list_documents`） | 笔记列表 | 本项目按 `deleted_at` 区分正常与回收站，支持 `sort_by`/`sort_dir` 与分类维度筛选；对方另有多选与键盘操作、可配置列，列表层的交互深度仍高于本项目 |
-| 题库检索（阶段三规划 `questions/list` 按文档/章节/题型筛选） | 全文搜索 + 标签筛选 | 本项目的筛选建立在关联表的精确匹配上（`document_id`、`section_anchor`、`type`）；对方是全文索引 + 标签，可跨内容命中。输入与目标都不同 |
-
-### 无对应
-
-| 本项目能力 | 说明 |
-| --- | --- |
-| 题目实体与三种题型 | 对方没有题目、选项、标准答案的概念 |
-| 题目与文档/章节的双向关联 | 对方笔记之间可互相链接，但没有「题目 → 章节」这种跨实体、带锚点的结构化关联 |
-| 做题巩固（阶段三规划） | 对方没有练习或复习机制 |
 
 ### 对方独有
 
@@ -119,7 +110,7 @@
 | 平台 | Windows / Linux / macOS / Android / iOS 全覆盖，CLI 与便携版 |
 | 扩展 | 插件与主题体系 |
 
-未做总体优劣判断：对方是跨设备同步的通用笔记工具，本项目是单机「文档 + 题库」闭环，评价维度不重合。
+未做总体优劣判断：对方是跨设备同步的通用笔记工具，本项目是单机文档知识库，评价维度不重合。
 
 ### 形态对比
 
@@ -136,11 +127,11 @@
 
 | 方向 | 可行性 | 说明 |
 | --- | --- | --- |
-| 回收站保留期提示 | 高 | 对方需用户手动清空，不自动清理。本项目按同样策略，管理视图的回收站为空态文案已说明「删除的文档会先放在这里」，但未在任何位置声明不自动清理 |
-| 标签（多对多） | 中 | 需新增两张表与筛选 UI。`v1.md` 已把题目元数据与多级组织列为暂缓，标签属同一维度，建议题库落地后再评估 |
+| 回收站保留期提示 | 高 | 对方需用户手动清空，不自动清理。本项目服务端同样不自动清理，但回收站界面已随管理视图移除，当前没有可以承载该提示的位置 |
+| 标签（多对多） | 中 | 需新增两张表与筛选 UI。`v1.md` 已把多级组织列为暂缓，标签属同一维度，需先明确组织维度是否推进 |
 | 全文搜索 | 中 | SQLite FTS5 可用；`v1.md` 列为暂缓项，且需与章节锚点同步维护，本轮不做 |
 
-软删除、列表多选批量与多字段排序本项目已具备，不列为待借鉴方向。
+软删除与多字段排序在服务端已具备；列表多选、批量操作及其界面随管理视图移除，不列为待借鉴方向。
 
 不建议照搬的部分：
 
@@ -161,6 +152,6 @@
 - 笔记本模型（`parent_id`、`deleted_time`）：https://raw.githubusercontent.com/laurent22/joplin/dev/packages/lib/models/Folder.ts
 - 列表多选：https://raw.githubusercontent.com/laurent22/joplin/dev/packages/app-desktop/gui/NoteList/NoteList2.tsx
 - 回收站清空命令：https://api.github.com/repos/laurent22/joplin/contents/packages/app-desktop/commands（`emptyTrash.ts`、`restoreNoteRevision.ts`）
-- 本项目侧事实：`backend/src/qmark/modules/documents/models.py`、`backend/src/qmark/modules/documents/service.py`、`backend/src/qmark/modules/categories/models.py`、`backend/src/qmark/modules/links/models.py`、`docs/v1.md`、`docs/DESIGN.md`
+- 本项目侧事实：`backend/src/qmark/modules/documents/models.py`、`backend/src/qmark/modules/documents/service.py`、`backend/src/qmark/modules/categories/models.py`、`docs/v1.md`、`docs/DESIGN.md`
 
 未核实项：批量移动到笔记本、批量打标签的具体命令入口（只核实了多选状态数组与 `emptyTrash`）；`sqlite-vec` 的实际启用范围；UI 交互细节（未运行对方应用）。

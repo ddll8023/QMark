@@ -1,7 +1,7 @@
 [project]
 name = "qmark"
 version = "0.1.0"
-description = "个人知识库与题库系统后端"
+description = "个人知识库系统后端"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115",

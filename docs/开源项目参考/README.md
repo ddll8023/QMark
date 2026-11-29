@@ -16,5 +16,5 @@
 
 | 项目 | 仓库 | 定位 | 与本项目的关系 | 明细 |
 | --- | --- | --- | --- | --- |
-| SiYuan 思源笔记 | `siyuan-note/siyuan` | 隐私优先的个人知识管理系统，块级引用与 Markdown 所见即所得 | 组织形态最接近：Markdown 文档 + 大纲 + 结构化关联；差异在它是多级文档树与块模型，本项目是单级分类与整篇文档 | [siyuan.md](siyuan.md) |
-| Joplin | `laurent22/joplin` | 离线优先的 Markdown 笔记与待办应用，多端同步 | 列表管理最接近：多选、批量、多字段排序、回收站；本项目目前无批量与可恢复删除 | [joplin.md](joplin.md) |
+| SiYuan 思源笔记 | `siyuan-note/siyuan` | 隐私优先的个人知识管理系统，块级引用与 Markdown 所见即所得 | 组织形态最接近：Markdown 文档 + 章节大纲；差异在它是多级文档树与块模型，本项目是单级分类与整篇文档 | [siyuan.md](siyuan.md) |
+| Joplin | `laurent22/joplin` | 离线优先的 Markdown 笔记与待办应用，多端同步 | 列表管理最接近：多选、批量、多字段排序、回收站；本项目服务端保留软删除与排序参数，前端只有单文档视图 | [joplin.md](joplin.md) |

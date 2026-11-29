@@ -1,4 +1,4 @@
-/** 知识库视图状态：分类与文档加载、正文草稿、关联题目；文档与题目各自持有请求序号以隔离竞态。 */
+/** 知识库视图状态：分类与文档加载、正文草稿；文档请求持有序号以隔离竞态。 */
 import { computed, ref } from 'vue'
 import { AppError } from '../api/client.js'
 import * as api from '../api/workspace.js'
@@ -10,15 +10,12 @@ export function useLibrary() {
   const currentDocument = ref(null)
   const draft = ref('')
   const title = ref('')
-  const questions = ref([])
-  const questionScope = ref('document')
   const activeAnchor = ref(null)
   const status = ref('idle')
   const error = ref(null)
   const saving = ref(false)
 
   let docToken = 0
-  let questionToken = 0
 
   const dirty = computed(() => {
     if (!currentDocument.value) return false
@@ -26,8 +23,6 @@ export function useLibrary() {
       draft.value !== (currentDocument.value.content || '') || title.value !== currentDocument.value.title
     )
   })
-
-  const headingCount = computed(() => currentDocument.value?.headings?.length || 0)
 
   function fail(exc, token, target) {
     if (token !== docToken || exc?.kind === 'cancelled') return
@@ -58,19 +53,6 @@ export function useLibrary() {
     }
   }
 
-  async function loadQuestions() {
-    if (!currentDocument.value) return
-    const token = ++questionToken
-    const anchor = questionScope.value === 'section' ? activeAnchor.value : null
-    try {
-      const data = await api.fetchQuestions({ documentId: currentDocument.value.id, sectionAnchor: anchor })
-      if (token !== questionToken) return
-      questions.value = data || []
-    } catch (exc) {
-      if (token === questionToken) questions.value = []
-    }
-  }
-
   async function selectDocument(id) {
     const token = ++docToken
     status.value = 'loading'
@@ -83,24 +65,14 @@ export function useLibrary() {
       title.value = data.title
       activeAnchor.value = null
       status.value = 'success'
-      await loadQuestions()
     } catch (exc) {
       fail(exc, token, status)
     }
   }
 
-  async function setQuestionScope(scope) {
-    questionScope.value = scope
-    await loadQuestions()
-  }
-
-  /**
-   * 更新当前章节；滚动同步只改高亮，不重新拉取关联题目，
-   * 避免阅读时代码路径随滚动反复请求。
-   */
-  async function setActiveAnchor(anchor, { loadQuestions: shouldLoad = true } = {}) {
+  /** 更新大纲高亮对应的当前章节。 */
+  function setActiveAnchor(anchor) {
     activeAnchor.value = anchor
-    if (shouldLoad && questionScope.value === 'section') await loadQuestions()
   }
 
   async function saveDocument() {
@@ -162,20 +134,6 @@ export function useLibrary() {
     }
   }
 
-  /** 把当前文档移到指定分类；categoryId 为 null 表示未分类。 */
-  async function moveDocument(categoryId) {
-    if (!currentDocument.value) return false
-    try {
-      const data = await api.updateDocument({ id: currentDocument.value.id, category_id: categoryId })
-      currentDocument.value = { ...currentDocument.value, category_id: data.category_id }
-      await loadDocuments(currentCategoryId.value)
-      return true
-    } catch (exc) {
-      error.value = exc?.message || '移动失败'
-      return false
-    }
-  }
-
   const categoryName = computed(() => {
     const id = currentDocument.value?.category_id
     if (!id) return '未分类'
@@ -189,24 +147,18 @@ export function useLibrary() {
     currentDocument,
     draft,
     title,
-    questions,
-    questionScope,
     activeAnchor,
     status,
     error,
     saving,
     dirty,
-    headingCount,
     categoryName,
     loadCategories,
     loadDocuments,
     selectDocument,
-    loadQuestions,
-    setQuestionScope,
     setActiveAnchor,
     saveDocument,
     createNewDocument,
     importFile,
-    moveDocument,
   }
 }

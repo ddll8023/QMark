@@ -9,7 +9,7 @@
 | 关键文件 | 全局作用 | 何时读取 |
 | :--- | :--- | :--- |
 | `backend/src/qmark/main.py` | 创建 FastAPI 应用、注册异常映射、挂载 `/api` 聚合路由、启动时建表 | 入口行为、全局异常处理或建表时机变更时 |
-| `backend/src/qmark/api/router.py` | 聚合 categories/documents/questions/links 四个模块路由 | 新增或调整模块路由挂载时 |
+| `backend/src/qmark/api/router.py` | 聚合 categories/documents 两个模块路由 | 新增或调整模块路由挂载时 |
 | `frontend/src/main.js` | 挂载 Vue 应用，引入全局令牌与 KaTeX 样式 | 前端入口或全局样式装配变更时 |
 
 ## config-and-db：配置与数据库会话（共享）
@@ -42,10 +42,9 @@
 
 | 关键文件 | 共同职责 | 必要使用范围 |
 | :--- | :--- | :--- |
-| `frontend/src/api/workspace.js` | 分类、文档（含回收站）、题目的 POST 端点封装与 DTO 映射 | 组件需要请求后端能力时 |
-| `frontend/src/composables/useLibrary.js` | 知识库视图状态：分类/文档列表、当前文档、草稿、关联题、加载与保存流程 | 知识库视图读写状态或处理请求竞态时 |
-| `frontend/src/composables/useAdmin.js` | 管理视图状态：全量文档、筛选排序、多选集合与批量动作 | 管理视图需要派生列表或批量操作时 |
-| `frontend/src/composables/useConfirm.js`、`useToast.js`、`useActionMenu.js` | 全局确认框、轻提示队列与行内菜单状态 | 需要不可逆操作确认、操作回执或锚定菜单时 |
+| `frontend/src/api/workspace.js` | 分类列表与文档读写的 POST 端点封装与 DTO 映射 | 组件需要请求后端能力时 |
+| `frontend/src/composables/useLibrary.js` | 知识库视图状态：分类/文档列表、当前文档、草稿、加载与保存流程 | 知识库视图读写状态或处理请求竞态时 |
+| `frontend/src/composables/useConfirm.js`、`useToast.js` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
 
 `draft` 是编辑期内存副本，切换文档或分类前需经确认才丢弃；权威数据仍在 SQLite。

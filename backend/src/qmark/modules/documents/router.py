@@ -21,23 +21,16 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 def list_documents(
     payload: DocumentFilterRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """按分类、回收站视图与排序返回文档，附带关联题目数量。"""
+    """按分类、回收站视图与排序返回文档。"""
     documents = service.list_documents(session, payload)
-    counts = service.question_counts(session, [item.id for item in documents])
-    return success(
-        [
-            service.document_to_out(item, counts.get(item.id, 0)).model_dump()
-            for item in documents
-        ]
-    )
+    return success([service.document_to_out(item).model_dump() for item in documents])
 
 
 @router.post("/detail", summary="文档详情")
 def get_document(payload: DocumentIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """返回文档原文、章节大纲与关联题目数量。"""
+    """返回文档原文与章节大纲。"""
     document = service.get_document(session, payload.id)
-    counts = service.question_counts(session, [document.id])
-    return success(service.document_to_out(document, counts.get(document.id, 0)).model_dump())
+    return success(service.document_to_out(document).model_dump())
 
 
 @router.post("/create", summary="新建文档")
@@ -58,7 +51,7 @@ def update_document(
 
 @router.post("/delete", summary="移入回收站")
 def delete_document(payload: DocumentIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """把文档移入回收站，保留关联记录。"""
+    """把文档移入回收站，保留原文以便恢复。"""
     service.delete_document(session, payload.id)
     return success()
 
@@ -76,13 +69,12 @@ def delete_documents(
 def restore_document(payload: DocumentIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
     """恢复文档；原分类不存在时落为未分类。"""
     document = service.restore_document(session, payload.id)
-    counts = service.question_counts(session, [document.id])
-    return success(service.document_to_out(document, counts.get(document.id, 0)).model_dump())
+    return success(service.document_to_out(document).model_dump())
 
 
 @router.post("/purge", summary="彻底删除")
 def purge_document(payload: DocumentIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """彻底删除文档并清理关联，不可恢复。"""
+    """彻底删除文档，不可恢复。"""
     service.purge_document(session, payload.id)
     return success()
 
