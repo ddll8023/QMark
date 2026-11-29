@@ -35,8 +35,18 @@ def init_db() -> None:
 
 
 def _ensure_document_columns() -> None:
-    """create_all 不会修改已存在的表，回收站引入的列在此补齐。"""
+    """create_all 不会修改已存在的表，后续新增的列在此补齐。"""
     with engine.begin() as connection:
         columns = {row[1] for row in connection.execute(text("PRAGMA table_info(documents)"))}
-        if columns and "deleted_at" not in columns:
+        if not columns:
+            return
+        if "deleted_at" not in columns:
             connection.execute(text("ALTER TABLE documents ADD COLUMN deleted_at DATETIME"))
+        if "excerpt" not in columns:
+            connection.execute(
+                text("ALTER TABLE documents ADD COLUMN excerpt VARCHAR(240) NOT NULL DEFAULT ''")
+            )
+        if "word_count" not in columns:
+            connection.execute(
+                text("ALTER TABLE documents ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0")
+            )

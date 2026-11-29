@@ -46,6 +46,27 @@ class DocumentIdsRequest(BaseModel):
     ids: list[int] = Field(min_length=1)
 
 
+class RevisionIdRequest(BaseModel):
+    """按标识定位历史版本。"""
+
+    id: int
+
+
+class RevisionOut(BaseModel):
+    """历史版本摘要：不含正文，供版本列表展示。"""
+
+    id: int
+    title: str
+    word_count: int
+    created_at: datetime
+
+
+class RevisionDetailOut(RevisionOut):
+    """历史版本详情，含可回填编辑器的正文。"""
+
+    content: str
+
+
 class DocumentFilterRequest(BaseModel):
     """文档列表筛选条件：分类维度、回收站视图与排序。"""
 
@@ -54,6 +75,21 @@ class DocumentFilterRequest(BaseModel):
     deleted: bool = False
     sort_by: SortField = "updated_at"
     sort_dir: SortDirection = "desc"
+
+
+class DocumentSummary(BaseModel):
+    """列表响应模型：只含展示所需字段，不含正文与大纲数组。"""
+
+    id: int
+    category_id: int | None
+    category_name: str | None
+    title: str
+    excerpt: str
+    word_count: int
+    section_count: int
+    deleted_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
 
 
 class DocumentOut(BaseModel):
@@ -65,6 +101,8 @@ class DocumentOut(BaseModel):
     category_id: int | None
     title: str
     content: str
+    excerpt: str
+    word_count: int
     headings: list[HeadingOut]
     deleted_at: datetime | None = None
     created_at: datetime

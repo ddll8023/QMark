@@ -1,12 +1,14 @@
 <!-- 知识库视图：分类与文档导航、正文编辑预览与大纲，切换文档前拦截未保存改动。 -->
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CategorySidebar from '../components/CategorySidebar.vue'
 import DocumentEditor from '../components/DocumentEditor.vue'
+import HistoryPanel from '../components/HistoryPanel.vue'
 import OutlinePanel from '../components/OutlinePanel.vue'
 import { requestConfirm } from '../composables/useConfirm.js'
 import { pushToast } from '../composables/useToast.js'
 import { useLibrary } from '../composables/useLibrary.js'
+import { formatWords, relativeTime } from '../utils/format.js'
 
 const lib = useLibrary()
 const {
@@ -22,9 +24,14 @@ const {
   saving,
   dirty,
   categoryName,
+  revisions,
+  revisionsLoading,
+  revisionError,
+  appliedRevisionId,
 } = lib
 
 const mode = ref('edit')
+const rightTab = ref('outline')
 const sidebarCollapsed = ref(false)
 const fileInput = ref(null)
 
@@ -70,6 +77,29 @@ async function save() {
   if (ok) pushToast({ message: '已保存', duration: 2200 })
 }
 
+/** 切到历史面板并拉取列表，每次打开都重取，避免看到过期的版本集合。 */
+function openHistory() {
+  if (!currentDocument.value) return
+  rightTab.value = 'history'
+  lib.loadRevisions()
+}
+
+/** 载入历史版本会替换编辑器正文，先对未保存改动求确认。 */
+async function selectRevision(id) {
+  if (dirty.value) {
+    const ok = await requestConfirm({
+      title: '覆盖未保存的修改？',
+      description: '载入历史版本会替换编辑器里的正文，当前未保存的改动将丢失。',
+      confirmLabel: '载入版本',
+      danger: true,
+    })
+    if (!ok) return
+  }
+  if (!(await lib.applyRevision(id))) return
+  mode.value = 'edit'
+  pushToast({ message: '已载入历史版本，保存后生效', duration: 2600 })
+}
+
 async function createDocument() {
   if (!(await guardDiscard())) return
   const created = await lib.createNewDocument()
@@ -91,6 +121,14 @@ async function onFileChange(event) {
   }
   event.target.value = ''
 }
+
+// 历史面板打开时，切换文档后需要按新文档重新拉取版本列表。
+watch(
+  () => currentDocument.value?.id,
+  (id) => {
+    if (id && rightTab.value === 'history') lib.loadRevisions()
+  },
+)
 
 // 点击大纲触发的平滑滚动期间，滚动观测会经过中间章节，短暂锁定避免高亮跳变。
 let scrollLockUntil = 0
@@ -156,6 +194,7 @@ onBeforeUnmount(() => {
         <span class="qm-spacer"></span>
         <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
         <span v-else class="qm-save-state" :data-state="saving ? 'saving' : dirty ? 'dirty' : 'saved'">{{ saveLabel }}</span>
+        <button type="button" class="qm-btn" :disabled="!currentDocument" :class="{ 'is-on': rightTab === 'history' }" @click="openHistory">历史</button>
         <button type="button" class="qm-btn" :disabled="saving" @click="triggerImport">导入 .md</button>
         <button type="button" class="qm-btn" :disabled="saving" @click="createDocument">新建文档</button>
         <button type="button" class="qm-btn primary" :disabled="saving || !currentDocument" @click="save">保存</button>
@@ -166,6 +205,8 @@ onBeforeUnmount(() => {
         <input v-model="title" class="qm-doc-title-input" aria-label="文档标题" spellcheck="false" />
         <p class="qm-doc-meta">
           <span>{{ categoryName }}</span>
+          <span>{{ relativeTime(currentDocument.updated_at) }}更新</span>
+          <span>{{ formatWords(currentDocument.word_count) }}</span>
           <span>{{ currentDocument.headings?.length || 0 }} 节</span>
         </p>
       </div>
@@ -182,11 +223,28 @@ onBeforeUnmount(() => {
       <p v-else class="qm-empty">选择或新建一篇文档开始</p>
     </main>
 
-    <aside class="qm-right" aria-label="文档大纲">
+    <aside class="qm-right" aria-label="文档大纲与历史版本">
+      <div class="qm-right-head">
+        <div class="qm-seg" role="group" aria-label="右栏切换">
+          <button type="button" :aria-pressed="rightTab === 'outline'" @click="rightTab = 'outline'">大纲</button>
+          <button type="button" :aria-pressed="rightTab === 'history'" :disabled="!currentDocument" @click="openHistory">历史</button>
+        </div>
+        <span v-if="rightTab === 'history' && revisions.length" class="qm-right-count">{{ revisions.length }}</span>
+      </div>
       <OutlinePanel
+        v-if="rightTab === 'outline'"
         :headings="currentDocument?.headings || []"
         :active-anchor="activeAnchor"
         @navigate="navigate"
+      />
+      <HistoryPanel
+        v-else
+        :revisions="revisions"
+        :loading="revisionsLoading"
+        :error="revisionError"
+        :applied-id="appliedRevisionId"
+        @select="selectRevision"
+        @retry="lib.loadRevisions()"
       />
     </aside>
   </div>

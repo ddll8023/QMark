@@ -4,12 +4,16 @@ from fastapi import FastAPI
 
 from qmark.api.router import router as api_router
 from qmark.core.exceptions import register_exception_handlers, success
-from qmark.db.session import init_db
+from qmark.db.session import SessionLocal, init_db
+from qmark.modules.documents import service as documents_service
 
 app = FastAPI(title="QMark API")
 register_exception_handlers(app)
 app.include_router(api_router)
 init_db()
+# 派生字段由业务层计算，启动时补齐既有文档，重复执行无副作用。
+with SessionLocal() as session:
+    documents_service.backfill_derived(session)
 
 
 @app.post("/health")

@@ -40,7 +40,11 @@
 
 ## 5. 数据模型
 
-两张主表：`categories`、`documents`。字段定义以 v1.md 第 3 节为基础；`documents.deleted_at` 为回收站标记，非空即视为已删除。
+主表为 `categories`、`documents`，另有历史快照表 `document_revisions`。字段定义以 v1.md 第 3 节为基础；`documents.deleted_at` 为回收站标记，非空即视为已删除。
+
+`documents` 另有两个由正文派生的展示字段：`excerpt`（首个有效段落，截 120 字）与 `word_count`（中文按字、英文按词）。二者在新建、保存与导入时由 `modules/documents/derive.py` 计算，与 `content` 同一次写入。`/documents/list` 返回 `DocumentSummary`（含 `category_name`、`section_count`），不含正文与大纲数组；正文只经 `/documents/detail` 读取。
+
+`document_revisions` 保存正文被覆盖前的副本，字段为标题、正文、字数与写入时间。`update_document` 仅在规范化后的正文实际变化时写入一条，每篇文档保留最近 30 份，超出后丢弃最旧；`/documents/purge` 时随文档一并删除。`/documents/revisions` 返回摘要列表，`/documents/revision` 返回可回填编辑器的正文。
 
 ## 6. 架构与数据流
 
@@ -94,3 +98,17 @@
 - 服务端能力保留：`/api/categories/create|update|delete`、`/api/documents/delete|delete-batch|restore|purge` 仍在，当前无前端调用方。删除策略不变：删分类只解绑未删除文档；软删除写 `deleted_at`，`/restore` 清空，`/purge` 才物理删除，不自动清空。
 - `documents` 列表仍支持 `only_uncategorized`、`deleted`、`sort_by`、`sort_dir` 参数，响应含 `deleted_at`；前端当前只按 `category_id` 查询。
 - `db/session.py` 在 `create_all` 后检查 `documents.deleted_at`，缺失时补列，避免既有数据库因缺列不可用。
+
+## 12. 列表展示（当前）
+
+- 文档列表项展示标题、摘要（两行截断）、相对更新时间、字数与章节数；文档头展示分类、更新时间、字数与章节数。
+- 左栏宽度 288px，窗口 ≤960px 时 248px；右栏大纲宽度不变。
+- 既有数据库缺失 `excerpt`、`word_count` 列时由 `db/session.py` 补列；派生值在启动时由 `documents/service.py:backfill_derived` 对 `word_count = 0` 且正文非空的文档补齐，重复执行无副作用。
+- 相对时间与字数格式化集中在 `frontend/src/utils/format.js`，列表与文档头共用。
+
+## 13. 历史版本（当前）
+
+- 服务端：`/api/documents/revisions`（摘要列表，含 `title`/`word_count`/`created_at`）、`/api/documents/revision`（单版本正文）。
+- 快照只在正文实际变化时产生；读取版本正文后回填编辑器，由用户再次保存才落库，不直接覆盖现稿。
+- 前端入口：工具栏「历史」按钮与右栏「大纲 / 历史」分段控件共用同一面板。面板列出相对时间、字数与版本标题，点击版本把正文载入编辑器并置为未保存态；存在未保存改动时先弹确认。已载入版本打「已载入」标记，保存后清除并重新拉取列表。
+- 版本只还原正文，不还原标题：标题以现稿为准，避免载入旧版同时改错文件名。

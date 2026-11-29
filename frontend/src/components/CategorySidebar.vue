@@ -1,5 +1,7 @@
 <!-- 左栏：单级分类与文档列表，提供折叠与新建/导入入口。 -->
 <script setup>
+import { formatWords, relativeTime } from '../utils/format.js'
+
 const props = defineProps({
   categories: { type: Array, default: () => [] },
   documents: { type: Array, default: () => [] },
@@ -59,8 +61,17 @@ const emit = defineEmits(['select-category', 'select-document', 'toggle-collapse
         :class="{ active: props.currentDocumentId === doc.id }"
         @click="emit('select-document', doc.id)"
       >
-        {{ doc.title }}
-        <small>{{ doc.headings?.length || 0 }} 节</small>
+        <span class="qm-doc-title">{{ doc.title }}</span>
+        <span v-if="doc.excerpt" class="qm-doc-excerpt">{{ doc.excerpt }}</span>
+        <span class="qm-doc-meta">
+          <span>{{ relativeTime(doc.updated_at) }}</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span>{{ formatWords(doc.word_count) }}</span>
+          <template v-if="doc.section_count">
+            <span class="sep" aria-hidden="true">·</span>
+            <span>{{ doc.section_count }} 节</span>
+          </template>
+        </span>
       </button>
       <p v-if="!props.documents.length" class="qm-empty">该分类下暂无文档</p>
     </div>

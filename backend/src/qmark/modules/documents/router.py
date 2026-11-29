@@ -12,6 +12,7 @@ from qmark.modules.documents.schemas import (
     DocumentIdRequest,
     DocumentIdsRequest,
     DocumentUpdateRequest,
+    RevisionIdRequest,
 )
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -21,9 +22,9 @@ router = APIRouter(prefix="/documents", tags=["documents"])
 def list_documents(
     payload: DocumentFilterRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """按分类、回收站视图与排序返回文档。"""
+    """按分类、回收站视图与排序返回文档摘要，正文需另行读取详情。"""
     documents = service.list_documents(session, payload)
-    return success([service.document_to_out(item).model_dump() for item in documents])
+    return success([item.model_dump() for item in documents])
 
 
 @router.post("/detail", summary="文档详情")
@@ -31,6 +32,18 @@ def get_document(payload: DocumentIdRequest, session: Session = Depends(get_db))
     """返回文档原文与章节大纲。"""
     document = service.get_document(session, payload.id)
     return success(service.document_to_out(document).model_dump())
+
+
+@router.post("/revisions", summary="历史版本列表")
+def list_revisions(payload: DocumentIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
+    """返回文档的历史版本摘要，不含正文。"""
+    return success([item.model_dump() for item in service.list_revisions(session, payload.id)])
+
+
+@router.post("/revision", summary="历史版本详情")
+def get_revision(payload: RevisionIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
+    """返回单个历史版本的正文，供回填编辑器。"""
+    return success(service.get_revision(session, payload.id).model_dump())
 
 
 @router.post("/create", summary="新建文档")

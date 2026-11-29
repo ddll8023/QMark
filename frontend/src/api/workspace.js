@@ -23,6 +23,14 @@ export function updateDocument(payload, signal) {
   return post('/documents/update', payload, { signal })
 }
 
+export function fetchRevisions(id, signal) {
+  return post('/documents/revisions', { id }, { signal })
+}
+
+export function fetchRevision(id, signal) {
+  return post('/documents/revision', { id }, { signal })
+}
+
 export function importDocument(file, categoryId, signal) {
   const formData = new FormData()
   formData.append('file', file)
