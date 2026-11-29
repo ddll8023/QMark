@@ -1,0 +1,60 @@
+# 公共记录
+
+本页定位共享能力、混合职责和全局上下文。模块按需读取对应章节，不重复认领文件。源码路径相对仓库根。
+
+## app-assembly：应用装配（全局上下文）
+
+应用入口与路由聚合决定所有业务能力的挂载方式，修改路由前缀或异常映射时先读本节。
+
+| 关键文件 | 全局作用 | 何时读取 |
+| :--- | :--- | :--- |
+| `backend/src/qmark/main.py` | 创建 FastAPI 应用、注册异常映射、挂载 `/api` 聚合路由、启动时建表 | 入口行为、全局异常处理或建表时机变更时 |
+| `backend/src/qmark/api/router.py` | 聚合 categories/documents/questions/links 四个模块路由 | 新增或调整模块路由挂载时 |
+| `frontend/src/main.js` | 挂载 Vue 应用，引入全局令牌与 KaTeX 样式 | 前端入口或全局样式装配变更时 |
+
+## config-and-db：配置与数据库会话（共享）
+
+统一配置数据库路径与请求级会话，业务模块不自行创建引擎或会话。
+
+| 关键文件 | 共同职责 | 必要使用范围 |
+| :--- | :--- | :--- |
+| `backend/src/qmark/core/config.py` | 解析 `QMARK_DB_PATH`，未设置时给出默认数据库路径 | 需要确认数据文件位置或环境覆盖时 |
+| `backend/src/qmark/db/base.py` | ORM 声明基类 `Base`，集中元数据 | 新增模型或建表时 |
+| `backend/src/qmark/db/session.py` | 引擎、会话工厂、`init_db()` 集中建表；开启 SQLite 外键 | 连接参数、建表或外键行为变更时 |
+| `backend/src/qmark/api/dependencies.py` | `get_db()` 每请求会话，退出时关闭 | 路由需要会话依赖时 |
+
+所有业务模块通过 `get_db` 获取会话；Service 持有事务边界，辅助函数不自行提交或回滚。
+
+## response-and-errors：响应壳与异常（共享）
+
+对外响应结构与异常映射在此集中定义，路由不重复包裹相同错误处理。
+
+| 关键文件 | 共同职责 | 必要使用范围 |
+| :--- | :--- | :--- |
+| `backend/src/qmark/core/exceptions.py` | `DomainError` / `NotFoundError` / `ConflictError`、`success()` 响应壳与全局异常映射 | 新增业务异常、调整响应结构或错误码时 |
+| `frontend/src/api/client.js` | 解包 `{code, message, data}`，把传输与业务错误映射为 `AppError` | 新增请求端点、处理错误态或取消时 |
+
+`code === 0` 表示业务成功；非 2xx 与 `code !== 0` 均在请求客户端转为可诊断错误。
+
+## frontend-infra：前端共享设施（共享）
+
+工作台各组件共用的请求端点、状态容器与样式令牌。
+
+| 关键文件 | 共同职责 | 必要使用范围 |
+| :--- | :--- | :--- |
+| `frontend/src/api/workspace.js` | 分类、文档、题目的 POST 端点封装与 DTO 映射 | 组件需要请求后端能力时 |
+| `frontend/src/composables/useWorkspace.js` | 工作台状态：分类/文档列表、当前文档、草稿、关联题、加载与保存流程 | 组件需要读写共享状态或处理请求竞态时 |
+| `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
+
+`draft` 是编辑期内存副本，保存后由后端文档内容覆盖；权威数据仍在 SQLite。
+
+## dev-scripts：开发启动脚本（全局上下文）
+
+双平台入口统一环境守卫与退出链，缺依赖只提示不自动安装。
+
+| 关键文件 | 全局作用 | 何时读取 |
+| :--- | :--- | :--- |
+| `scripts/start-dev.command` | macOS 入口：守卫 uv/node/npm 与依赖目录、启动双服务、统一退出链 | 本地启动行为或平台差异变更时 |
+| `scripts/start-dev.cmd` | Windows 对称入口：chcp 保存恢复、`/B` 共享控制台退出链 | Windows 启动行为变更时；当前为静态编写，未在本机执行 |
+
+端口常量在脚本内声明，前端代理目标在 `frontend/vite.config.js`；两者需要同步修改时一并核对。
