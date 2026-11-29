@@ -42,11 +42,13 @@
 
 | 关键文件 | 共同职责 | 必要使用范围 |
 | :--- | :--- | :--- |
-| `frontend/src/api/workspace.js` | 分类、文档、题目的 POST 端点封装与 DTO 映射 | 组件需要请求后端能力时 |
-| `frontend/src/composables/useWorkspace.js` | 工作台状态：分类/文档列表、当前文档、草稿、关联题、加载与保存流程 | 组件需要读写共享状态或处理请求竞态时 |
+| `frontend/src/api/workspace.js` | 分类、文档（含回收站）、题目的 POST 端点封装与 DTO 映射 | 组件需要请求后端能力时 |
+| `frontend/src/composables/useLibrary.js` | 知识库视图状态：分类/文档列表、当前文档、草稿、关联题、加载与保存流程 | 知识库视图读写状态或处理请求竞态时 |
+| `frontend/src/composables/useAdmin.js` | 管理视图状态：全量文档、筛选排序、多选集合与批量动作 | 管理视图需要派生列表或批量操作时 |
+| `frontend/src/composables/useConfirm.js`、`useToast.js`、`useActionMenu.js` | 全局确认框、轻提示队列与行内菜单状态 | 需要不可逆操作确认、操作回执或锚定菜单时 |
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
 
-`draft` 是编辑期内存副本，保存后由后端文档内容覆盖；权威数据仍在 SQLite。
+`draft` 是编辑期内存副本，切换文档或分类前需经确认才丢弃；权威数据仍在 SQLite。
 
 ## dev-scripts：开发启动脚本（全局上下文）
 

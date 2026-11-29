@@ -27,7 +27,7 @@ const emit = defineEmits(['select-category', 'select-document', 'toggle-collapse
         :class="{ active: props.currentCategoryId === null }"
         @click="emit('select-category', null)"
       >
-        <span class="dot" aria-hidden="true"></span>全部文档<span class="n">{{ props.documents.length }}</span>
+        <span class="dot" aria-hidden="true"></span>全部文档
       </button>
       <button
         v-for="category in props.categories"

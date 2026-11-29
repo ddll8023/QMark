@@ -32,10 +32,10 @@
 
 | 来源 | 使用入口 | 协作边界 |
 | :--- | :--- | :--- |
-| [知识库](knowledge-base.md) | 关联建立时读取文档 `headings_json` 校验锚点；文档删除时被调用清理关联 | 只读文档状态，不修改文档内容 |
+| [知识库](knowledge-base.md) | 关联建立时读取文档 `headings_json` 校验锚点并拒绝回收站文档；彻底删除文档时被调用清理关联 | 只读文档状态，不修改文档内容 |
 | [公共记录 · config-and-db](shared.md#config-and-db配置与数据库会话共享) | `get_db` / `Base` | 会话由请求依赖注入，事务由 Service 持有 |
 | [公共记录 · response-and-errors](shared.md#response-and-errors响应壳与异常共享) | `success()` / `DomainError` / `ConflictError` | 路由统一响应壳，校验失败抛领域异常 |
-| [公共记录 · frontend-infra](shared.md#frontend-infra前端共享设施共享) | `useWorkspace` 的 `questions` 与 `questionScope` | 面板通过共享状态筛选，不自行拼接请求 |
+| [公共记录 · frontend-infra](shared.md#frontend-infra前端共享设施共享) | `useLibrary` 的 `questions` 与 `questionScope` | 面板通过视图状态筛选，不自行拼接请求 |
 
 ## 关键链路
 
@@ -50,8 +50,8 @@ JSON 录入：请求体 `payload` 文本 → `json.loads()` 给出带行列的�
 | 状态／资源 | 权威维护位置 | 生命周期与约束 |
 | :--- | :--- | :--- |
 | 题目本体 | `questions` 表 | SQLite 持久化；删除题目时连同关联一起清理 |
-| 题目-文档关联 | `question_document_links` 表 | 批量替换语义；删除文档只清关联、保留题目 |
+| 题目-文档关联 | `question_document_links` 表 | 批量替换语义；移入回收站不清关联，彻底删除文档时清关联、保留题目 |
 | 章节标题快照 | `section_title` 字段 | 建立关联时写入，仅用于展示与锚点失效兜底，不随文档标题自动更新 |
-| 前端筛选范围 | `useWorkspace.questionScope` | 内存状态；切换时重新请求题目列表 |
+| 前端筛选范围 | `useLibrary.questionScope` | 内存状态；切换时重新请求题目列表 |
 
 题目元数据（难度、标签、来源）、学习记录与做题交互均属 v1.md 的暂缓范围，不在本模块当前实现内。

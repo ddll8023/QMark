@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -29,5 +29,14 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 
 def init_db() -> None:
-    """按当前模型定义创建缺失的表，不删除已有数据。"""
+    """按当前模型定义创建缺失的表，并为既有表补齐新增列，不删除已有数据。"""
     Base.metadata.create_all(bind=engine)
+    _ensure_document_columns()
+
+
+def _ensure_document_columns() -> None:
+    """create_all 不会修改已存在的表，回收站引入的列在此补齐。"""
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(documents)"))}
+        if columns and "deleted_at" not in columns:
+            connection.execute(text("ALTER TABLE documents ADD COLUMN deleted_at DATETIME"))

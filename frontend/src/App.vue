@@ -1,45 +1,27 @@
-<!-- 应用根组件：三栏工作台，承载分类/文档/大纲/关联题目的组装与状态提示。 -->
+<!-- 应用根组件：一级导航在知识库与管理视图间切换，并挂载全局确认框与轻提示。 -->
 <script setup>
-import { onMounted, ref } from 'vue'
-import CategorySidebar from './components/CategorySidebar.vue'
-import DocumentEditor from './components/DocumentEditor.vue'
-import InspectorPanel from './components/InspectorPanel.vue'
-import { useWorkspace } from './composables/useWorkspace.js'
+import { nextTick, ref } from 'vue'
+import ConfirmDialog from './components/ConfirmDialog.vue'
+import ToastStack from './components/ToastStack.vue'
+import LibraryView from './views/LibraryView.vue'
+import ManageView from './views/ManageView.vue'
 
-const workspace = useWorkspace()
-const mode = ref('edit')
-const sidebarCollapsed = ref(false)
-const fileInput = ref(null)
+const view = ref('library')
+const libraryRef = ref(null)
 
-const doc = () => workspace.currentDocument.value
-
-onMounted(async () => {
-  await workspace.loadCategories()
-  await workspace.loadDocuments()
-  if (workspace.documents.value.length) {
-    await workspace.selectDocument(workspace.documents.value[0].id)
+/** 切换视图；回到知识库时刷新列表，避免管理页的改动在侧栏中滞后。 */
+async function switchView(next) {
+  if (next === 'library' && view.value !== 'library') {
+    await libraryRef.value?.refresh()
   }
-})
-
-async function selectCategory(id) {
-  await workspace.loadDocuments(id)
-  workspace.currentDocument.value = null
-  workspace.draft.value = ''
-  workspace.questions.value = []
+  view.value = next
 }
 
-function triggerImport() {
-  fileInput.value?.click()
-}
-
-async function onFileChange(event) {
-  const file = event.target.files?.[0]
-  if (file) await workspace.importFile(file)
-  event.target.value = ''
-}
-
-async function navigate(anchor) {
-  await workspace.setActiveAnchor(anchor)
+/** 从管理页打开某篇文档：先切回知识库视图，再交给其切换护栏处理未保存草稿。 */
+async function openDocument(id) {
+  view.value = 'library'
+  await nextTick()
+  await libraryRef.value?.openDocument(id)
 }
 </script>
 
@@ -53,54 +35,37 @@ async function navigate(anchor) {
         </svg>
         QMark
       </div>
-      <span v-if="doc()" class="qm-crumb">文档 /</span>
-      <span v-if="doc()" class="qm-doc-title">{{ doc().title }}</span>
+
+      <nav class="qm-nav" aria-label="主导航">
+        <button
+          type="button"
+          :class="{ active: view === 'library' }"
+          :aria-current="view === 'library' ? 'page' : undefined"
+          @click="switchView('library')"
+        >知识库</button>
+        <button
+          type="button"
+          class="is-disabled"
+          disabled
+          title="题库在下一阶段实现"
+          aria-label="题库，下一阶段开放"
+        >题库</button>
+        <button
+          type="button"
+          :class="{ active: view === 'manage' }"
+          :aria-current="view === 'manage' ? 'page' : undefined"
+          @click="switchView('manage')"
+        >管理</button>
+      </nav>
+
       <span class="qm-spacer"></span>
-      <span v-if="workspace.error.value" class="qm-error" role="alert">{{ workspace.error.value }}</span>
-      <span v-else-if="workspace.status.value === 'loading'" class="qm-crumb" role="status">加载中…</span>
-      <button type="button" class="qm-btn" :disabled="workspace.saving.value" @click="triggerImport">导入 .md</button>
-      <button type="button" class="qm-btn primary" :disabled="workspace.saving.value" @click="workspace.createNewDocument()">新建文档</button>
-      <button type="button" class="qm-btn" :disabled="workspace.saving.value || !doc()" @click="workspace.saveDocument()">保存</button>
-      <input ref="fileInput" type="file" accept=".md" class="qm-sr-only" aria-label="选择 Markdown 文件" @change="onFileChange" />
+      <span class="qm-topbar-note">本地单机存储</span>
     </header>
 
-    <div class="qm-workspace">
-      <CategorySidebar
-        :categories="workspace.categories.value"
-        :documents="workspace.documents.value"
-        :current-category-id="workspace.currentCategoryId.value"
-        :current-document-id="doc()?.id ?? null"
-        :collapsed="sidebarCollapsed"
-        @select-category="selectCategory"
-        @select-document="workspace.selectDocument"
-        @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
-        @create="workspace.createNewDocument()"
-        @import="triggerImport"
-      />
+    <LibraryView v-show="view === 'library'" :active="view === 'library'" ref="libraryRef" />
+    <ManageView v-if="view === 'manage'" @open-document="openDocument" />
 
-      <main class="qm-main">
-        <div class="qm-modes" role="group" aria-label="阅读编辑切换">
-          <button type="button" class="qm-mode" :class="{ active: mode === 'edit' }" :aria-pressed="mode === 'edit'" @click="mode = 'edit'">编辑</button>
-          <button type="button" class="qm-mode" :class="{ active: mode === 'preview' }" :aria-pressed="mode === 'preview'" @click="mode = 'preview'">预览</button>
-        </div>
-        <DocumentEditor
-          v-if="doc()"
-          v-model="workspace.draft.value"
-          :headings="doc().headings || []"
-          :mode="mode"
-          @navigate="navigate"
-        />
-        <p v-else class="qm-empty">选择或新建一篇文档开始</p>
-      </main>
-
-      <InspectorPanel
-        :headings="doc()?.headings || []"
-        :active-anchor="workspace.activeAnchor.value"
-        :questions="workspace.questions.value"
-        :scope="workspace.questionScope.value"
-        @navigate="navigate"
-        @scope-change="workspace.setQuestionScope"
-      />
-    </div>
+    <ConfirmDialog />
+    <ToastStack />
   </div>
 </template>

@@ -1,8 +1,12 @@
 """文档模块的 HTTP 输入输出模型与大纲结构。"""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+SortField = Literal["updated_at", "created_at", "title"]
+SortDirection = Literal["asc", "desc"]
 
 
 class HeadingOut(BaseModel):
@@ -36,19 +40,33 @@ class DocumentIdRequest(BaseModel):
     id: int
 
 
+class DocumentIdsRequest(BaseModel):
+    """批量文档操作的目标集合。"""
+
+    ids: list[int] = Field(min_length=1)
+
+
 class DocumentFilterRequest(BaseModel):
-    """文档列表筛选条件。"""
+    """文档列表筛选条件：分类维度、回收站视图与排序。"""
 
     category_id: int | None = None
+    only_uncategorized: bool = False
+    deleted: bool = False
+    sort_by: SortField = "updated_at"
+    sort_dir: SortDirection = "desc"
 
 
 class DocumentOut(BaseModel):
     """文档响应模型，大纲由 headings_json 解析后返回。"""
+
+    model_config = ConfigDict(from_attributes=True)
 
     id: int
     category_id: int | None
     title: str
     content: str
     headings: list[HeadingOut]
+    deleted_at: datetime | None = None
+    question_count: int = 0
     created_at: datetime
     updated_at: datetime

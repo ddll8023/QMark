@@ -126,26 +126,25 @@ def get_question(session: Session, question_id: int) -> Question:
 
 
 def list_questions(session: Session, query: QuestionQueryRequest) -> list[Question]:
-    """按题型、文档、章节或分类筛选题目。"""
+    """按题型、文档、章节或分类筛选题目；回收站中的文档不再贡献命中。"""
     statement = select(Question)
     if query.type is not None:
         statement = statement.where(Question.type == query.type.value)
     if query.document_id is not None or query.section_anchor is not None or query.category_id is not None:
+        from qmark.modules.documents.models import Document
         from qmark.modules.links.models import QuestionDocumentLink
 
         statement = statement.join(
             QuestionDocumentLink, QuestionDocumentLink.question_id == Question.id
+        ).join(Document, Document.id == QuestionDocumentLink.document_id).where(
+            Document.deleted_at.is_(None)
         )
         if query.document_id is not None:
             statement = statement.where(QuestionDocumentLink.document_id == query.document_id)
         if query.section_anchor is not None:
             statement = statement.where(QuestionDocumentLink.section_anchor == query.section_anchor)
         if query.category_id is not None:
-            from qmark.modules.documents.models import Document
-
-            statement = statement.join(Document, Document.id == QuestionDocumentLink.document_id).where(
-                Document.category_id == query.category_id
-            )
+            statement = statement.where(Document.category_id == query.category_id)
     return list(session.scalars(statement.distinct().order_by(Question.id)).all())
 
 

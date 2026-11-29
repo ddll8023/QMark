@@ -16,12 +16,14 @@ from qmark.modules.questions.models import Question
 
 
 def _validate_target(session: Session, question_id: int, target: LinkTargetRequest) -> tuple[str, str | None]:
-    """校验题目与文档存在，章节锚点需在文档大纲快照中。"""
+    """校验题目与文档存在、文档不在回收站，章节锚点需在文档大纲快照中。"""
     if session.get(Question, question_id) is None:
         raise NotFoundError("题目不存在")
     document = session.get(Document, target.document_id)
     if document is None:
         raise NotFoundError("文档不存在")
+    if document.deleted_at is not None:
+        raise DomainError("文档已移入回收站，无法建立关联")
     if target.link_scope is LinkScope.DOCUMENT:
         return "", target.section_title
     anchor = target.section_anchor or ""

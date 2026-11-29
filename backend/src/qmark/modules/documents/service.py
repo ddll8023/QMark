@@ -1,19 +1,30 @@
-"""文档业务用例：CRUD、导入与章节大纲同步。"""
+"""文档业务用例：CRUD、导入、章节大纲同步与回收站。"""
 
+from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from qmark.core.exceptions import DomainError, NotFoundError
 from qmark.modules.documents import outline
 from qmark.modules.documents.models import Document
-from qmark.modules.documents.schemas import DocumentCreateRequest, DocumentOut, DocumentUpdateRequest
+from qmark.modules.documents.schemas import (
+    DocumentCreateRequest,
+    DocumentFilterRequest,
+    DocumentOut,
+    DocumentUpdateRequest,
+)
 
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
 
 
-def _to_out(document: Document) -> DocumentOut:
+def _utcnow() -> datetime:
+    """与 SQLite CURRENT_TIMESTAMP 保持一致：写入无时区的 UTC 时间。"""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _to_out(document: Document, question_count: int = 0) -> DocumentOut:
     """把 ORM 文档转换为响应模型，解析大纲快照。"""
     return DocumentOut(
         id=document.id,
@@ -21,6 +32,8 @@ def _to_out(document: Document) -> DocumentOut:
         title=document.title,
         content=document.content,
         headings=outline.from_json(document.headings_json),
+        deleted_at=document.deleted_at,
+        question_count=question_count,
         created_at=document.created_at,
         updated_at=document.updated_at,
     )
@@ -36,12 +49,41 @@ def _check_category(session: Session, category_id: int | None) -> None:
         raise DomainError("分类不存在")
 
 
-def list_documents(session: Session, category_id: int | None = None) -> list[Document]:
-    """按分类筛选文档，未指定时返回全部。"""
+def list_documents(session: Session, query: DocumentFilterRequest) -> list[Document]:
+    """按回收站视图、分类维度与排序条件返回文档。"""
     statement = select(Document)
-    if category_id is not None:
-        statement = statement.where(Document.category_id == category_id)
-    return list(session.scalars(statement.order_by(Document.updated_at.desc(), Document.id)).all())
+    if query.deleted:
+        statement = statement.where(Document.deleted_at.is_not(None))
+    else:
+        statement = statement.where(Document.deleted_at.is_(None))
+
+    if query.only_uncategorized:
+        statement = statement.where(Document.category_id.is_(None))
+    elif query.category_id is not None:
+        statement = statement.where(Document.category_id == query.category_id)
+
+    column = {
+        "updated_at": Document.updated_at,
+        "created_at": Document.created_at,
+        "title": Document.title,
+    }[query.sort_by]
+    order = column.asc() if query.sort_dir == "asc" else column.desc()
+    # 同值时按标识兜底，保证翻页与重复请求的顺序稳定。
+    return list(session.scalars(statement.order_by(order, Document.id).all()))
+
+
+def question_counts(session: Session, document_ids: list[int]) -> dict[int, int]:
+    """统计每篇文档关联的题目数量，供管理列表展示。"""
+    if not document_ids:
+        return {}
+    from qmark.modules.links.models import QuestionDocumentLink
+
+    statement = (
+        select(QuestionDocumentLink.document_id, func.count(QuestionDocumentLink.question_id))
+        .where(QuestionDocumentLink.document_id.in_(document_ids))
+        .group_by(QuestionDocumentLink.document_id)
+    )
+    return {row[0]: row[1] for row in session.execute(statement).all()}
 
 
 def get_document(session: Session, document_id: int) -> Document:
@@ -86,7 +128,41 @@ def update_document(session: Session, payload: DocumentUpdateRequest) -> Documen
 
 
 def delete_document(session: Session, document_id: int) -> None:
-    """删除文档并清理其关联记录，题目本体保留。"""
+    """把文档移入回收站；关联记录保留，恢复后章节定位仍有效。"""
+    with session.begin():
+        document = session.get(Document, document_id)
+        if document is None:
+            raise NotFoundError("文档不存在")
+        if document.deleted_at is None:
+            document.deleted_at = _utcnow()
+
+
+def delete_documents(session: Session, ids: list[int]) -> None:
+    """批量移入回收站，跳过不存在或已在回收站的标识。"""
+    with session.begin():
+        session.execute(
+            update(Document)
+            .where(Document.id.in_(ids), Document.deleted_at.is_(None))
+            .values(deleted_at=_utcnow())
+        )
+
+
+def restore_document(session: Session, document_id: int) -> Document:
+    """从回收站恢复文档；原分类已被删除时落为未分类。"""
+    from qmark.modules.categories.models import Category
+
+    with session.begin():
+        document = session.get(Document, document_id)
+        if document is None:
+            raise NotFoundError("文档不存在")
+        document.deleted_at = None
+        if document.category_id is not None and session.get(Category, document.category_id) is None:
+            document.category_id = None
+    return document
+
+
+def purge_document(session: Session, document_id: int) -> None:
+    """彻底删除文档并清理其关联记录，题目本体保留。"""
     from qmark.modules.links.service import delete_by_document
 
     with session.begin():
@@ -117,12 +193,14 @@ def import_document(session: Session, filename: str, content: bytes, category_id
 
 
 def unassign_category(session: Session, category_id: int) -> None:
-    """把指定分类下的文档转为未分类；由调用方事务持有，不自行提交。"""
+    """把指定分类下的文档转为未分类；回收站中的文档保留原分类，便于恢复。"""
     session.execute(
-        update(Document).where(Document.category_id == category_id).values(category_id=None)
+        update(Document)
+        .where(Document.category_id == category_id, Document.deleted_at.is_(None))
+        .values(category_id=None)
     )
 
 
-def document_to_out(document: Document) -> DocumentOut:
+def document_to_out(document: Document, question_count: int = 0) -> DocumentOut:
     """公开转换入口，供关联服务组装题目详情。"""
-    return _to_out(document)
+    return _to_out(document, question_count)

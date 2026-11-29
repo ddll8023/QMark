@@ -1,10 +1,20 @@
-<!-- 文档大纲：按标题层级渲染，点击定位到对应锚点并通知父级更新当前章节。 -->
+<!-- 文档大纲：按标题层级缩进，点击定位到对应锚点并通知父级更新当前章节。 -->
 <script setup>
+import { computed } from 'vue'
+
 const props = defineProps({
   headings: { type: Array, default: () => [] },
   activeAnchor: { type: String, default: null },
 })
 const emit = defineEmits(['navigate'])
+
+// 一级标题即文档标题，已在中栏标题区单独呈现，不重复作为章节入口。
+const chapters = computed(() => props.headings.filter((heading) => heading.level > 1))
+
+/** 每级缩进 14px，h2 起算；h4–h6 逐级递增，避免深层结构塌在同一档。 */
+function indentOf(level) {
+  return `${Math.max(0, level - 2) * 14}px`
+}
 
 function navigate(anchor) {
   const target = document.getElementById(anchor)
@@ -16,18 +26,19 @@ function navigate(anchor) {
 <template>
   <div class="qm-pane" role="list" aria-label="文档大纲">
     <button
-      v-for="heading in props.headings"
+      v-for="heading in chapters"
       :key="heading.anchor"
       type="button"
       role="listitem"
       class="qm-outline-item"
-      :class="{ active: props.activeAnchor === heading.anchor, lv3: heading.level >= 3 }"
+      :class="{ active: props.activeAnchor === heading.anchor }"
+      :style="{ paddingLeft: indentOf(heading.level) }"
       @click="navigate(heading.anchor)"
     >
-      <span aria-hidden="true">H{{ heading.level }}</span>
+      <span class="lv" aria-hidden="true">H{{ heading.level }}</span>
       <span>{{ heading.title }}</span>
       <span class="uuid" aria-hidden="true">{{ String(heading.anchor).slice(0, 8) }}</span>
     </button>
-    <p v-if="!props.headings.length" class="qm-empty">文档暂无标题</p>
+    <p v-if="!chapters.length" class="qm-empty">文档暂无章节标题</p>
   </div>
 </template>

@@ -9,7 +9,7 @@ from qmark.db.base import Base
 
 
 class Document(Base):
-    """Markdown 文档，category_id 为空表示未分类。"""
+    """Markdown 文档，category_id 为空表示未分类；deleted_at 非空表示位于回收站。"""
 
     __tablename__ = "documents"
 
@@ -18,6 +18,7 @@ class Document(Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     headings_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now(), onupdate=func.now()
