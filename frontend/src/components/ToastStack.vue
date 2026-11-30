@@ -1,18 +1,19 @@
 <!-- 轻提示堆栈：展示操作回执，含撤销按钮时悬停暂停倒计时。 -->
-<script setup>
+<script setup lang="ts">
 import {
   pauseToast,
   removeToast,
   resumeToast,
   runToastAction,
   toasts,
-} from '../composables/useToast.js'
+} from '../composables/useToast'
+import type { ToastItem } from '../composables/useToast'
 
-function onEnter(toast) {
+function onEnter(toast: ToastItem): void {
   if (toast.actionLabel) pauseToast(toast.id)
 }
 
-function onLeave(toast) {
+function onLeave(toast: ToastItem): void {
   if (toast.actionLabel) resumeToast(toast.id)
 }
 </script>

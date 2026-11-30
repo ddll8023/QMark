@@ -1,28 +1,28 @@
-"""文档业务用例：CRUD、导入、章节大纲同步与回收站。"""
+"""文档业务用例：CRUD、批量导入、章节大纲同步与回收站。"""
 
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from qmark.core.exceptions import DomainError, NotFoundError
 from qmark.modules.categories.models import Category
 from qmark.modules.documents import derive, outline
-from qmark.modules.documents.models import Document, DocumentRevision
+from qmark.modules.documents.models import Document
 from qmark.modules.documents.schemas import (
     DocumentCreateRequest,
     DocumentFilterRequest,
     DocumentOut,
     DocumentSummary,
     DocumentUpdateRequest,
-    RevisionDetailOut,
-    RevisionOut,
+    ImportIssue,
+    ImportItem,
+    ImportOut,
 )
 
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
-# 每篇文档保留的历史版本数，超出后丢弃最旧的副本。
-REVISION_KEEP = 30
+MAX_TITLE_LENGTH = 200
 
 
 def _utcnow() -> datetime:
@@ -66,44 +66,6 @@ def _apply_derived(document: Document, content: str) -> None:
     """正文变更后重算摘要与字数，与 content 保持同一次写入。"""
     document.excerpt = derive.summarize(content)
     document.word_count = derive.count_words(content)
-
-
-def _snapshot(session: Session, document: Document) -> None:
-    """在覆盖正文前写入历史副本，并裁掉超出保留数的旧副本。
-
-    与最近一份内容相同则不重复记录，避免连续保存产生等价副本。
-    """
-    latest = session.execute(
-        select(DocumentRevision.content)
-        .where(DocumentRevision.document_id == document.id)
-        .order_by(DocumentRevision.id.desc())
-        .limit(1)
-    ).scalar_one_or_none()
-    if latest == document.content:
-        return
-    session.add(
-        DocumentRevision(
-            document_id=document.id,
-            title=document.title,
-            content=document.content,
-            word_count=document.word_count,
-        )
-    )
-    session.flush()
-    cutoff = session.execute(
-        select(DocumentRevision.id)
-        .where(DocumentRevision.document_id == document.id)
-        .order_by(DocumentRevision.id.desc())
-        .offset(REVISION_KEEP)
-        .limit(1)
-    ).scalar_one_or_none()
-    if cutoff is not None:
-        session.execute(
-            delete(DocumentRevision).where(
-                DocumentRevision.document_id == document.id,
-                DocumentRevision.id <= cutoff,
-            )
-        )
 
 
 def _check_category(session: Session, category_id: int | None) -> None:
@@ -174,8 +136,6 @@ def update_document(session: Session, payload: DocumentUpdateRequest) -> Documen
         if payload.content is not None:
             content, headings = outline.normalize(payload.content)
             if content != document.content:
-                # 副本必须在覆盖之前、标题变更之前写入，才是完整的旧状态。
-                _snapshot(session, document)
                 document.content = content
                 document.headings_json = outline.to_json(headings)
                 _apply_derived(document, content)
@@ -222,48 +182,53 @@ def purge_document(session: Session, document_id: int) -> None:
         document = session.get(Document, document_id)
         if document is None:
             raise NotFoundError("文档不存在")
-        session.execute(
-            delete(DocumentRevision).where(DocumentRevision.document_id == document_id)
-        )
         session.delete(document)
 
 
-def list_revisions(session: Session, document_id: int) -> list[RevisionOut]:
-    """返回文档的历史版本摘要，按时间倒序且不含正文。"""
-    get_document(session, document_id)
-    rows = session.execute(
-        select(DocumentRevision)
-        .where(DocumentRevision.document_id == document_id)
-        .order_by(DocumentRevision.id.desc())
-        .limit(REVISION_KEEP)
-    ).scalars()
-    return [
-        RevisionOut(
-            id=item.id,
-            title=item.title,
-            word_count=item.word_count,
-            created_at=item.created_at,
-        )
-        for item in rows
-    ]
+def _import_title(filename: str, headings: list[outline.Heading]) -> str:
+    """标题优先取一级标题，其次文件名，最后占位名；统一裁剪到字段上限。"""
+    title = next((item.title for item in headings if item.level == 1), "").strip()
+    return (title or Path(filename).stem.strip() or "未命名文档")[:MAX_TITLE_LENGTH]
 
 
-def get_revision(session: Session, revision_id: int) -> RevisionDetailOut:
-    """读取单个历史版本的正文，用于回填编辑器。"""
-    revision = session.get(DocumentRevision, revision_id)
-    if revision is None:
-        raise NotFoundError("历史版本不存在")
-    return RevisionDetailOut(
-        id=revision.id,
-        title=revision.title,
-        word_count=revision.word_count,
-        created_at=revision.created_at,
-        content=revision.content,
+def _title_exists(session: Session, category_id: int | None, title: str) -> bool:
+    """同分类下是否已有未删除的同名文档；未分类按 category_id 为空判定。"""
+    scope = Document.category_id.is_(None) if category_id is None else Document.category_id == category_id
+    return (
+        session.execute(
+            select(Document.id)
+            .where(scope, Document.title == title, Document.deleted_at.is_(None))
+            .limit(1)
+        ).scalar_one_or_none()
+        is not None
     )
 
 
-def import_document(session: Session, filename: str, content: bytes, category_id: int | None) -> Document:
-    """导入单个 .md 文件，文件名或一级标题作为文档标题。"""
+def _strip_leading_heading(normalized: str, headings: list[outline.Heading], title: str) -> str:
+    """正文首个一级标题与文档标题重复时删去该行及其锚点，标题只由字段承载。
+
+    以锚点行定位真实标题行，避免误删代码块内的 `#` 开头内容。
+    """
+    first = headings[0] if headings else None
+    if first is None or first.level != 1 or first.title != title:
+        return normalized
+    lines = normalized.splitlines()
+    marker = outline.ANCHOR_LINE.format(anchor=first.anchor)
+    for index in range(len(lines) - 1):
+        if lines[index + 1] == marker and outline.HEADING_RE.match(lines[index]):
+            del lines[index : index + 2]
+            break
+    return "\n".join(lines)
+
+
+def _import_one(
+    session: Session,
+    filename: str,
+    content: bytes,
+    category_id: int | None,
+    skip_existing: bool,
+) -> Document | None:
+    """导入单个 .md 文件；要求跳过且同分类已有同名文档时返回 None。"""
     if Path(filename).suffix.lower() != ".md":
         raise DomainError("仅支持 .md 文件")
     if len(content) > MAX_IMPORT_BYTES:
@@ -274,11 +239,41 @@ def import_document(session: Session, filename: str, content: bytes, category_id
         raise DomainError("文件不是合法的 UTF-8 文本") from exc
 
     normalized, headings = outline.normalize(text)
-    title = next((h.title for h in headings if h.level == 1), Path(filename).stem)
+    title = _import_title(filename, headings)
+    body = _strip_leading_heading(normalized, headings, title)
+    if skip_existing:
+        # 查重单独提交事务：裸 select 会开启隐式事务，与 create_document 的 begin() 冲突。
+        with session.begin():
+            exists = _title_exists(session, category_id, title)
+        if exists:
+            return None
     return create_document(
         session,
-        DocumentCreateRequest(category_id=category_id, title=title, content=normalized),
+        DocumentCreateRequest(category_id=category_id, title=title, content=body),
     )
+
+
+def import_documents(
+    session: Session,
+    files: list[tuple[str, bytes]],
+    category_id: int | None,
+    skip_existing: bool,
+) -> ImportOut:
+    """批量导入 .md 文件；单篇校验失败只记入结果，已写入的文档不受影响。"""
+    imported: list[ImportItem] = []
+    skipped: list[ImportIssue] = []
+    failed: list[ImportIssue] = []
+    for filename, content in files:
+        try:
+            document = _import_one(session, filename, content, category_id, skip_existing)
+        except DomainError as exc:
+            failed.append(ImportIssue(name=filename, reason=exc.public_message))
+            continue
+        if document is None:
+            skipped.append(ImportIssue(name=filename, reason="同分类下已存在同名文档"))
+            continue
+        imported.append(ImportItem(id=document.id, title=document.title))
+    return ImportOut(imported=imported, skipped=skipped, failed=failed)
 
 
 def unassign_category(session: Session, category_id: int) -> None:

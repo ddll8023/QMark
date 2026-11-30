@@ -1,0 +1,71 @@
+/** 后端响应模型：与 backend/src/qmark/modules 下各 schemas.py 对应，字段保持 snake_case，时间字段为 ISO 字符串。 */
+
+/** 章节大纲条目，anchor 为源文标记中的 UUID。 */
+export interface Heading {
+  anchor: string
+  level: number
+  title: string
+}
+
+/** 分类。 */
+export interface Category {
+  id: number
+  name: string
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+/** 文档列表项：只含展示所需字段，不含正文与大纲数组。 */
+export interface DocumentSummary {
+  id: number
+  category_id: number | null
+  category_name: string | null
+  title: string
+  excerpt: string
+  word_count: number
+  section_count: number
+  deleted_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** 文档详情：含正文与解析后的大纲。 */
+export interface DocumentDetail {
+  id: number
+  category_id: number | null
+  title: string
+  content: string
+  excerpt: string
+  word_count: number
+  headings: Heading[]
+  deleted_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** 统一响应壳，code 为 0 表示成功。 */
+export interface ApiEnvelope<T> {
+  code: number
+  message: string
+  data: T
+}
+
+/** 导入成功的一篇文档，id 用于刷新列表后定位。 */
+export interface ImportItem {
+  id: number
+  title: string
+}
+
+/** 未导入的单个文件：name 为原始文件名，reason 为可直接展示的原因。 */
+export interface ImportIssue {
+  name: string
+  reason: string
+}
+
+/** 批量导入结果：三组互不重叠，用于汇总提示。 */
+export interface ImportResult {
+  imported: ImportItem[]
+  skipped: ImportIssue[]
+  failed: ImportIssue[]
+}

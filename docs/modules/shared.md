@@ -10,7 +10,7 @@
 | :--- | :--- | :--- |
 | `backend/src/qmark/main.py` | 创建 FastAPI 应用、注册异常映射、挂载 `/api` 聚合路由、启动时建表 | 入口行为、全局异常处理或建表时机变更时 |
 | `backend/src/qmark/api/router.py` | 聚合 categories/documents 两个模块路由 | 新增或调整模块路由挂载时 |
-| `frontend/src/main.js` | 挂载 Vue 应用，引入全局令牌与 KaTeX 样式 | 前端入口或全局样式装配变更时 |
+| `frontend/src/main.ts` | 挂载 Vue 应用，引入全局令牌与 KaTeX 样式 | 前端入口或全局样式装配变更时 |
 
 ## config-and-db：配置与数据库会话（共享）
 
@@ -32,7 +32,7 @@
 | 关键文件 | 共同职责 | 必要使用范围 |
 | :--- | :--- | :--- |
 | `backend/src/qmark/core/exceptions.py` | `DomainError` / `NotFoundError` / `ConflictError`、`success()` 响应壳与全局异常映射 | 新增业务异常、调整响应结构或错误码时 |
-| `frontend/src/api/client.js` | 解包 `{code, message, data}`，把传输与业务错误映射为 `AppError` | 新增请求端点、处理错误态或取消时 |
+| `frontend/src/api/client.ts` | 解包 `{code, message, data}`，把传输与业务错误映射为 `AppError` | 新增请求端点、处理错误态或取消时 |
 
 `code === 0` 表示业务成功；非 2xx 与 `code !== 0` 均在请求客户端转为可诊断错误。
 
@@ -42,9 +42,10 @@
 
 | 关键文件 | 共同职责 | 必要使用范围 |
 | :--- | :--- | :--- |
-| `frontend/src/api/workspace.js` | 分类列表与文档读写的 POST 端点封装与 DTO 映射 | 组件需要请求后端能力时 |
-| `frontend/src/composables/useLibrary.js` | 知识库视图状态：分类/文档列表、当前文档、草稿、加载与保存流程 | 知识库视图读写状态或处理请求竞态时 |
-| `frontend/src/composables/useConfirm.js`、`useToast.js` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
+| `frontend/src/api/types.ts` | 后端响应模型：`Category`、`DocumentSummary`、`DocumentDetail`、`ImportResult`、`ApiEnvelope` | 组件或状态层需要响应字段类型时 |
+| `frontend/src/api/workspace.ts` | 分类列表与文档读写的 POST 端点封装，请求与响应类型取自 `api/types.ts` | 组件需要请求后端能力时 |
+| `frontend/src/composables/useLibrary.ts` | 知识库视图状态：分类/文档列表、当前文档、草稿、加载与保存流程 | 知识库视图读写状态或处理请求竞态时 |
+| `frontend/src/composables/useConfirm.ts`、`useToast.ts` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
 
 `draft` 是编辑期内存副本，切换文档或分类前需经确认才丢弃；权威数据仍在 SQLite。
@@ -58,4 +59,4 @@
 | `scripts/start-dev.command` | macOS 入口：守卫 uv/node/npm 与依赖目录、启动双服务、统一退出链 | 本地启动行为或平台差异变更时 |
 | `scripts/start-dev.cmd` | Windows 对称入口：chcp 保存恢复、`/B` 共享控制台退出链 | Windows 启动行为变更时；当前为静态编写，未在本机执行 |
 
-端口常量在脚本内声明，前端代理目标在 `frontend/vite.config.js`；两者需要同步修改时一并核对。
+端口常量在脚本内声明，前端代理目标在 `frontend/vite.config.ts`；两者需要同步修改时一并核对。

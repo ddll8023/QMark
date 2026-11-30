@@ -1,4 +1,4 @@
-"""文档接口：列表与 CRUD、回收站、导入；全部 POST，导入走 multipart。"""
+"""文档接口：列表与 CRUD、回收站、批量导入；全部 POST，导入走 multipart 多文件。"""
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.orm import Session
@@ -12,7 +12,6 @@ from qmark.modules.documents.schemas import (
     DocumentIdRequest,
     DocumentIdsRequest,
     DocumentUpdateRequest,
-    RevisionIdRequest,
 )
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -32,18 +31,6 @@ def get_document(payload: DocumentIdRequest, session: Session = Depends(get_db))
     """返回文档原文与章节大纲。"""
     document = service.get_document(session, payload.id)
     return success(service.document_to_out(document).model_dump())
-
-
-@router.post("/revisions", summary="历史版本列表")
-def list_revisions(payload: DocumentIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """返回文档的历史版本摘要，不含正文。"""
-    return success([item.model_dump() for item in service.list_revisions(session, payload.id)])
-
-
-@router.post("/revision", summary="历史版本详情")
-def get_revision(payload: RevisionIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """返回单个历史版本的正文，供回填编辑器。"""
-    return success(service.get_revision(session, payload.id).model_dump())
 
 
 @router.post("/create", summary="新建文档")
@@ -92,13 +79,14 @@ def purge_document(payload: DocumentIdRequest, session: Session = Depends(get_db
     return success()
 
 
-@router.post("/import", summary="导入 Markdown 文件")
-def import_document(
-    file: UploadFile = File(...),
+@router.post("/import", summary="批量导入 Markdown 文件")
+def import_documents(
+    files: list[UploadFile] = File(...),
     category_id: int | None = Form(default=None),
+    skip_existing: bool = Form(default=True),
     session: Session = Depends(get_db),
 ) -> dict[str, object]:
-    """导入单个 .md 文件。"""
-    content = file.file.read()
-    document = service.import_document(session, file.filename or "", content, category_id)
-    return success(service.document_to_out(document).model_dump())
+    """导入一批 .md 文件，返回成功、同名跳过与失败三组结果。"""
+    payload = [(file.filename or "", file.file.read()) for file in files]
+    result = service.import_documents(session, payload, category_id, skip_existing)
+    return success(result.model_dump())

@@ -2,14 +2,14 @@
 const DAY = 24 * 60 * 60 * 1000
 
 /** 后端写入无时区 UTC，补齐 Z 后再按本地时区解析。 */
-function toDate(value) {
+function toDate(value: string | null | undefined): Date | null {
   if (!value) return null
   const text = /[zZ]|[+-]\d{2}:?\d{2}$/.test(value) ? value : `${value}Z`
   const date = new Date(text)
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-export function relativeTime(value) {
+export function relativeTime(value: string | null | undefined): string {
   const date = toDate(value)
   if (!date) return ''
   const diff = Date.now() - date.getTime()
@@ -24,15 +24,7 @@ export function relativeTime(value) {
   return `${date.getFullYear()}-${String(month).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
-/** 精确时间，用于悬停提示等需要无歧义表达的场景。 */
-export function absoluteTime(value) {
-  const date = toDate(value)
-  if (!date) return ''
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-export function formatWords(count) {
+export function formatWords(count: number | null | undefined): string {
   const value = Number(count) || 0
   return value ? `${value.toLocaleString('zh-CN')} 字` : '空文档'
 }

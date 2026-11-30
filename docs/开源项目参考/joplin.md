@@ -88,7 +88,7 @@
 | 本项目能力 | 对方对应 | 关键差异 |
 | --- | --- | --- |
 | Markdown 文档 CRUD（`documents` 表 + `frontend/src/components/DocumentEditor.vue`） | 笔记 CRUD，正文为 Markdown | 本项目把标题、分类、大纲快照与正文放同一张表；对方 `Note` 另有 `is_todo`、`todo_due`、`markup_language`、`order`、`share_id` 等字段，模型面更宽 |
-| 单个 `.md` 文件导入（`documents/service.py:import_document`） | 普通 Markdown 文件导入 | 本项目限 2MB、UTF-8，导入时注入章节锚点；对方导入后作为独立笔记，保留原文件名与时间戳 |
+| 单个 `.md` 文件导入（`documents/service.py:import_documents`） | 普通 Markdown 文件导入 | 本项目限 2MB、UTF-8，导入时注入章节锚点；对方导入后作为独立笔记，保留原文件名与时间戳 |
 | 本地优先存储 | SQLite 本地库，离线可用 | 本项目单文件 `backend/data/qmark.db`；对方本地 SQLite 之外还有同步状态、加密元数据与冲突处理 |
 
 ### 部分重合

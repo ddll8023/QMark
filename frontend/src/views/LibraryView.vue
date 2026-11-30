@@ -1,14 +1,21 @@
-<!-- 知识库视图：分类与文档导航、正文编辑预览与大纲，切换文档前拦截未保存改动。 -->
-<script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import CategorySidebar from '../components/CategorySidebar.vue'
+<!-- 知识库视图：分类栏、列表栏、正文与大纲四段布局，切换文档前拦截未保存改动。 -->
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import CategoryDialog from '../components/CategoryDialog.vue'
+import type { CategoryDraft } from '../components/CategoryDialog.vue'
+import CategoryPanel from '../components/CategoryPanel.vue'
+import ContextMenu from '../components/ContextMenu.vue'
+import type { ContextMenuItem } from '../components/ContextMenu.vue'
+import DocumentDialog from '../components/DocumentDialog.vue'
+import type { DocumentMetaDraft } from '../components/DocumentDialog.vue'
 import DocumentEditor from '../components/DocumentEditor.vue'
-import HistoryPanel from '../components/HistoryPanel.vue'
+import DocumentList from '../components/DocumentList.vue'
 import OutlinePanel from '../components/OutlinePanel.vue'
-import { requestConfirm } from '../composables/useConfirm.js'
-import { pushToast } from '../composables/useToast.js'
-import { useLibrary } from '../composables/useLibrary.js'
-import { formatWords, relativeTime } from '../utils/format.js'
+import type { Category, DocumentSummary, ImportResult } from '../api/types'
+import { requestConfirm } from '../composables/useConfirm'
+import { pushToast } from '../composables/useToast'
+import { useLibrary } from '../composables/useLibrary'
+import { formatWords, relativeTime } from '../utils/format'
 
 const lib = useLibrary()
 const {
@@ -22,32 +29,86 @@ const {
   status,
   error,
   saving,
+  importing,
   dirty,
   categoryName,
-  revisions,
-  revisionsLoading,
-  revisionError,
-  appliedRevisionId,
 } = lib
 
-const mode = ref('edit')
-const rightTab = ref('outline')
-const sidebarCollapsed = ref(false)
-const fileInput = ref(null)
+const mode = ref<'edit' | 'preview'>('edit')
+const fileInput = ref<HTMLInputElement | null>(null)
+const folderInput = ref<HTMLInputElement | null>(null)
+/** 导入来源：单次多选文件，或整个笔记目录。 */
+type ImportSource = 'files' | 'folder'
 
-const saveLabel = computed(() => {
+type MenuKind = 'document' | 'category' | 'create'
+
+/** 右键菜单状态：kind 决定菜单项，doc / category 分别承载被操作对象。 */
+const menuState = reactive({
+  open: false,
+  x: 0,
+  y: 0,
+  kind: null as MenuKind | null,
+  doc: null as DocumentSummary | null,
+  category: null as Category | null,
+})
+
+const menuItems = computed<ContextMenuItem[]>(() => {
+  if (menuState.kind === 'document') {
+    return [
+      { key: 'edit', label: '编辑…' },
+      { separator: true },
+      { key: 'delete', label: '删除', danger: true },
+    ]
+  }
+  if (menuState.kind === 'category') {
+    return [
+      { key: 'edit', label: '编辑…' },
+      { separator: true },
+      { key: 'delete', label: '删除分类', danger: true },
+    ]
+  }
+  if (menuState.kind === 'create') {
+    return [
+      { key: 'create-document', label: '新建文档' },
+      { separator: true },
+      { key: 'import-files', label: '导入 Markdown…' },
+      { key: 'import-folder', label: '导入文件夹…' },
+    ]
+  }
+  return []
+})
+
+const docDialog = ref<DocumentSummary | null>(null)
+const categoryDialog = ref<CategoryDraft | null>(null)
+const dialogSaving = ref(false)
+const docDialogError = ref<string | null>(null)
+const categoryDialogError = ref<string | null>(null)
+
+// 窄屏只做自动收起，展开交给用户操作，避免拖动窗口时面板反复开合。分类保持在 900px 以上常驻，
+// 保证「分类 / 列表 / 正文」三栏在常见笔记本宽度下同时可见。
+const CAT_COLLAPSE_AT = 900
+const OUTLINE_HIDE_AT = 1280
+const catCollapsed = ref(window.innerWidth < CAT_COLLAPSE_AT)
+const outlineOpen = ref(window.innerWidth >= OUTLINE_HIDE_AT)
+
+const listScope = computed<string>(() => {
+  if (currentCategoryId.value === null) return '全部文档'
+  return categories.value.find((item) => item.id === currentCategoryId.value)?.name || '未分类'
+})
+
+const saveLabel = computed<string>(() => {
   if (saving.value) return '保存中…'
   return dirty.value ? '有未保存修改' : '已保存'
 })
 
-async function loadInitial() {
+async function loadInitial(): Promise<void> {
   await lib.loadCategories()
   await lib.loadDocuments()
   if (documents.value.length) await lib.selectDocument(documents.value[0].id)
 }
 
 /** 切换文档或分类前，若存在未保存改动则先询问。 */
-async function guardDiscard() {
+async function guardDiscard(): Promise<boolean> {
   if (!dirty.value) return true
   return requestConfirm({
     title: '放弃未保存的修改？',
@@ -57,13 +118,13 @@ async function guardDiscard() {
   })
 }
 
-async function pickDocument(id) {
+async function pickDocument(id: number): Promise<void> {
   if (id === currentDocument.value?.id) return
   if (!(await guardDiscard())) return
   await lib.selectDocument(id)
 }
 
-async function pickCategory(id) {
+async function pickCategory(id: number | null): Promise<void> {
   if (!(await guardDiscard())) return
   currentDocument.value = null
   draft.value = ''
@@ -72,117 +133,309 @@ async function pickCategory(id) {
   if (documents.value.length) await lib.selectDocument(documents.value[0].id)
 }
 
-async function save() {
+async function save(): Promise<void> {
   const ok = await lib.saveDocument()
   if (ok) pushToast({ message: '已保存', duration: 2200 })
 }
 
-/** 切到历史面板并拉取列表，每次打开都重取，避免看到过期的版本集合。 */
-function openHistory() {
-  if (!currentDocument.value) return
-  rightTab.value = 'history'
-  lib.loadRevisions()
-}
-
-/** 载入历史版本会替换编辑器正文，先对未保存改动求确认。 */
-async function selectRevision(id) {
-  if (dirty.value) {
-    const ok = await requestConfirm({
-      title: '覆盖未保存的修改？',
-      description: '载入历史版本会替换编辑器里的正文，当前未保存的改动将丢失。',
-      confirmLabel: '载入版本',
+/** 删除分类：其下文档转未分类；若删的是当前分类且正文有改动，需再确认放弃。 */
+async function removeCategory(id: number): Promise<boolean> {
+  const target = categories.value.find((item) => item.id === id)
+  const confirmed = await requestConfirm({
+    title: `删除分类「${target?.name || ''}」？`,
+    description: '该分类下的文档会转为未分类，文档本身不删除；分类无法恢复。',
+    confirmLabel: '删除分类',
+    danger: true,
+  })
+  if (!confirmed) return false
+  if (currentCategoryId.value === id && dirty.value) {
+    const discard = await requestConfirm({
+      title: '同时放弃未保存的修改？',
+      description: `「${title.value}」的改动会随视图切回「全部文档」而丢失。`,
+      confirmLabel: '放弃修改',
       danger: true,
     })
-    if (!ok) return
+    if (!discard) return false
   }
-  if (!(await lib.applyRevision(id))) return
-  mode.value = 'edit'
-  pushToast({ message: '已载入历史版本，保存后生效', duration: 2600 })
+  return lib.deleteCategory(id)
 }
 
-async function createDocument() {
+function openDocumentMenu(doc: DocumentSummary, event: MouseEvent): void {
+  menuState.open = true
+  menuState.kind = 'document'
+  menuState.doc = doc
+  menuState.category = null
+  menuState.x = event.clientX
+  menuState.y = event.clientY
+}
+
+function openCategoryMenu(category: Category, event: MouseEvent): void {
+  menuState.open = true
+  menuState.kind = 'category'
+  menuState.doc = null
+  menuState.category = category
+  menuState.x = event.clientX
+  menuState.y = event.clientY
+}
+
+function closeMenu(): void {
+  menuState.open = false
+  menuState.kind = null
+  menuState.doc = null
+  menuState.category = null
+}
+
+/** 「＋」在按钮位置展开新建与导入入口，导入期间不再弹出。 */
+function openCreateMenu(event: MouseEvent): void {
+  if (importing.value) return
+  menuState.open = true
+  menuState.kind = 'create'
+  menuState.doc = null
+  menuState.category = null
+  menuState.x = event.clientX
+  menuState.y = event.clientY
+}
+
+/** 菜单只分发动作，编辑与删除都交给弹窗处理。 */
+function onMenuSelect(key: string): void {
+  const { kind, doc, category } = menuState
+  closeMenu()
+  if (kind === 'create') {
+    if (key === 'create-document') createDocument()
+    else if (key === 'import-files') triggerImport('files')
+    else if (key === 'import-folder') triggerImport('folder')
+    return
+  }
+  if (key === 'edit') {
+    if (kind === 'document' && doc) openDocumentDialog(doc)
+    else if (kind === 'category' && category) openCategoryDialog(category)
+    return
+  }
+  if (key === 'delete') {
+    if (kind === 'document' && doc) removeDocument(doc)
+    else if (kind === 'category' && category) removeCategory(category.id)
+  }
+}
+
+function openDocumentDialog(doc: DocumentSummary): void {
+  docDialogError.value = null
+  docDialog.value = doc
+}
+
+function openCategoryDialog(category: Category): void {
+  categoryDialogError.value = null
+  categoryDialog.value = { id: category.id, name: category.name }
+}
+
+function openCreateCategory(): void {
+  categoryDialogError.value = null
+  categoryDialog.value = { id: null, name: '' }
+}
+
+async function submitCategoryDialog(name: string): Promise<void> {
+  const target = categoryDialog.value
+  if (!target) return
+  dialogSaving.value = true
+  categoryDialogError.value = null
+  const ok = target.id === null ? await lib.createCategory(name) : await lib.renameCategory(target.id, name)
+  dialogSaving.value = false
+  if (!ok) {
+    categoryDialogError.value = lib.error.value || '保存失败'
+    return
+  }
+  categoryDialog.value = null
+}
+
+async function deleteCategoryFromDialog(): Promise<void> {
+  const target = categoryDialog.value
+  if (!target?.id) return
+  categoryDialog.value = null
+  await removeCategory(target.id)
+}
+
+/** 保存文档属性：标题与分类一次提交，移出当前分类时清空正文区。 */
+async function submitDocumentDialog({ title: nextTitle, categoryId }: DocumentMetaDraft): Promise<void> {
+  const target = docDialog.value
+  if (!target) return
+  const isCurrent = currentDocument.value?.id === target.id
+  const leavingScope = currentCategoryId.value !== null && (categoryId ?? null) !== currentCategoryId.value
+  if (leavingScope && isCurrent && dirty.value) {
+    const discard = await requestConfirm({
+      title: '放弃未保存的修改？',
+      description: '文档移动后会离开当前分类，编辑器里未保存的改动将丢失。',
+      confirmLabel: '放弃修改',
+      danger: true,
+    })
+    if (!discard) return
+  }
+  dialogSaving.value = true
+  docDialogError.value = null
+  const data = await lib.updateDocumentMeta(target.id, { title: nextTitle, categoryId })
+  dialogSaving.value = false
+  if (!data) {
+    docDialogError.value = lib.error.value || '保存失败'
+    return
+  }
+  if (isCurrent && leavingScope) {
+    currentDocument.value = null
+    draft.value = ''
+    title.value = ''
+  } else if (isCurrent) {
+    title.value = data.title
+  }
+  docDialog.value = null
+  pushToast({ message: '文档已更新', duration: 1800 })
+}
+
+/** 软删除文档：可撤销，因此不弹确认；当前文档有未保存改动时先确认放弃。 */
+async function removeDocument(doc: DocumentSummary): Promise<void> {
+  const isCurrent = currentDocument.value?.id === doc.id
+  if (isCurrent && dirty.value) {
+    const discard = await requestConfirm({
+      title: '放弃未保存的修改？',
+      description: `「${title.value}」有改动尚未保存，删除后正文将随文档移入回收站。`,
+      confirmLabel: '放弃修改',
+      danger: true,
+    })
+    if (!discard) return
+  }
+  const ok = await lib.deleteDocument(doc.id)
+  if (!ok) return
+  docDialog.value = null
+  pushToast({
+    message: `已移入回收站「${doc.title}」`,
+    actionLabel: '撤销',
+    duration: 6000,
+    onAction: () => {
+      lib.restoreDocument(doc.id)
+    },
+  })
+}
+
+function deleteDocumentFromDialog(): void {
+  const target = docDialog.value
+  if (!target) return
+  docDialog.value = null
+  removeDocument(target)
+}
+
+function toggleOutline(): void {
+  outlineOpen.value = !outlineOpen.value
+}
+
+async function createDocument(): Promise<void> {
   if (!(await guardDiscard())) return
   const created = await lib.createNewDocument()
   if (created) mode.value = 'edit'
 }
 
-function triggerImport() {
-  fileInput.value?.click()
+function triggerImport(source: ImportSource): void {
+  if (source === 'folder') folderInput.value?.click()
+  else fileInput.value?.click()
 }
 
-async function onFileChange(event) {
-  const file = event.target.files?.[0]
-  if (file) {
-    if (!(await guardDiscard())) {
-      event.target.value = ''
-      return
-    }
-    await lib.importFile(file)
-  }
-  event.target.value = ''
+/** 目录模式按相对路径剔除隐藏目录（.obsidian、.git 等），避免把配置一并导入。 */
+function collectFiles(input: HTMLInputElement, source: ImportSource): File[] {
+  const files = [...(input.files ?? [])]
+  if (source === 'files') return files
+  return files.filter(
+    (file) => !file.webkitRelativePath.split('/').some((segment) => segment.startsWith('.')),
+  )
 }
 
-// 历史面板打开时，切换文档后需要按新文档重新拉取版本列表。
-watch(
-  () => currentDocument.value?.id,
-  (id) => {
-    if (id && rightTab.value === 'history') lib.loadRevisions()
-  },
-)
+/** 汇总提示只给出数量与首个失败原因，避免轻提示被长列表撑开。 */
+function importSummary(result: ImportResult): string {
+  const parts: string[] = []
+  if (result.imported.length) parts.push(`已导入 ${result.imported.length} 篇`)
+  if (result.skipped.length) parts.push(`跳过 ${result.skipped.length} 个`)
+  if (result.failed.length) parts.push(`失败 ${result.failed.length} 篇`)
+  const head = parts.join(' · ') || '没有可导入的文件'
+  const first = result.failed[0] ?? result.skipped[0]
+  return first ? `${head}（${first.name}：${first.reason}）` : head
+}
+
+async function onFileChange(event: Event, source: ImportSource): Promise<void> {
+  const input = event.target as HTMLInputElement
+  // 先清空取值，重复选择同一批文件时仍会触发一次 change。
+  const files = collectFiles(input, source)
+  input.value = ''
+  if (!files.length) return
+  if (!(await guardDiscard())) return
+  const result = await lib.importFiles(files)
+  if (result) pushToast({ message: importSummary(result), duration: 3200 })
+}
 
 // 点击大纲触发的平滑滚动期间，滚动观测会经过中间章节，短暂锁定避免高亮跳变。
 let scrollLockUntil = 0
 
-async function navigate(anchor) {
+async function navigate(anchor: string): Promise<void> {
   scrollLockUntil = Date.now() + 600
   await lib.setActiveAnchor(anchor)
 }
 
 /** 预览滚动同步大纲高亮。 */
-async function syncVisibleAnchor(anchor) {
+async function syncVisibleAnchor(anchor: string): Promise<void> {
   if (!anchor || Date.now() < scrollLockUntil) return
   if (anchor === activeAnchor.value) return
   await lib.setActiveAnchor(anchor)
 }
 
-function onKeydown(event) {
+function onKeydown(event: KeyboardEvent): void {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
     if (currentDocument.value && !saving.value) save()
   }
 }
 
-function onBeforeUnload(event) {
+function onBeforeUnload(event: BeforeUnloadEvent): void {
   if (!dirty.value) return
   event.preventDefault()
   event.returnValue = ''
 }
 
+/** 窗口变窄时收起侧栏与大纲；变宽不自动展开，尊重用户的显式开关。 */
+function onResize(): void {
+  const width = window.innerWidth
+  if (width < CAT_COLLAPSE_AT) catCollapsed.value = true
+  if (width < OUTLINE_HIDE_AT) outlineOpen.value = false
+}
+
 onMounted(() => {
+  // webkitdirectory 不在 Vue 的 input 属性类型内，运行时挂载以免模板类型检查报错。
+  folderInput.value?.setAttribute('webkitdirectory', '')
   loadInitial()
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('beforeunload', onBeforeUnload)
+  window.addEventListener('resize', onResize)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('beforeunload', onBeforeUnload)
+  window.removeEventListener('resize', onResize)
 })
 </script>
 
 <template>
   <div class="qm-workspace">
-    <CategorySidebar
+    <CategoryPanel
       :categories="categories"
-      :documents="documents"
       :current-category-id="currentCategoryId"
-      :current-document-id="currentDocument?.id ?? null"
-      :collapsed="sidebarCollapsed"
+      :collapsed="catCollapsed"
       @select-category="pickCategory"
+      @toggle-collapse="catCollapsed = !catCollapsed"
+      @create-category="openCreateCategory"
+      @context-menu="(payload) => openCategoryMenu(payload.category, payload.event)"
+    />
+
+    <DocumentList
+      :documents="documents"
+      :current-document-id="currentDocument?.id ?? null"
+      :category-name="listScope"
+      :busy="importing"
       @select-document="pickDocument"
-      @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
-      @create="createDocument"
-      @import="triggerImport"
+      @create-menu="openCreateMenu"
+      @context-menu="(payload) => openDocumentMenu(payload.doc, payload.event)"
     />
 
     <main class="qm-main">
@@ -194,11 +447,10 @@ onBeforeUnmount(() => {
         <span class="qm-spacer"></span>
         <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
         <span v-else class="qm-save-state" :data-state="saving ? 'saving' : dirty ? 'dirty' : 'saved'">{{ saveLabel }}</span>
-        <button type="button" class="qm-btn" :disabled="!currentDocument" :class="{ 'is-on': rightTab === 'history' }" @click="openHistory">历史</button>
-        <button type="button" class="qm-btn" :disabled="saving" @click="triggerImport">导入 .md</button>
-        <button type="button" class="qm-btn" :disabled="saving" @click="createDocument">新建文档</button>
+        <button type="button" class="qm-btn" :class="{ 'is-on': outlineOpen }" :aria-pressed="outlineOpen" @click="toggleOutline">大纲</button>
         <button type="button" class="qm-btn primary" :disabled="saving || !currentDocument" @click="save">保存</button>
-        <input ref="fileInput" type="file" accept=".md" class="qm-sr-only" aria-label="选择 Markdown 文件" @change="onFileChange" />
+        <input ref="fileInput" type="file" accept=".md" multiple class="qm-sr-only" aria-label="选择 Markdown 文件" @change="onFileChange($event, 'files')" />
+        <input ref="folderInput" type="file" multiple class="qm-sr-only" aria-label="选择笔记文件夹" @change="onFileChange($event, 'folder')" />
       </div>
 
       <div v-if="currentDocument" class="qm-doc-head">
@@ -207,14 +459,14 @@ onBeforeUnmount(() => {
           <span>{{ categoryName }}</span>
           <span>{{ relativeTime(currentDocument.updated_at) }}更新</span>
           <span>{{ formatWords(currentDocument.word_count) }}</span>
-          <span>{{ currentDocument.headings?.length || 0 }} 节</span>
+          <span>{{ currentDocument.headings.length }} 节</span>
         </p>
       </div>
 
       <DocumentEditor
         v-if="currentDocument"
         v-model="draft"
-        :headings="currentDocument.headings || []"
+        :headings="currentDocument.headings"
         :mode="mode"
         @navigate="navigate"
         @visible-anchor="syncVisibleAnchor"
@@ -223,29 +475,40 @@ onBeforeUnmount(() => {
       <p v-else class="qm-empty">选择或新建一篇文档开始</p>
     </main>
 
-    <aside class="qm-right" aria-label="文档大纲与历史版本">
-      <div class="qm-right-head">
-        <div class="qm-seg" role="group" aria-label="右栏切换">
-          <button type="button" :aria-pressed="rightTab === 'outline'" @click="rightTab = 'outline'">大纲</button>
-          <button type="button" :aria-pressed="rightTab === 'history'" :disabled="!currentDocument" @click="openHistory">历史</button>
-        </div>
-        <span v-if="rightTab === 'history' && revisions.length" class="qm-right-count">{{ revisions.length }}</span>
-      </div>
+    <aside v-if="outlineOpen" class="qm-right" aria-label="文档大纲">
       <OutlinePanel
-        v-if="rightTab === 'outline'"
-        :headings="currentDocument?.headings || []"
+        :headings="currentDocument?.headings ?? []"
         :active-anchor="activeAnchor"
         @navigate="navigate"
       />
-      <HistoryPanel
-        v-else
-        :revisions="revisions"
-        :loading="revisionsLoading"
-        :error="revisionError"
-        :applied-id="appliedRevisionId"
-        @select="selectRevision"
-        @retry="lib.loadRevisions()"
-      />
     </aside>
+
+    <ContextMenu
+      :open="menuState.open"
+      :x="menuState.x"
+      :y="menuState.y"
+      :items="menuItems"
+      @select="onMenuSelect"
+      @close="closeMenu"
+    />
+
+    <DocumentDialog
+      :document="docDialog"
+      :categories="categories"
+      :saving="dialogSaving"
+      :error="docDialogError"
+      @submit="submitDocumentDialog"
+      @delete="deleteDocumentFromDialog"
+      @close="docDialog = null"
+    />
+
+    <CategoryDialog
+      :category="categoryDialog"
+      :saving="dialogSaving"
+      :error="categoryDialogError"
+      @submit="submitCategoryDialog"
+      @delete="deleteCategoryFromDialog"
+      @close="categoryDialog = null"
+    />
   </div>
 </template>

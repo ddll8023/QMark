@@ -1,19 +1,19 @@
 <!-- 全局确认对话框：仅用于不可逆操作，默认焦点落在取消，Esc 与遮罩点击等同取消。 -->
-<script setup>
+<script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { confirmState, resolveConfirm } from '../composables/useConfirm.js'
+import { confirmState, resolveConfirm } from '../composables/useConfirm'
 
-const cancelRef = ref(null)
+const cancelRef = ref<HTMLButtonElement | null>(null)
 
-function cancel() {
+function cancel(): void {
   resolveConfirm(false)
 }
 
-function confirm() {
+function confirm(): void {
   resolveConfirm(true)
 }
 
-function onKeydown(event) {
+function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') cancel()
 }
 
@@ -33,7 +33,7 @@ watch(
 
 <template>
   <Teleport to="body">
-    <div v-if="confirmState.open" class="qm-scrim" @click.self="cancel">
+    <div v-if="confirmState.open" class="qm-scrim qm-scrim-confirm" @click.self="cancel">
       <div class="qm-dialog" role="dialog" aria-modal="true" aria-labelledby="qm-dialog-title">
         <h2 id="qm-dialog-title">{{ confirmState.title }}</h2>
         <p v-if="confirmState.description">{{ confirmState.description }}</p>

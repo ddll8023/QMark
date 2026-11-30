@@ -46,27 +46,6 @@ class DocumentIdsRequest(BaseModel):
     ids: list[int] = Field(min_length=1)
 
 
-class RevisionIdRequest(BaseModel):
-    """按标识定位历史版本。"""
-
-    id: int
-
-
-class RevisionOut(BaseModel):
-    """历史版本摘要：不含正文，供版本列表展示。"""
-
-    id: int
-    title: str
-    word_count: int
-    created_at: datetime
-
-
-class RevisionDetailOut(RevisionOut):
-    """历史版本详情，含可回填编辑器的正文。"""
-
-    content: str
-
-
 class DocumentFilterRequest(BaseModel):
     """文档列表筛选条件：分类维度、回收站视图与排序。"""
 
@@ -90,6 +69,28 @@ class DocumentSummary(BaseModel):
     deleted_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class ImportItem(BaseModel):
+    """导入成功的文档标识与标题，供前端刷新列表后定位首篇。"""
+
+    id: int
+    title: str
+
+
+class ImportIssue(BaseModel):
+    """未导入的单个文件：name 为上传时的原始文件名，reason 为可直接展示的原因。"""
+
+    name: str
+    reason: str
+
+
+class ImportOut(BaseModel):
+    """批量导入结果：写入、同名跳过与校验失败三组互不重叠。"""
+
+    imported: list[ImportItem]
+    skipped: list[ImportIssue]
+    failed: list[ImportIssue]
 
 
 class DocumentOut(BaseModel):
