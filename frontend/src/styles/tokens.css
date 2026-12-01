@@ -71,15 +71,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   outline-offset: 2px;
 }
 
-/* 应用骨架 */
+/* 应用骨架：无全局顶部栏，工作区直接铺满窗口 */
 .qm-app { height: 100%; display: flex; flex-direction: column; }
-.qm-topbar {
-  min-height: 46px; flex: none; display: flex; align-items: center; gap: var(--space-4);
-  padding: 0 var(--space-4); background: var(--surface); border-bottom: 1px solid var(--line);
-}
-.qm-brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 650; letter-spacing: -0.01em; }
-.qm-brand svg { color: var(--accent); flex: none; }
-.qm-crumb { color: var(--text-3); font-size: 12px; }
 .qm-spacer { flex: 1; }
 .qm-workspace { flex: 1; display: flex; min-height: 0; }
 
@@ -229,17 +222,58 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 .qm-pane { flex: 1; overflow: auto; padding: var(--space-3); }
 
-.qm-outline-item {
-  display: flex; align-items: center; gap: var(--space-2); width: 100%; text-align: left;
-  border: 0; background: transparent; padding: 7px 8px; border-radius: 7px; color: var(--text-2); font-size: 12.5px;
+/* 大纲表头与条目同向内缩进，避免右栏表头比正文多出 4px */
+.qm-right .qm-panel-head { padding: var(--space-3) var(--space-3) var(--space-2); }
+
+/* 大纲筛选：常驻细输入框，长文档快速定位章节 */
+.qm-outline-filter { padding: 0 var(--space-3) var(--space-2); }
+.qm-outline-filter input {
+  width: 100%; min-height: 26px; border: 1px solid var(--line-strong); background: var(--surface-2);
+  color: var(--text); font-family: inherit; font-size: 12px; padding: 4px 8px;
+  border-radius: var(--radius-sm); outline: 0;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
+.qm-outline-filter input:focus { border-color: var(--accent); background: var(--surface); }
+
+/* 大纲分组：顶层标题带显示三角与子项数，缩进由 --indent 决定，可容纳 h1 大章与 h2 节 */
+.qm-outline-grp { margin-top: 2px; }
+.qm-outline-grp:first-child { margin-top: 0; }
+.qm-outline-grp-head {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  border: 0; background: transparent; color: var(--text); cursor: pointer;
+  padding: 6px 8px 6px calc(8px + var(--indent, 0px));
+  border-radius: 7px; font-size: 13px; font-weight: 650; text-align: left;
+  transition: background var(--dur) var(--ease);
+}
+.qm-outline-grp-head:hover { background: var(--surface-2); }
+.qm-outline-grp-head .tri {
+  flex: none; width: 9px; font-size: 9px; line-height: 1; color: var(--text-3);
+  transition: transform var(--dur) var(--ease);
+}
+.qm-outline-grp-head[aria-expanded="true"] .tri { transform: rotate(90deg); }
+.qm-outline-grp-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-outline-grp-count { flex: none; font-size: 10.5px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* 大纲条目：层级由相对层级决定字号字重与缩进，单行截断防长标题撑破窄栏 */
+.qm-outline-item {
+  display: block; width: 100%; text-align: left;
+  border: 0; background: transparent; color: var(--text);
+  padding: 5px 8px 5px calc(8px + var(--indent, 0px));
+  border-radius: 7px; font-size: 13px; font-weight: 650; line-height: 1.45;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+/* 相对层级 0 为无子项的顶层标题，其后每级同时降字号、字重与对比度，任一维度失效仍可辨 */
+.qm-outline-item[data-rel="1"] { font-size: 12.5px; font-weight: 500; color: var(--text); }
+.qm-outline-item[data-rel="2"] { font-size: 12px; font-weight: 400; color: var(--text-2); }
+.qm-outline-item[data-rel="3"] { font-size: 11.5px; font-weight: 400; color: var(--text-3); }
 .qm-outline-item:hover { background: var(--surface-2); }
-.qm-outline-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.qm-outline-item .lv { font-size: 9.5px; color: var(--text-3); font-family: var(--mono); flex: none; }
+.qm-outline-item.active {
+  background: var(--accent-soft); color: var(--accent); font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
 .qm-empty { color: var(--text-3); font-size: 12px; text-align: center; padding: var(--space-8) 0; }
 .qm-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-
-.qm-topbar-note { color: var(--text-3); font-size: 11.5px; }
 
 /* 中栏工具条与文档头 */
 .qm-toolbar {
@@ -334,6 +368,27 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-toast-close { border: 0; background: transparent; color: inherit; opacity: 0.5; font-size: 15px; line-height: 1; padding: 0 2px; }
 .qm-toast-close:hover { opacity: 1; }
 @keyframes qm-toast-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* 文档区：列表、正文与大纲共用容器，作为拖拽遮罩的定位参照，分类导航不在其中 */
+.qm-docs-area { position: relative; flex: 1; min-width: 0; display: flex; min-height: 0; }
+
+/* 拖拽导入遮罩：只覆盖文档区，pointer-events 关闭让拖放仍落到窗口监听 */
+.qm-drop-layer {
+  position: absolute; inset: 0; z-index: 92; display: grid; place-items: center;
+  padding: var(--space-4); background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  pointer-events: none; animation: qm-drop-in 140ms var(--ease);
+}
+.qm-drop-card {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: var(--space-5) var(--space-6); min-width: 236px;
+  background: var(--surface); border: 1.5px dashed var(--accent); border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18);
+  color: var(--text-2); font-size: 12px; line-height: 1.6; text-align: center;
+}
+.qm-drop-card svg { color: var(--accent); margin-bottom: var(--space-2); }
+.qm-drop-card strong { color: var(--text); font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; }
+@keyframes qm-drop-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* 中栏为空时的提示复用 */
 .qm-main > .qm-empty { margin: auto; }

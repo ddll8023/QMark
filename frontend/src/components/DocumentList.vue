@@ -63,7 +63,7 @@ const emit = defineEmits<{
           @click="emit('context-menu', { event: $event, doc })"
         >⋯</button>
       </div>
-      <p v-if="!props.documents.length" class="qm-empty">该分类下暂无文档</p>
+      <p v-if="!props.documents.length" class="qm-empty">该分类下暂无文档，可将 .md 文件拖入导入</p>
     </div>
   </aside>
 </template>

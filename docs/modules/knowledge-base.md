@@ -28,7 +28,8 @@
 | `frontend/src/components/DocumentDialog.vue` | 文档属性弹窗：标题与所属分类，左下删除入口 |
 | `frontend/src/components/CategoryDialog.vue` | 分类弹窗：新建与重命名共用，编辑态提供删除 |
 | `frontend/src/components/DocumentEditor.vue` | 源码编辑与预览切换；渲染前剥离锚点注释，按大纲顺序给标题注入 `id=anchor` |
-| `frontend/src/components/OutlinePanel.vue` | 大纲按层级缩进渲染与点击定位；一级标题即文档标题，不重复列入章节列表 |
+| `frontend/src/components/OutlinePanel.vue` | 大纲含表头（标题 + 章节数）、筛选框与顶层折叠（按锚点存 `localStorage`）；按源文实际层级栈式建树，层级由缩进与相对层级字阶表达，单行截断；点击定位到锚点 |
+| `frontend/src/composables/useFileDrop.ts` | 文档区拖拽导入：同步取 `DataTransferItem` 条目后递归展开目录（跳过隐藏目录），回传文件列表供视图复用导入流程 |
 
 前端状态由 `frontend/src/composables/useLibrary.ts` 承载（草稿、保存，文档请求持有序号隔离过期响应）。全局单例只有确认框与轻提示（`useConfirm.ts`、`useToast.ts`）。
 
@@ -48,9 +49,11 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 
 章节定位：大纲点击 → `scrollIntoView()` 到标题 `id` → 上层记录 `activeAnchor` 作为当前章节高亮。
 
-大纲跟随：预览滚动 → `DocumentEditor` 用 rAF 合并事件，取顶端越过参考线的最后一个 h2–h6 标题 → 上报 `visible-anchor` → 视图只更新 `activeAnchor`；点击大纲后的 600ms 内忽略滚动上报，避免平滑滚动经过中间章节导致高亮跳变。
+大纲跟随：预览滚动 → `DocumentEditor` 用 rAF 合并事件，取顶端越过参考线的最后一个 h2–h6 标题 → 上报 `visible-anchor` → 视图只更新 `activeAnchor`；当前章节若落在已折叠的顶层内，大纲先展开该顶层再高亮；点击大纲后的 600ms 内忽略滚动上报，避免平滑滚动经过中间章节导致高亮跳变。
 
 `.md` 导入：`POST /api/documents/import` 一次接收多个 `files` → 逐篇校验扩展名、2MB 上限与 UTF-8 → 走同一套 `normalize()` 与入库流程，标题取一级标题、文件名或占位名并裁剪到 200 字 → 正文首个一级标题与最终标题相同时删去该行及其锚点，标题只由字段承载 → `skip_existing` 为真时同分类同名（未删除）直接跳过。响应分 `imported` / `skipped` / `failed` 三组，单篇失败不回滚已写入的文档；前端「＋」菜单可选多个文件或整个笔记目录（按相对路径剔除 `.obsidian`、`.git` 等隐藏目录），导入后刷新列表、选中首篇并提示汇总。
+
+拖拽导入：`useFileDrop` 在文档区容器（`qm-docs-area`，含列表栏、正文与大纲）上监听 `dragenter` / `dragover` / `dragleave` / `drop`，拖入 `Files` 时在该区域内显示遮罩（`absolute` 覆盖容器、`pointer-events: none` 不抢落点），落下后用计数归零收遮罩；窗口层只挂 `dragover` / `drop` 拦截默认行为，容器外落下不会打开文件也不导入。条目须在事件回调内同步 `webkitGetAsEntry()` 取出，事件返回后 `items` 即被清空；目录递归读取（`readEntries` 分批，需读到空批），隐藏目录规则与目录选择器一致。取得文件后与「＋」菜单共用 `runImport()`：先确认未保存改动 → `importFiles()` → 汇总提示，导入目标为当前分类。
 
 回收站（服务端，列表视图无前端入口）：`POST /api/documents/delete` 或 `/delete-batch` 只写 `deleted_at`；`/restore` 清空该字段，原分类已删除时落为未分类；`/purge` 才物理删除。列表默认过滤 `deleted_at IS NULL`，`deleted: true` 时返回回收站内容。前端删除入口为列表项行尾「⋯」或右键菜单，删除后用轻提示的「撤销」调 `/restore`。
 
@@ -62,5 +65,6 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 | 分类归属 | `documents.category_id` | 删分类时仅解绑未删除的文档；回收站中文档保留原分类，便于恢复 |
 | 回收站标记 | `documents.deleted_at` | 非空即视为已删除；不自动清理，只有 `/purge` 才真正移除 |
 | 前端编辑草稿 | `useLibrary.draft` | 临时副本；切换文档或分类前经确认才丢弃，保存失败保留输入 |
+| 大纲折叠状态 | `localStorage` 的 `qmark.outline.collapsed` | 以章节锚点为键，标题改字不失效；清空该键即视为全部展开 |
 
 章节锚点是写入源文的 UUID 标记，标题改字、章节增删或移动均不会改变已有锚点；标记被手动删除时定位失效，由 v1.md 定义的降级规则兜底。

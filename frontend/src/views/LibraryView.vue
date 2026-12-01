@@ -13,6 +13,7 @@ import DocumentList from '../components/DocumentList.vue'
 import OutlinePanel from '../components/OutlinePanel.vue'
 import type { Category, DocumentSummary, ImportResult } from '../api/types'
 import { requestConfirm } from '../composables/useConfirm'
+import { useFileDrop } from '../composables/useFileDrop'
 import { pushToast } from '../composables/useToast'
 import { useLibrary } from '../composables/useLibrary'
 import { formatWords, relativeTime } from '../utils/format'
@@ -34,7 +35,8 @@ const {
   categoryName,
 } = lib
 
-const mode = ref<'edit' | 'preview'>('edit')
+// 默认进入预览：知识库以阅读为主，编辑是显式动作；新建文档时再切到编辑。
+const mode = ref<'edit' | 'preview'>('preview')
 const fileInput = ref<HTMLInputElement | null>(null)
 const folderInput = ref<HTMLInputElement | null>(null)
 /** 导入来源：单次多选文件，或整个笔记目录。 */
@@ -354,16 +356,29 @@ function importSummary(result: ImportResult): string {
   return first ? `${head}（${first.name}：${first.reason}）` : head
 }
 
-async function onFileChange(event: Event, source: ImportSource): Promise<void> {
-  const input = event.target as HTMLInputElement
-  // 先清空取值，重复选择同一批文件时仍会触发一次 change。
-  const files = collectFiles(input, source)
-  input.value = ''
+/** 选择与拖放共用的导入流程：先确认未保存改动，再提交并汇总提示。 */
+async function runImport(files: File[]): Promise<void> {
   if (!files.length) return
   if (!(await guardDiscard())) return
   const result = await lib.importFiles(files)
   if (result) pushToast({ message: importSummary(result), duration: 3200 })
 }
+
+async function onFileChange(event: Event, source: ImportSource): Promise<void> {
+  const input = event.target as HTMLInputElement
+  // 先清空取值，重复选择同一批文件时仍会触发一次 change。
+  const files = collectFiles(input, source)
+  input.value = ''
+  await runImport(files)
+}
+
+// 落点限定在文档区（列表 + 正文 + 大纲），分类栏不参与拖放。
+const docsArea = ref<HTMLElement | null>(null)
+const { dragging: dropActive } = useFileDrop({
+  target: docsArea,
+  onFiles: runImport,
+  isBusy: () => importing.value,
+})
 
 // 点击大纲触发的平滑滚动期间，滚动观测会经过中间章节，短暂锁定避免高亮跳变。
 let scrollLockUntil = 0
@@ -428,60 +443,77 @@ onBeforeUnmount(() => {
       @context-menu="(payload) => openCategoryMenu(payload.category, payload.event)"
     />
 
-    <DocumentList
-      :documents="documents"
-      :current-document-id="currentDocument?.id ?? null"
-      :category-name="listScope"
-      :busy="importing"
-      @select-document="pickDocument"
-      @create-menu="openCreateMenu"
-      @context-menu="(payload) => openDocumentMenu(payload.doc, payload.event)"
-    />
+    <!-- 文档区：列表、正文与大纲同一容器，拖拽遮罩只覆盖这里，分类导航不受影响。 -->
+    <div ref="docsArea" class="qm-docs-area">
+      <DocumentList
+        :documents="documents"
+        :current-document-id="currentDocument?.id ?? null"
+        :category-name="listScope"
+        :busy="importing"
+        @select-document="pickDocument"
+        @create-menu="openCreateMenu"
+        @context-menu="(payload) => openDocumentMenu(payload.doc, payload.event)"
+      />
 
-    <main class="qm-main">
-      <div class="qm-toolbar">
-        <div class="qm-modes" role="group" aria-label="阅读编辑切换">
-          <button type="button" class="qm-mode" :class="{ active: mode === 'edit' }" :aria-pressed="mode === 'edit'" @click="mode = 'edit'">编辑</button>
-          <button type="button" class="qm-mode" :class="{ active: mode === 'preview' }" :aria-pressed="mode === 'preview'" @click="mode = 'preview'">预览</button>
+      <main class="qm-main">
+        <div class="qm-toolbar">
+          <div class="qm-modes" role="group" aria-label="阅读编辑切换">
+            <button type="button" class="qm-mode" :class="{ active: mode === 'edit' }" :aria-pressed="mode === 'edit'" @click="mode = 'edit'">编辑</button>
+            <button type="button" class="qm-mode" :class="{ active: mode === 'preview' }" :aria-pressed="mode === 'preview'" @click="mode = 'preview'">预览</button>
+          </div>
+          <span class="qm-spacer"></span>
+          <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
+          <span v-else class="qm-save-state" :data-state="saving ? 'saving' : dirty ? 'dirty' : 'saved'">{{ saveLabel }}</span>
+          <button type="button" class="qm-btn" :class="{ 'is-on': outlineOpen }" :aria-pressed="outlineOpen" @click="toggleOutline">大纲</button>
+          <button type="button" class="qm-btn primary" :disabled="saving || !currentDocument" @click="save">保存</button>
+          <input ref="fileInput" type="file" accept=".md" multiple class="qm-sr-only" aria-label="选择 Markdown 文件" @change="onFileChange($event, 'files')" />
+          <input ref="folderInput" type="file" multiple class="qm-sr-only" aria-label="选择笔记文件夹" @change="onFileChange($event, 'folder')" />
         </div>
-        <span class="qm-spacer"></span>
-        <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
-        <span v-else class="qm-save-state" :data-state="saving ? 'saving' : dirty ? 'dirty' : 'saved'">{{ saveLabel }}</span>
-        <button type="button" class="qm-btn" :class="{ 'is-on': outlineOpen }" :aria-pressed="outlineOpen" @click="toggleOutline">大纲</button>
-        <button type="button" class="qm-btn primary" :disabled="saving || !currentDocument" @click="save">保存</button>
-        <input ref="fileInput" type="file" accept=".md" multiple class="qm-sr-only" aria-label="选择 Markdown 文件" @change="onFileChange($event, 'files')" />
-        <input ref="folderInput" type="file" multiple class="qm-sr-only" aria-label="选择笔记文件夹" @change="onFileChange($event, 'folder')" />
+
+        <!-- 文档头只在编辑态出现：预览以正文为主，标题已在左侧列表可见。 -->
+        <div v-if="currentDocument && mode === 'edit'" class="qm-doc-head">
+          <input v-model="title" class="qm-doc-title-input" aria-label="文档标题" spellcheck="false" />
+          <p class="qm-doc-meta">
+            <span>{{ categoryName }}</span>
+            <span>{{ relativeTime(currentDocument.updated_at) }}更新</span>
+            <span>{{ formatWords(currentDocument.word_count) }}</span>
+            <span>{{ currentDocument.headings.length }} 节</span>
+          </p>
+        </div>
+
+        <DocumentEditor
+          v-if="currentDocument"
+          v-model="draft"
+          :headings="currentDocument.headings"
+          :mode="mode"
+          @navigate="navigate"
+          @visible-anchor="syncVisibleAnchor"
+        />
+        <p v-else-if="status === 'loading'" class="qm-empty">加载中…</p>
+        <p v-else class="qm-empty">选择或新建一篇文档开始</p>
+      </main>
+
+      <aside v-if="outlineOpen" class="qm-right" aria-label="文档大纲">
+        <OutlinePanel
+          :headings="currentDocument?.headings ?? []"
+          :active-anchor="activeAnchor"
+          @navigate="navigate"
+        />
+      </aside>
+
+      <!-- 拖拽遮罩只做视觉提示，不接收指针事件，避免抢走窗口级拖放。 -->
+      <div v-if="dropActive" class="qm-drop-layer" aria-hidden="true">
+        <div class="qm-drop-card">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v11" />
+            <path d="m7.5 9.5 4.5 4.5 4.5-4.5" />
+            <path d="M4 20h16" />
+          </svg>
+          <strong>松开以导入 Markdown</strong>
+          <span>导入到「{{ listScope }}」，支持 .md 文件与文件夹</span>
+        </div>
       </div>
-
-      <div v-if="currentDocument" class="qm-doc-head">
-        <input v-model="title" class="qm-doc-title-input" aria-label="文档标题" spellcheck="false" />
-        <p class="qm-doc-meta">
-          <span>{{ categoryName }}</span>
-          <span>{{ relativeTime(currentDocument.updated_at) }}更新</span>
-          <span>{{ formatWords(currentDocument.word_count) }}</span>
-          <span>{{ currentDocument.headings.length }} 节</span>
-        </p>
-      </div>
-
-      <DocumentEditor
-        v-if="currentDocument"
-        v-model="draft"
-        :headings="currentDocument.headings"
-        :mode="mode"
-        @navigate="navigate"
-        @visible-anchor="syncVisibleAnchor"
-      />
-      <p v-else-if="status === 'loading'" class="qm-empty">加载中…</p>
-      <p v-else class="qm-empty">选择或新建一篇文档开始</p>
-    </main>
-
-    <aside v-if="outlineOpen" class="qm-right" aria-label="文档大纲">
-      <OutlinePanel
-        :headings="currentDocument?.headings ?? []"
-        :active-anchor="activeAnchor"
-        @navigate="navigate"
-      />
-    </aside>
+    </div>
 
     <ContextMenu
       :open="menuState.open"
