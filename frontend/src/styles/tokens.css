@@ -34,6 +34,9 @@
   --chip: #ececee;
   --danger: #d70015;
   --shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  /* 滚动条：常显低对比，hover 加深。系统默认条在 1x 屏上过重，这里压到 --line 级 */
+  --sb-thumb: rgba(0, 0, 0, 0.16);
+  --sb-thumb-hover: rgba(0, 0, 0, 0.32);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -54,6 +57,8 @@
     --chip: #3a3a3c;
     --danger: #ff453a;
     --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    --sb-thumb: rgba(255, 255, 255, 0.18);
+    --sb-thumb-hover: rgba(255, 255, 255, 0.34);
   }
 }
 
@@ -69,6 +74,35 @@ button { font-family: inherit; font-size: inherit; color: inherit; }
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* 滚动条：列表、正文、编辑文本域、大纲与代码块统一为原生轻档——12px 热区、8px 视觉宽（2px 透明边
+   取 padding-box 裁切、圆角 4px）、轨道透明；滑块常显低对比，容器与滑块 hover 时加深。
+   桌面非 overlay 滚动条下不做"默认透明"，否则滚动进度不可见。色值全部走 --sb-thumb。
+   注：滚动条伪元素的 transition 在部分内核不生效，实际多为瞬切，不影响可读性。 */
+.qm-docs::-webkit-scrollbar, .qm-canvas::-webkit-scrollbar, .qm-editor::-webkit-scrollbar,
+.qm-pane::-webkit-scrollbar, .qm-preview pre::-webkit-scrollbar { width: 12px; height: 12px; }
+.qm-docs::-webkit-scrollbar-track, .qm-canvas::-webkit-scrollbar-track, .qm-editor::-webkit-scrollbar-track,
+.qm-pane::-webkit-scrollbar-track, .qm-preview pre::-webkit-scrollbar-track { background: transparent; }
+.qm-docs::-webkit-scrollbar-thumb, .qm-canvas::-webkit-scrollbar-thumb, .qm-editor::-webkit-scrollbar-thumb,
+.qm-pane::-webkit-scrollbar-thumb, .qm-preview pre::-webkit-scrollbar-thumb {
+  background-color: var(--sb-thumb); border: 2px solid transparent; background-clip: padding-box;
+  border-radius: 4px; transition: background-color var(--dur) var(--ease);
+}
+.qm-docs:hover::-webkit-scrollbar-thumb, .qm-canvas:hover::-webkit-scrollbar-thumb,
+.qm-editor:hover::-webkit-scrollbar-thumb, .qm-pane:hover::-webkit-scrollbar-thumb,
+.qm-preview pre:hover::-webkit-scrollbar-thumb { background-color: var(--sb-thumb-hover); }
+.qm-docs::-webkit-scrollbar-thumb:hover, .qm-canvas::-webkit-scrollbar-thumb:hover,
+.qm-editor::-webkit-scrollbar-thumb:hover, .qm-pane::-webkit-scrollbar-thumb:hover,
+.qm-preview pre::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
+/* 列表与面板内容频繁增删：滚动条出现时不再挤动整列文字。正文区不设，避免与文本域内条叠加占宽。 */
+.qm-docs, .qm-pane { scrollbar-gutter: stable; }
+/* 标准属性会覆盖上面的伪元素规则（Chrome 121+），必须隔离。 */
+@supports not selector(::-webkit-scrollbar) {
+  .qm-docs, .qm-canvas, .qm-editor, .qm-pane, .qm-preview pre {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) transparent;
+  }
 }
 
 /* 应用骨架：无全局顶部栏，工作区直接铺满窗口 */
@@ -100,6 +134,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-collapsed-rail { display: none; flex-direction: column; align-items: center; gap: var(--space-4); padding-top: var(--space-4); }
 .qm-cats-col.collapsed .qm-collapsed-rail { display: flex; }
 .qm-cats-col.collapsed .qm-panel-head,
+.qm-cats-col.collapsed .qm-scope-item,
 .qm-cats-col.collapsed .qm-cats { display: none; }
 .qm-panel-head {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
@@ -118,6 +153,19 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 .qm-panel-head button.qm-scope:hover { color: var(--text); }
 .qm-panel-head button.qm-scope[aria-pressed="true"] { color: var(--accent); }
+/* 未分类范围项：与分类行同构（圆点 + 名称 + 选中底色），但不挂「⋯」，只承担筛选。 */
+.qm-scope-item {
+  display: flex; align-items: center; gap: var(--space-2);
+  margin: 0 var(--space-2) 2px; padding: 6px 8px;
+  border: 0; border-radius: 7px; background: transparent;
+  color: var(--text-2); font-size: 13px; text-align: left;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.qm-scope-item:hover:not(.active) { background: var(--surface-2); }
+.qm-scope-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.qm-scope-item .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); flex: none; }
+.qm-scope-item.active .dot { background: var(--accent); }
+.qm-scope-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-cat-sep { height: 1px; background: var(--line); margin: 0 var(--space-4) 6px; }
 .qm-cats { padding: 0 var(--space-2) var(--space-3); }
 .qm-cat {
@@ -198,6 +246,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-canvas { flex: 1; overflow: auto; padding: var(--space-6) var(--space-6) 80px; }
 .qm-editor { width: 100%; min-height: 100%; border: 0; outline: 0; resize: none; background: transparent; color: var(--text); font-family: var(--mono); font-size: 12.5px; line-height: 1.85; }
 .qm-editor::placeholder { color: var(--text-3); }
+/* 预览就地编辑：原位替换的文本域，字体/字号/行高/边距由脚本从原块拷贝，
+   这里只剥掉控件外观——无边框、无底色、无左线，视觉上仍是同一段正文。 */
+.qm-block-edit {
+  display: block; box-sizing: border-box; margin: 0; padding: 0;
+  border: 0; outline: none; resize: none; overflow: hidden;
+  background: transparent; color: inherit; border-radius: 4px;
+}
 .qm-preview { max-width: 720px; }
 .qm-preview h1, .qm-preview h2, .qm-preview h3, .qm-preview h4, .qm-preview h5, .qm-preview h6 {
   letter-spacing: -0.01em; scroll-margin-top: var(--space-6);

@@ -23,6 +23,7 @@ const {
   categories,
   documents,
   currentCategoryId,
+  onlyUncategorized,
   currentDocument,
   draft,
   title,
@@ -94,8 +95,16 @@ const catCollapsed = ref(window.innerWidth < CAT_COLLAPSE_AT)
 const outlineOpen = ref(window.innerWidth >= OUTLINE_HIDE_AT)
 
 const listScope = computed<string>(() => {
+  if (onlyUncategorized.value) return '未分类'
   if (currentCategoryId.value === null) return '全部文档'
   return categories.value.find((item) => item.id === currentCategoryId.value)?.name || '未分类'
+})
+
+/** 空态按范围改措辞：「该分类下」不适用于全部与未分类两个范围。 */
+const listEmptyHint = computed<string>(() => {
+  if (onlyUncategorized.value) return '暂无未分类文档，可将 .md 文件拖入导入'
+  if (currentCategoryId.value === null) return '还没有文档，可将 .md 文件拖入导入'
+  return '该分类下暂无文档，可将 .md 文件拖入导入'
 })
 
 const saveLabel = computed<string>(() => {
@@ -126,12 +135,25 @@ async function pickDocument(id: number): Promise<void> {
   await lib.selectDocument(id)
 }
 
-async function pickCategory(id: number | null): Promise<void> {
-  if (!(await guardDiscard())) return
+/** 换范围或分类时清空正文区，避免旧文档残留在新列表下。 */
+function clearEditor(): void {
   currentDocument.value = null
   draft.value = ''
   title.value = ''
+}
+
+async function pickCategory(id: number | null): Promise<void> {
+  if (!(await guardDiscard())) return
+  clearEditor()
   await lib.loadDocuments(id)
+  if (documents.value.length) await lib.selectDocument(documents.value[0].id)
+}
+
+/** 「未分类」是范围而非分类：与切分类同构，只是列表改按 category_id IS NULL 过滤。 */
+async function pickUncategorized(): Promise<void> {
+  if (!(await guardDiscard())) return
+  clearEditor()
+  await lib.loadDocuments(null, true)
   if (documents.value.length) await lib.selectDocument(documents.value[0].id)
 }
 
@@ -436,8 +458,10 @@ onBeforeUnmount(() => {
     <CategoryPanel
       :categories="categories"
       :current-category-id="currentCategoryId"
+      :only-uncategorized="onlyUncategorized"
       :collapsed="catCollapsed"
       @select-category="pickCategory"
+      @select-uncategorized="pickUncategorized"
       @toggle-collapse="catCollapsed = !catCollapsed"
       @create-category="openCreateCategory"
       @context-menu="(payload) => openCategoryMenu(payload.category, payload.event)"
@@ -449,6 +473,7 @@ onBeforeUnmount(() => {
         :documents="documents"
         :current-document-id="currentDocument?.id ?? null"
         :category-name="listScope"
+        :empty-hint="listEmptyHint"
         :busy="importing"
         @select-document="pickDocument"
         @create-menu="openCreateMenu"

@@ -1,4 +1,4 @@
-<!-- 列表栏：当前分类下的文档，表头「＋」展开新建与导入入口；列表项展示摘要与元信息，行尾「⋯」触发菜单。 -->
+<!-- 列表栏：当前范围（全部 / 未分类 / 某分类）下的文档，表头「＋」展开新建与导入入口；列表项展示摘要与元信息，行尾「⋯」触发菜单；空态文案由范围决定。 -->
 <script setup lang="ts">
 import { formatWords, relativeTime } from '../utils/format'
 import type { DocumentSummary } from '../api/types'
@@ -9,8 +9,10 @@ const props = withDefaults(
     currentDocumentId?: number | null
     categoryName?: string
     busy?: boolean
+    /** 空态文案：范围（全部 / 未分类 / 某分类）不同，措辞由调用方给出。 */
+    emptyHint?: string
   }>(),
-  { documents: () => [], currentDocumentId: null, categoryName: '全部文档', busy: false },
+  { documents: () => [], currentDocumentId: null, categoryName: '全部文档', busy: false, emptyHint: '该分类下暂无文档，可将 .md 文件拖入导入' },
 )
 
 const emit = defineEmits<{
@@ -63,7 +65,7 @@ const emit = defineEmits<{
           @click="emit('context-menu', { event: $event, doc })"
         >⋯</button>
       </div>
-      <p v-if="!props.documents.length" class="qm-empty">该分类下暂无文档，可将 .md 文件拖入导入</p>
+      <p v-if="!props.documents.length" class="qm-empty">{{ props.emptyHint }}</p>
     </div>
   </aside>
 </template>

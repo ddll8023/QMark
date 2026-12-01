@@ -25,6 +25,8 @@ export function useLibrary() {
   const categories = ref<Category[]>([])
   const documents = ref<DocumentSummary[]>([])
   const currentCategoryId = ref<number | null>(null)
+  /** 当前是否只看未分类：与 currentCategoryId 并存，避免用 null 兼职「全部」与「未分类」两种语义。 */
+  const onlyUncategorized = ref(false)
   const currentDocument = ref<DocumentDetail | null>(null)
   const draft = ref('')
   const title = ref('')
@@ -125,7 +127,7 @@ export function useLibrary() {
           updated_at: data.updated_at,
         }
       }
-      await loadDocuments(currentCategoryId.value)
+      await loadDocuments(currentCategoryId.value, onlyUncategorized.value)
       return data
     } catch (exc) {
       error.value = messageOf(exc, '保存失败')
@@ -156,7 +158,7 @@ export function useLibrary() {
     error.value = null
     try {
       await api.restoreDocument(id)
-      await loadDocuments(currentCategoryId.value)
+      await loadDocuments(currentCategoryId.value, onlyUncategorized.value)
       return true
     } catch (exc) {
       error.value = messageOf(exc, '恢复失败')
@@ -164,15 +166,20 @@ export function useLibrary() {
     }
   }
 
-  async function loadDocuments(categoryId: number | null = null): Promise<void> {
+  /** 拉取列表：categoryId 为 null 且 uncategorized 为真时只看未分类，否则 null 表示全部分类。 */
+  async function loadDocuments(
+    categoryId: number | null = null,
+    uncategorized = false,
+  ): Promise<void> {
     const token = ++docToken
     status.value = 'loading'
     error.value = null
     try {
-      const data = await api.fetchDocuments({ categoryId })
+      const data = await api.fetchDocuments({ categoryId, onlyUncategorized: uncategorized })
       if (token !== docToken) return
       documents.value = data || []
       currentCategoryId.value = categoryId
+      onlyUncategorized.value = uncategorized
       status.value = documents.value.length ? 'success' : 'empty'
     } catch (exc) {
       fail(exc, token, status)
@@ -245,7 +252,7 @@ export function useLibrary() {
         title: '未命名文档',
         content: '',
       })
-      await loadDocuments(currentCategoryId.value)
+      await loadDocuments(currentCategoryId.value, onlyUncategorized.value)
       await selectDocument(data.id)
       return data
     } catch (exc) {
@@ -274,7 +281,7 @@ export function useLibrary() {
         skipped: [...ignored, ...data.skipped],
         failed: data.failed,
       }
-      await loadDocuments(currentCategoryId.value)
+      await loadDocuments(currentCategoryId.value, onlyUncategorized.value)
       const first = result.imported[0]
       if (first) await selectDocument(first.id)
       return result
@@ -296,6 +303,7 @@ export function useLibrary() {
     categories,
     documents,
     currentCategoryId,
+    onlyUncategorized,
     currentDocument,
     draft,
     title,
