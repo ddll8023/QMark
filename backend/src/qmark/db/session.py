@@ -31,7 +31,18 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 def init_db() -> None:
     """按当前模型定义创建缺失的表，并为既有表补齐新增列，不删除已有数据。"""
     Base.metadata.create_all(bind=engine)
+    _ensure_category_columns()
     _ensure_document_columns()
+
+
+def _ensure_category_columns() -> None:
+    """为既有 categories 表补齐系统分类标记列，避免缺列导致查询失败。"""
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(categories)"))}
+        if columns and "is_system" not in columns:
+            connection.execute(
+                text("ALTER TABLE categories ADD COLUMN is_system BOOLEAN NOT NULL DEFAULT 0")
+            )
 
 
 def _ensure_document_columns() -> None:
@@ -49,4 +60,10 @@ def _ensure_document_columns() -> None:
         if "word_count" not in columns:
             connection.execute(
                 text("ALTER TABLE documents ADD COLUMN word_count INTEGER NOT NULL DEFAULT 0")
+            )
+        if "parent_id" not in columns:
+            connection.execute(text("ALTER TABLE documents ADD COLUMN parent_id INTEGER"))
+        if "sort_order" not in columns:
+            connection.execute(
+                text("ALTER TABLE documents ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
             )

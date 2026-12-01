@@ -12,6 +12,8 @@ export interface Category {
   id: number
   name: string
   sort_order: number
+  /** 系统内置分类不可重命名与删除，前端只作为范围入口展示。 */
+  is_system: boolean
   created_at: string
   updated_at: string
 }
@@ -19,8 +21,13 @@ export interface Category {
 /** 文档列表项：只含展示所需字段，不含正文与大纲数组。 */
 export interface DocumentSummary {
   id: number
-  category_id: number | null
+  category_id: number
   category_name: string | null
+  /** 父文档标识；null 表示根层。 */
+  parent_id: number | null
+  sort_order: number
+  /** 未删除的直接子节点数，用于目录树的展开三角。 */
+  child_count: number
   title: string
   excerpt: string
   word_count: number
@@ -33,7 +40,9 @@ export interface DocumentSummary {
 /** 文档详情：含正文与解析后的大纲。 */
 export interface DocumentDetail {
   id: number
-  category_id: number | null
+  category_id: number
+  parent_id: number | null
+  sort_order: number
   title: string
   content: string
   excerpt: string

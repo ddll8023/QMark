@@ -9,15 +9,22 @@ from qmark.db.base import Base
 
 
 class Document(Base):
-    """Markdown 文档，category_id 为空表示未分类；deleted_at 非空表示位于回收站。
+    """Markdown 文档，category_id 始终指向有效分类；deleted_at 非空表示位于回收站。
 
-    excerpt 与 word_count 由保存时从正文派生，仅供列表展示，不参与定位逻辑。
+    列在数据库中保留 nullable 以避免重建既有表，业务写入由服务层归一到暂存箱；
+    启动时 backfill_inbox 为历史空值补上归属。excerpt 与 word_count 由保存时从正文派生，
+    仅供列表展示，不参与定位逻辑。
+
+    parent_id 指向同分类的父文档，构成目录树；为空表示根层。sort_order 决定同级顺序。
+    数据库不声明自引用外键约束，避免既有库加约束需重建；层级合法性由服务层校验。
     """
 
     __tablename__ = "documents"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), nullable=True)
+    parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     headings_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")

@@ -19,13 +19,14 @@ export interface CategoryUpdatePayload {
 }
 
 export interface DocumentListQuery {
+  /** 按分类筛选；null 表示不按分类筛选，包含系统暂存箱在内的全部文档。 */
   categoryId?: number | null
-  /** 只看未分类文档：与「全部分类」互斥，后端按 category_id IS NULL 过滤。 */
-  onlyUncategorized?: boolean
 }
 
 export interface DocumentCreatePayload {
   category_id: number | null
+  parent_id?: number | null
+  sort_order?: number
   title: string
   content: string
 }
@@ -35,6 +36,8 @@ export interface DocumentUpdatePayload {
   title?: string
   content?: string
   category_id?: number | null
+  parent_id?: number | null
+  sort_order?: number
 }
 
 /* 分类 */
@@ -58,14 +61,10 @@ export function deleteCategory(id: number, signal?: AbortSignal): Promise<null> 
 /* 文档 */
 
 export function fetchDocuments(
-  { categoryId = null, onlyUncategorized = false }: DocumentListQuery = {},
+  { categoryId = null }: DocumentListQuery = {},
   signal?: AbortSignal,
 ): Promise<DocumentSummary[]> {
-  return post<DocumentSummary[]>(
-    '/documents/list',
-    { category_id: categoryId, only_uncategorized: onlyUncategorized },
-    { signal },
-  )
+  return post<DocumentSummary[]>('/documents/list', { category_id: categoryId }, { signal })
 }
 
 export function fetchDocument(id: number, signal?: AbortSignal): Promise<DocumentDetail> {

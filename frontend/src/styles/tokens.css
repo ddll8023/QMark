@@ -153,7 +153,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 .qm-panel-head button.qm-scope:hover { color: var(--text); }
 .qm-panel-head button.qm-scope[aria-pressed="true"] { color: var(--accent); }
-/* 未分类范围项：与分类行同构（圆点 + 名称 + 选中底色），但不挂「⋯」，只承担筛选。 */
+/* 暂存箱范围项：与分类行同构（圆点 + 名称 + 选中底色），但不挂「⋯」，只承担筛选。 */
 .qm-scope-item {
   display: flex; align-items: center; gap: var(--space-2);
   margin: 0 var(--space-2) 2px; padding: 6px 8px;
@@ -203,10 +203,20 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-list-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .qm-list-count { margin-right: 4px; font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; font-weight: 500; }
 .qm-docs { flex: 1; overflow: auto; padding: 0 var(--space-2) var(--space-3); }
-.qm-doc-row { position: relative; }
+.qm-doc-row { position: relative; padding-left: var(--indent, 0px); }
+/* 目录树：三角固定 16px 宽，与文档卡片的左缘对齐；每层缩进 16px，沿用大纲栏步长为可读性取值。 */
+.qm-tree-tri {
+  position: absolute; left: calc(var(--indent, 0px) + 1px); top: 7px;
+  display: grid; place-items: center; width: 15px; height: 22px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--text-3);
+  font-size: 9px; line-height: 1; padding: 0;
+  transition: transform var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.qm-tree-tri[aria-expanded="false"] { transform: rotate(-90deg); }
+.qm-tree-tri:not(.spacer):hover { background: var(--chip); color: var(--text); }
 .qm-doc {
   display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent;
-  padding: 8px 34px 8px 9px; border-radius: 7px; color: var(--text);
+  padding: 8px 34px 8px 20px; border-radius: 7px; color: var(--text);
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 /* 悬停由行驱动：指针移到「⋯」时按钮已覆盖正文区，若仍用 .qm-doc:hover 背景会闪断。 */

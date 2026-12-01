@@ -1,4 +1,4 @@
-<!-- 知识库视图：分类栏、列表栏、正文与大纲四段布局，切换文档前拦截未保存改动。 -->
+<!-- 知识库视图：分类栏、目录树栏、正文与大纲四段布局，切换文档前拦截未保存改动。 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import CategoryDialog from '../components/CategoryDialog.vue'
@@ -7,7 +7,7 @@ import CategoryPanel from '../components/CategoryPanel.vue'
 import ContextMenu from '../components/ContextMenu.vue'
 import type { ContextMenuItem } from '../components/ContextMenu.vue'
 import DocumentDialog from '../components/DocumentDialog.vue'
-import type { DocumentMetaDraft } from '../components/DocumentDialog.vue'
+import type { DocumentMetaDraft, DocumentMoveDraft } from '../components/DocumentDialog.vue'
 import DocumentEditor from '../components/DocumentEditor.vue'
 import DocumentList from '../components/DocumentList.vue'
 import OutlinePanel from '../components/OutlinePanel.vue'
@@ -22,8 +22,8 @@ const lib = useLibrary()
 const {
   categories,
   documents,
+  tree,
   currentCategoryId,
-  onlyUncategorized,
   currentDocument,
   draft,
   title,
@@ -59,6 +59,12 @@ const menuItems = computed<ContextMenuItem[]>(() => {
   if (menuState.kind === 'document') {
     return [
       { key: 'edit', label: '编辑…' },
+      { key: 'new-child', label: '新建子文档' },
+      { key: 'move-sibling', label: '移动到同级…' },
+      { key: 'move-child', label: '移动到子级…' },
+      { separator: true },
+      { key: 'move-up', label: '上移' },
+      { key: 'move-down', label: '下移' },
       { separator: true },
       { key: 'delete', label: '删除', danger: true },
     ]
@@ -82,6 +88,7 @@ const menuItems = computed<ContextMenuItem[]>(() => {
 })
 
 const docDialog = ref<DocumentSummary | null>(null)
+const moveMode = ref(false)
 const categoryDialog = ref<CategoryDraft | null>(null)
 const dialogSaving = ref(false)
 const docDialogError = ref<string | null>(null)
@@ -95,14 +102,12 @@ const catCollapsed = ref(window.innerWidth < CAT_COLLAPSE_AT)
 const outlineOpen = ref(window.innerWidth >= OUTLINE_HIDE_AT)
 
 const listScope = computed<string>(() => {
-  if (onlyUncategorized.value) return '未分类'
   if (currentCategoryId.value === null) return '全部文档'
-  return categories.value.find((item) => item.id === currentCategoryId.value)?.name || '未分类'
+  return categories.value.find((item) => item.id === currentCategoryId.value)?.name || '暂存箱'
 })
 
-/** 空态按范围改措辞：「该分类下」不适用于全部与未分类两个范围。 */
+/** 空态按范围改措辞：「该分类下」不适用于「全部文档」范围。 */
 const listEmptyHint = computed<string>(() => {
-  if (onlyUncategorized.value) return '暂无未分类文档，可将 .md 文件拖入导入'
   if (currentCategoryId.value === null) return '还没有文档，可将 .md 文件拖入导入'
   return '该分类下暂无文档，可将 .md 文件拖入导入'
 })
@@ -149,25 +154,17 @@ async function pickCategory(id: number | null): Promise<void> {
   if (documents.value.length) await lib.selectDocument(documents.value[0].id)
 }
 
-/** 「未分类」是范围而非分类：与切分类同构，只是列表改按 category_id IS NULL 过滤。 */
-async function pickUncategorized(): Promise<void> {
-  if (!(await guardDiscard())) return
-  clearEditor()
-  await lib.loadDocuments(null, true)
-  if (documents.value.length) await lib.selectDocument(documents.value[0].id)
-}
-
 async function save(): Promise<void> {
   const ok = await lib.saveDocument()
   if (ok) pushToast({ message: '已保存', duration: 2200 })
 }
 
-/** 删除分类：其下文档转未分类；若删的是当前分类且正文有改动，需再确认放弃。 */
+/** 删除分类：其下文档移入暂存箱；若删的是当前分类且正文有改动，需再确认放弃。 */
 async function removeCategory(id: number): Promise<boolean> {
   const target = categories.value.find((item) => item.id === id)
   const confirmed = await requestConfirm({
     title: `删除分类「${target?.name || ''}」？`,
-    description: '该分类下的文档会转为未分类，文档本身不删除；分类无法恢复。',
+    description: '该分类下的文档会移入暂存箱，文档本身不删除；分类无法恢复。',
     confirmLabel: '删除分类',
     danger: true,
   })
@@ -235,6 +232,18 @@ function onMenuSelect(key: string): void {
     else if (kind === 'category' && category) openCategoryDialog(category)
     return
   }
+  if (key === 'new-child') {
+    if (kind === 'document' && doc) createChild(doc.id)
+    return
+  }
+  if (key === 'move-sibling' || key === 'move-child') {
+    if (kind === 'document' && doc) openMoveDialog(doc, key === 'move-child' ? 'child' : 'sibling')
+    return
+  }
+  if (key === 'move-up' || key === 'move-down') {
+    if (kind === 'document' && doc) shiftDocument(doc.id, key === 'move-up' ? -1 : 1)
+    return
+  }
   if (key === 'delete') {
     if (kind === 'document' && doc) removeDocument(doc)
     else if (kind === 'category' && category) removeCategory(category.id)
@@ -243,7 +252,25 @@ function onMenuSelect(key: string): void {
 
 function openDocumentDialog(doc: DocumentSummary): void {
   docDialogError.value = null
+  moveMode.value = false
   docDialog.value = doc
+}
+
+function openMoveDialog(doc: DocumentSummary, position: 'sibling' | 'child'): void {
+  docDialogError.value = null
+  moveMode.value = true
+  docDialog.value = doc
+}
+
+async function createChild(parentId: number): Promise<void> {
+  if (!(await guardDiscard())) return
+  const created = await lib.createChildDocument(parentId)
+  if (created) mode.value = 'edit'
+}
+
+async function shiftDocument(id: number, direction: -1 | 1): Promise<void> {
+  if (!(await guardDiscard())) return
+  await lib.shiftDocument(id, direction)
 }
 
 function openCategoryDialog(category: Category): void {
@@ -277,12 +304,12 @@ async function deleteCategoryFromDialog(): Promise<void> {
   await removeCategory(target.id)
 }
 
-/** 保存文档属性：标题与分类一次提交，移出当前分类时清空正文区。 */
-async function submitDocumentDialog({ title: nextTitle, categoryId }: DocumentMetaDraft): Promise<void> {
+/** 保存文档属性：标题、分类与上级文档一次提交，移出当前分类时清空正文区。 */
+async function submitDocumentDialog(payload: DocumentMetaDraft): Promise<void> {
   const target = docDialog.value
   if (!target) return
   const isCurrent = currentDocument.value?.id === target.id
-  const leavingScope = currentCategoryId.value !== null && (categoryId ?? null) !== currentCategoryId.value
+  const leavingScope = currentCategoryId.value !== null && payload.categoryId !== currentCategoryId.value
   if (leavingScope && isCurrent && dirty.value) {
     const discard = await requestConfirm({
       title: '放弃未保存的修改？',
@@ -294,7 +321,7 @@ async function submitDocumentDialog({ title: nextTitle, categoryId }: DocumentMe
   }
   dialogSaving.value = true
   docDialogError.value = null
-  const data = await lib.updateDocumentMeta(target.id, { title: nextTitle, categoryId })
+  const data = await lib.updateDocumentMeta(target.id, payload)
   dialogSaving.value = false
   if (!data) {
     docDialogError.value = lib.error.value || '保存失败'
@@ -309,6 +336,31 @@ async function submitDocumentDialog({ title: nextTitle, categoryId }: DocumentMe
   }
   docDialog.value = null
   pushToast({ message: '文档已更新', duration: 1800 })
+}
+
+/** 移动文档：目标与位置由弹窗选定，成功后重拉目录。 */
+async function submitMoveDialog({ targetId, position }: DocumentMoveDraft): Promise<void> {
+  const target = docDialog.value
+  if (!target) return
+  if (target.id === currentDocument.value?.id && dirty.value) {
+    const discard = await requestConfirm({
+      title: '放弃未保存的修改？',
+      description: '文档移动后编辑器里未保存的改动将丢失。',
+      confirmLabel: '放弃修改',
+      danger: true,
+    })
+    if (!discard) return
+  }
+  dialogSaving.value = true
+  docDialogError.value = null
+  const ok = await lib.moveDocument(target.id, targetId, position)
+  dialogSaving.value = false
+  if (!ok) {
+    docDialogError.value = lib.error.value || '移动失败'
+    return
+  }
+  docDialog.value = null
+  pushToast({ message: '文档已移动', duration: 1800 })
 }
 
 /** 软删除文档：可撤销，因此不弹确认；当前文档有未保存改动时先确认放弃。 */
@@ -458,10 +510,8 @@ onBeforeUnmount(() => {
     <CategoryPanel
       :categories="categories"
       :current-category-id="currentCategoryId"
-      :only-uncategorized="onlyUncategorized"
       :collapsed="catCollapsed"
       @select-category="pickCategory"
-      @select-uncategorized="pickUncategorized"
       @toggle-collapse="catCollapsed = !catCollapsed"
       @create-category="openCreateCategory"
       @context-menu="(payload) => openCategoryMenu(payload.category, payload.event)"
@@ -470,7 +520,7 @@ onBeforeUnmount(() => {
     <!-- 文档区：列表、正文与大纲同一容器，拖拽遮罩只覆盖这里，分类导航不受影响。 -->
     <div ref="docsArea" class="qm-docs-area">
       <DocumentList
-        :documents="documents"
+        :tree="tree"
         :current-document-id="currentDocument?.id ?? null"
         :category-name="listScope"
         :empty-hint="listEmptyHint"
@@ -552,9 +602,12 @@ onBeforeUnmount(() => {
     <DocumentDialog
       :document="docDialog"
       :categories="categories"
+      :candidates="documents"
+      :move-mode="moveMode"
       :saving="dialogSaving"
       :error="docDialogError"
       @submit="submitDocumentDialog"
+      @move="submitMoveDialog"
       @delete="deleteDocumentFromDialog"
       @close="docDialog = null"
     />

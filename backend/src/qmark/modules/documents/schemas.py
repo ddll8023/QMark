@@ -18,18 +18,22 @@ class HeadingOut(BaseModel):
 
 
 class DocumentCreateRequest(BaseModel):
-    """新建文档请求。"""
+    """新建文档请求，parent_id 指定同分类的父文档。"""
 
     category_id: int | None = None
+    parent_id: int | None = None
+    sort_order: int = 0
     title: str = Field(min_length=1, max_length=200)
     content: str = ""
 
 
 class DocumentUpdateRequest(BaseModel):
-    """更新文档请求，content 传入时重新解析大纲。"""
+    """更新文档请求，content 传入时重新解析大纲；parent_id 与 sort_order 用于移动与同级排序。"""
 
     id: int
     category_id: int | None = None
+    parent_id: int | None = None
+    sort_order: int | None = None
     title: str | None = Field(default=None, min_length=1, max_length=200)
     content: str | None = None
 
@@ -50,7 +54,6 @@ class DocumentFilterRequest(BaseModel):
     """文档列表筛选条件：分类维度、回收站视图与排序。"""
 
     category_id: int | None = None
-    only_uncategorized: bool = False
     deleted: bool = False
     sort_by: SortField = "updated_at"
     sort_dir: SortDirection = "desc"
@@ -60,8 +63,11 @@ class DocumentSummary(BaseModel):
     """列表响应模型：只含展示所需字段，不含正文与大纲数组。"""
 
     id: int
-    category_id: int | None
+    category_id: int
     category_name: str | None
+    parent_id: int | None
+    sort_order: int
+    child_count: int
     title: str
     excerpt: str
     word_count: int
@@ -99,7 +105,9 @@ class DocumentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    category_id: int | None
+    category_id: int
+    parent_id: int | None
+    sort_order: int
     title: str
     content: str
     excerpt: str

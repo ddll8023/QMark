@@ -12,7 +12,7 @@
 
 ### 2.2 范围
 
-- **知识库管理**：单级分类（含未分类）、Markdown 文档 CRUD、外部 `.md` 导入、章节大纲解析
+- **知识库管理**：单级分类与系统暂存箱、文档目录树（同级排序、层级移动）、Markdown 文档 CRUD、外部 `.md` 导入、章节大纲解析
 - **阅读体验**：源码编辑与预览切换、大纲定位与跟随、LaTeX 渲染
 
 ### 2.3 不做项
@@ -33,7 +33,7 @@
 | :--- | :--- | :--- |
 | 章节身份（anchor） | UUID 显式标记写入 Markdown 源文：`<!-- qmark-anchor: <uuid> -->` | 标题改字、章节增删或移动均不失效，定位稳定 |
 | 大纲生成 | 保存时解析「标题 + 紧邻标记」产出 `headings_json`；标记缺失时自动补生成并注入源文；导入 `.md` 走同一流程 | 与 v1.md 的降级机制自洽 |
-| 删除策略 | 删分类 → 文档转未分类；删文档 → 标记进回收站；彻底删除才物理移除 | v1.md 第 7 节的保留原则；软删除避免误删丢正文 |
+| 删除策略 | 删分类 → 文档移入暂存箱；删文档 → 标记进回收站并将直接子节点上提；彻底删除才物理移除 | v1.md 第 7 节的保留原则；软删除避免误删丢正文，上提避免孤儿节点 |
 | 降级兜底 | 跳转时标记不存在 → 定位文档顶部并提示，不阻塞阅读 | v1.md 第 3.4 节 |
 | 接口风格 | 全部 POST，以业务动作路径与 Request Schema 区分操作 | 与 Python 服务层规范一致，避免混用 HTTP 方法 |
 | 主键 | SQLite 自增 Int | 原生支持，无需额外生成逻辑 |
@@ -42,11 +42,15 @@
 
 主表为 `categories`、`documents`。字段定义以 v1.md 第 3 节为基础；`documents.deleted_at` 为回收站标记，非空即视为已删除。
 
+`documents.parent_id` 指向同分类的父文档，`sort_order` 决定同级顺序；层级仅在同一分类内成立，暂存箱文档始终平铺。数据库未声明自引用外键约束（避免既有表重建），合法性由服务层校验：父文档须存在、未删除、同分类，且不构成环（深度上限 32）。列表响应附带 `parent_id`、`sort_order`、`child_count`，前端据此建树。
+
+`categories.is_system` 标记系统内置分类「暂存箱」，启动时 `ensure_inbox` 幂等创建且不可重命名或删除。`documents.category_id` 在数据库层面保留 nullable（避免重建既有表），但业务写入由服务层归一到暂存箱，启动时 `backfill_inbox` 为历史空值补归属；对前端而言每篇文档必属一个分类。
+
 `documents` 另有两个由正文派生的展示字段：`excerpt`（首个有效段落，截 120 字）与 `word_count`（中文按字、英文按词）。二者在新建、保存与导入时由 `modules/documents/derive.py` 计算，与 `content` 同一次写入。`/documents/list` 返回 `DocumentSummary`（含 `category_name`、`section_count`），不含正文与大纲数组；正文只经 `/documents/detail` 读取。
 
 ## 6. 架构与数据流
 
-- **交互层**：单视图知识库工作台（分类列表 / 文档列表 / 阅读编辑 + 大纲）
+- **交互层**：单视图知识库工作台（分类列表 / 文档目录树 / 阅读编辑 + 大纲）
 - **服务层**：分类服务、文档服务（解析大纲、注入标记）
 - **依赖方向**：交互层只调服务层 API
 
@@ -75,14 +79,14 @@
 - 后端位于 `backend/`，采用 `src` 布局与 uv 依赖管理，导入包为 `qmark`；接口统一挂在 `/api`，响应壳为 `{code, message, data}`。
 - 两张表由 ORM 模型集中建表，不自动删除数据库；SQLite 路径默认 `backend/data/qmark.db`，可用 `QMARK_DB_PATH` 覆盖。
 - 文档保存时扫描标题并注入锚点标记，代码块内的 `#` 行不参与大纲。
-- 删除策略在 Service 内实现：删分类转未分类、删文档写回收站标记、彻底删除才物理移除。
+- 删除策略在 Service 内实现：删分类移入暂存箱、删文档写回收站标记、彻底删除才物理移除。
 - 已实现范围：分类/文档的 CRUD、`.md` 导入、锚点注入与保持、上述删除策略。
 
 ## 10. 第二阶段实现现状
 
 - 前端位于 `frontend/`，Vue 3 + Vite + TypeScript；`/api` 开发期代理至 `127.0.0.1:28417`。类型检查用 `npm run type-check`（`vue-tsc --noEmit`），`tsconfig.json` 为 `strict` 模式。
 - 开发入口为 `scripts/start-dev.command`（macOS）与 `scripts/start-dev.cmd`（Windows），默认双启，可用 `--backend` / `--frontend` 单启；环境守卫只提示不自动安装，Ctrl+C 正常停止。端口：API 28417、Web 28418，避开常用端口。
-- 交互层为三栏工作台：分类栏、文档列表栏、正文，大纲作为可收起的第四段；默认浅色、菜单展开，深色跟随系统。
+- 交互层为三栏工作台：分类栏、文档目录树栏、正文，大纲作为可收起的第四段；默认浅色、菜单展开，深色跟随系统。
 - 样式令牌集中在 `src/styles/tokens.css`，未引入 Tailwind、Element Plus 或独立图标库；编辑/预览分段用统一 CSS 类。
 - 渲染使用 markdown-it + markdown-it-texmath + KaTeX，禁用原始 HTML 与 KaTeX `trust`；预览时按大纲顺序把 anchor 写入标题 `id`。
 - 请求经 `src/api/client.ts` 统一解包 `{code,message,data}` 并映射错误；`useLibrary` 管理加载、保存、新建与导入状态，处理请求取消与过期响应。
@@ -93,14 +97,15 @@
 - 交互层为单一视图，`frontend/src/App.vue` 只渲染 `LibraryView`（挂载全局确认框与轻提示）；顶部导航与全局顶部栏均已移除，工作区直接铺满窗口，品牌与「本地单机存储」提示不再显示。
 - 知识库视图抽为 `views/LibraryView.vue`，行为沿用原三栏工作台；状态迁至 `composables/useLibrary.ts`，文档请求持有请求序号以隔离过期响应。切换文档、分类或导入前，若存在未保存改动先确认；⌘S 保存，脏状态在工具条可见。
 - 原管理视图（分类管理、文档表格、多选批量、回收站）及其 `useAdmin`、旧版分类管理面板、`ActionMenu` 已于 2026-11-29 移除；分类的新建/重命名/删除与文档的标题/分类/删除已回到分类栏与列表栏，走行尾「⋯」或右键菜单 + 弹窗（见第 12 节），文档批量操作仍无入口。
-- 服务端能力保留：`/api/categories/create|update|delete`、`/api/documents/delete|delete-batch|purge` 仍在且无前端调用方；`/api/documents/restore` 由删除后轻提示的「撤销」调用。删除策略不变：删分类只解绑未删除文档；软删除写 `deleted_at`，`/restore` 清空，`/purge` 才物理删除，不自动清空。
-- `documents` 列表仍支持 `only_uncategorized`、`deleted`、`sort_by`、`sort_dir` 参数，响应含 `deleted_at`；前端当前只按 `category_id` 查询。
+- 服务端能力保留：`/api/categories/create|update|delete`、`/api/documents/delete|delete-batch|purge` 仍在且无前端调用方；`/api/documents/restore` 由删除后轻提示的「撤销」调用。删除策略调整为：删分类把其下全部文档（含回收站）移入暂存箱根层，避免失效外键；软删除写 `deleted_at`，其直接子节点上提到被删节点的父级；`/restore` 清空标记，父级失效则落根目录；`/purge` 才物理删除，不自动清空。
+- `documents` 列表支持 `category_id`、`deleted`、`sort_by`、`sort_dir` 参数，响应含 `deleted_at`；前端按 `category_id` 查询。
 - `db/session.py` 在 `create_all` 后检查 `documents.deleted_at`，缺失时补列，避免既有数据库因缺列不可用。
 
 ## 12. 列表展示（当前）
 
 - 布局分四段：分类栏 208px（可折叠为 48px）、列表栏 320px、正文自适应、大纲 286px（视口 ≤1280px 时为 264px）；大纲在视口 < 1280px 默认收起，由工具条的「大纲」开关控制，分类在 < 900px 自动折叠。列表栏在 ≤1280px 时 288px、≤1080px 时 264px、≤760px 时 224px。
-- 文档列表项展示标题、摘要（两行截断）、相对更新时间、字数与章节数；列表栏头部显示当前分类名、文档数与展开新建、导入的「＋」菜单。
+- 文档目录树按 `parent_id` / `sort_order` 建树：展开三角固定 16px、每层缩进 16px（沿用大纲栏步长保证可读性），折叠状态按文档标识存 `localStorage`（键 `qmark.tree.collapsed`），选中文档若有折叠祖先则自动展开；列表栏头部显示当前范围名、可见文档数与展开新建、导入的「＋」菜单。
+- 目录操作经行尾「⋯」或右键菜单：新建子文档、移动到同级/子级、上移、下移、编辑、删除。属性弹窗可改标题、分类与上级文档；移动弹窗选目标文档与位置，后端校验同分类与防环。导入落在当前分类根层。
 - 大纲栏采用「大纲视图」形态（依据 Apple HIG《大纲视图》：父容器用显示三角形展开、保留用户展开状态、长大纲提供搜索栏）：表头「大纲 + 章节数」+ 常驻筛选框；按**源文实际层级**栈式建树——遇层级不深于当前顶层的标题另起顶层，其余并入最近顶层，不假设固定以 h2 分界（多章文档常用 h1 作大章）；顶层带显示三角与子项数、点击折叠，折叠状态按锚点存 `localStorage`（键 `qmark.outline.collapsed`，标题改字不失效），跟随滚动时当前章节所在顶层自动展开。
 - 大纲层级同时用缩进与相对层级字阶表达，四档可辨：顶层 13px/650 主色（缩进按与大章层级差 16px/级）；子项 `data-rel=1` 12.5px/500 主色、`data-rel=2` 12px/400 次色、`data-rel=3` 11.5px/400 弱色；子项与父标题文字左缘（三角 9px + 间距 6px）对齐并计入父级自身缩进，每深一级加 16px（12px 步长在 286px 栏内肉眼难辨）；单行截断防长标题撑破窄栏；当前章节为浅色底 + 左侧 2px 强调条，并标 `aria-current`。筛选只收敛可见项、不改折叠状态，命中子项时保留顶层作上下文。
 - 文档头（标题输入 + 分类、更新时间、字数、章节数）只在编辑态出现；预览是默认态，以正文为主，标题已在左侧列表高亮可见。标题字号 `clamp(19px, 1.7vw, 26px)`，正文区随栏宽收窄内边距。
@@ -109,12 +114,12 @@
 - 预览支持就地编辑（Obsidian Live Preview 的轻量等价形态）：渲染时给块级起点 token 注入 `data-line`，**单击**段落、标题、列表项或代码块即把该块**原位替换**为同款排版的 `textarea`（字体、字号、行高、颜色、外边距全部从原块 `getComputedStyle` 拷贝），下方内容随编辑高度自然让位，不做覆盖层。视觉上刻意不留痕迹——无边框、无底色、无左侧竖线，进入编辑的瞬间不发生跳版。Enter 提交、Shift+Enter 段内换行、Esc 放弃、失焦提交；提交后整篇重新渲染并沿用阅读位置回填。仍只有「编辑 / 预览」两态——Obsidian 的阅读视图本身只读，可编辑的是其编辑模式内的 Live Preview，因此升级的是预览本身。锚点注释行必须置空而非删行，否则行号偏移会让 `data-line` 与源码错位。已知边界：编辑中不逐字符渲染、嵌套列表按外层块整体编辑、键盘用户进入块编辑需 Tab（未做）；正文字体下源码字符宽度与渲染文本不同，长段落编辑时仍会有一次重排。
 - 编辑与预览是两个不同的滚动容器（编辑态由 `textarea.qm-editor` 自身滚动，预览态由 `qm-canvas` 滚动），切换时按章节对齐而非像素对齐：切换前记录「所属标题锚点 + 章节内比例」，切换后在目标视图重算该章节的起点与高度并按比例落位，因此长段落软换行、公式与代码块的排版差异只影响章节内偏移，不会跳回顶部。文本域没有标题子元素，编辑态的标题位置用同宽同字体的隐藏镜像排版源码后以 `Range` 取标题首字符坐标推算；大纲与标题行数不一致（如改动尚未保存）时退回全篇滚动进度兜底。捕获发生在 `flush: 'pre'` 的监视器里且声明在渲染监视器之前，此时 DOM 仍是切换前的视图；回填在锚点 id 写入后的 `nextTick` 中执行。
 - 分类栏表头左侧是「全部文档」范围入口（`aria-pressed` 表示当前范围），点击回到不按分类筛选的视图；它与分类列表之间用分隔线隔开，不参与分类列表，因此不带「⋯」。真实分类才出现在分隔线下方并带「⋯」。参考语雀：目录即全集，入口常驻目录顶部，节点才承载操作。
-- 分隔线上方另有「未分类」范围项（点击走 `only_uncategorized`）：未分类文档（`category_id` 为空）的独立入口，与「全部文档」同组，不参与重命名与删除；该范围项与分类行同构（圆点 + 名称 + 选中底色）但不带「⋯」。选中任一分类时未分类文档不出现在列表中，只能经此范围或「全部文档」查看。范围由 `useLibrary` 的 `onlyUncategorized` 与 `currentCategoryId` 共同表达，不用 `null` 兼职「全部」与「未分类」两种语义；列表空态文案随范围切换（全部 / 未分类 / 某分类），该范围下新建与导入的文档落为未分类。
-- 分类与文档的编辑统一为「行尾「⋯」/ 右键 → 菜单 → 弹窗」：分类行与文档项悬停时在行尾显示「⋯」，点击与右键都打开同一个菜单（编辑… / 删除），菜单只分发动作，不承载表单；`ContextMenu.vue` 负责定位与关闭（点击外部、Esc、滚动、缩放），溢出视口时翻转。分类的「＋」仍直接打开同一分类弹窗的新建态（新建时隐藏删除按钮）。文档项因此拆为「行容器 + 主按钮 + 更多按钮」，避免在 `<button>` 内嵌套按钮。
-- 文档属性弹窗编辑标题与所属分类，一次 `/documents/update` 提交两项；分类弹窗只改名称。两处都是 Enter 提交、Esc 关闭、点遮罩取消。
-- 删除语义：文档删除是软删，不弹确认，改为轻提示带「撤销」调 `/documents/restore`；分类删除不可逆，弹窗内点删除后再经确认框确认，其下文档转未分类。文档移动出当前分类时若正文有未保存改动，先确认放弃。
-- 失效状态由 `useLibrary` 承担：`updateDocumentMeta` / `deleteDocument` / `restoreDocument` / `createCategory` / `renameCategory` / `deleteCategory`，失败信息统一显示在工具条与弹窗内。
-- 既有数据库缺失 `excerpt`、`word_count` 列时由 `db/session.py` 补列；派生值在启动时由 `documents/service.py:backfill_derived` 对 `word_count = 0` 且正文非空的文档补齐，重复执行无副作用。
+- 分隔线上方另有系统「暂存箱」范围项：对应 `is_system = true` 的分类，与「全部文档」同组，不参与重命名与删除；该范围项与分类行同构（圆点 + 名称 + 选中底色）但不带「⋯」。所有文档必属一个分类：删分类时其下未删除文档移入暂存箱，回收中文档恢复时若原分类已删也移入暂存箱，新建或导入未指定分类时落入暂存箱。范围由 `useLibrary.currentCategoryId` 单独表达，`null` 表示「全部文档」，暂存箱按其真实分类 id 筛选；列表空态文案随范围切换（全部 / 暂存箱 / 某分类）。
+- 分类与文档的编辑统一为「行尾「⋯」/ 右键 → 菜单 → 弹窗」：分类行与文档项悬停时在行尾显示「⋯」，点击与右键都打开同一个菜单；分类菜单只有「编辑… / 删除」，文档菜单为「新建子文档 / 移动到同级… / 移动到子级… / 上移 / 下移 / 编辑… / 删除」。菜单只分发动作，不承载表单；`ContextMenu.vue` 负责定位与关闭（点击外部、Esc、滚动、缩放），溢出视口时翻转。分类的「＋」仍直接打开同一分类弹窗的新建态（新建时隐藏删除按钮）。文档项因此拆为「行容器 + 主按钮 + 更多按钮」，避免在 `<button>` 内嵌套按钮。
+- 文档弹窗有属性与移动两态：属性态编辑标题、分类与上级文档，一次 `/documents/update` 提交三项；移动态选目标文档与同级/子级位置，经同一接口写入层级字段；分类弹窗只改名称。三处都是 Enter 提交、Esc 关闭、点遮罩取消。
+- 删除语义：文档删除是软删，不弹确认，改为轻提示带「撤销」调 `/documents/restore`；分类删除不可逆，弹窗内点删除后再经确认框确认，其下文档移入暂存箱。文档移动出当前分类时若正文有未保存改动，先确认放弃。
+- 失效状态由 `useLibrary` 承担：`updateDocumentMeta` / `deleteDocument` / `restoreDocument` / `createChildDocument` / `moveDocument` / `shiftDocument` / `createCategory` / `renameCategory` / `deleteCategory`，失败信息统一显示在工具条与弹窗内。
+- 既有数据库缺失 `is_system`、`parent_id`、`sort_order`、`excerpt`、`word_count` 列时由 `db/session.py` 补列；启动时依次执行 `categories/service.py:ensure_inbox`（建暂存箱）、`documents/service.py:backfill_inbox`（空分类回填）与 `backfill_derived`（派生值补齐），三者均幂等。
 - 相对时间与字数格式化集中在 `frontend/src/utils/format.ts`，列表与文档头共用。
 - 滚动条统一为原生轻档（`tokens.css` 基础区）：列表 `.qm-docs`、正文 `.qm-canvas`、编辑文本域 `.qm-editor`、大纲 `.qm-pane`、代码块 `.qm-preview pre` 五处共用一组 `::-webkit-scrollbar` 规则——12px 热区、8px 视觉宽（`border: 2px solid transparent` + `background-clip: padding-box`）、圆角 4px、轨道 `transparent`，滑块**常显低对比**、容器或滑块 hover 时加深。颜色只走 `--sb-thumb` / `--sb-thumb-hover` 两个变量，浅色 `rgba(0,0,0,.16)` / hover `.32`，深色 `rgba(255,255,255,.18)` / `.34`，深色只需覆写变量不另写伪元素。此处**不采用 skill 契约的「默认透明、容器 hover 才显色」**：Windows 非 overlay 滚动条槽位常驻，默认透明等于滚动进度不可见；契约的 6px 视觉宽在 1x 屏上也偏细，故取 8px。`scrollbar-gutter: stable` 只给 `.qm-docs` 与 `.qm-pane`，正文区不设——编辑态文本域自带内条，外层再加 gutter 会让编辑态正文比预览态再窄 12px。标准属性 `scrollbar-width` / `scrollbar-color` 关进 `@supports not selector(::-webkit-scrollbar)`，避免 Chrome 121+ 覆盖伪元素规则。已知未处理项：编辑态滚动条在文本域内、比预览态贴边条向内缩一个画布右内边距（24px，窄屏 20/16px），切换模式时横向跳动，需改文本域布局口径才能统一，暂缓。
 

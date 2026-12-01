@@ -37,7 +37,7 @@ def get_document(payload: DocumentIdRequest, session: Session = Depends(get_db))
 def create_document(
     payload: DocumentCreateRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """新建文档并同步大纲。"""
+    """新建文档并同步大纲；parent_id 指定同分类的父文档。"""
     return success(service.document_to_out(service.create_document(session, payload)).model_dump())
 
 
@@ -45,13 +45,13 @@ def create_document(
 def update_document(
     payload: DocumentUpdateRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """更新文档内容、标题或分类。"""
+    """更新文档内容、标题、分类或目录位置（parent_id 与 sort_order）。"""
     return success(service.document_to_out(service.update_document(session, payload)).model_dump())
 
 
 @router.post("/delete", summary="移入回收站")
 def delete_document(payload: DocumentIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """把文档移入回收站，保留原文以便恢复。"""
+    """把文档移入回收站，直接子节点上提，保留原文以便恢复。"""
     service.delete_document(session, payload.id)
     return success()
 
@@ -60,14 +60,14 @@ def delete_document(payload: DocumentIdRequest, session: Session = Depends(get_d
 def delete_documents(
     payload: DocumentIdsRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """批量移入回收站，跳过已在回收站的标识。"""
+    """批量移入回收站，逐个上提子节点；跳过已在回收站的标识。"""
     service.delete_documents(session, payload.ids)
     return success()
 
 
 @router.post("/restore", summary="从回收站恢复")
 def restore_document(payload: DocumentIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """恢复文档；原分类不存在时落为未分类。"""
+    """恢复文档；原分类不存在或为空时移入暂存箱。"""
     document = service.restore_document(session, payload.id)
     return success(service.document_to_out(document).model_dump())
 

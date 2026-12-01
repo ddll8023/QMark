@@ -4,9 +4,9 @@
 
 ## 职责与入口
 
-负责单级分类、Markdown 文档的 CRUD 与 `.md` 导入、章节大纲的解析与定位；删除为软删，可经轻提示撤销；回收站列表视图仍无前端入口。结果是一篇可编辑、可预览、带稳定章节锚点的文档。
+负责单级分类（含系统暂存箱）、文档目录树（层级移动与同级排序）、Markdown 文档的 CRUD 与 `.md` 导入、章节大纲的解析与定位；每篇文档必属一个分类，无归属时落入暂存箱。删除为软删，可经轻提示撤销；回收站列表视图仍无前端入口。结果是一篇可编辑、可预览、带稳定章节锚点的文档。
 
-入口为 `/api/categories/*` 与 `/api/documents/*`（后端路由分别注册于 `backend/src/qmark/modules/categories/router.py` 与 `backend/src/qmark/modules/documents/router.py`），前端为知识库三栏视图（`frontend/src/views/LibraryView.vue`）。
+入口为 `/api/categories/*` 与 `/api/documents/*`（后端路由分别注册于 `backend/src/qmark/modules/categories/router.py` 与 `backend/src/qmark/modules/documents/router.py`），前端为知识库四段布局（`frontend/src/views/LibraryView.vue`）：分类栏、文档目录树栏、正文与可收起的大纲。
 
 ## 关键实现与协作
 
@@ -14,24 +14,24 @@
 
 | 文件 | 职责 |
 | :--- | :--- |
-| `backend/src/qmark/modules/categories/` | 分类模型、请求/响应 Schema、CRUD 服务与路由；删除分类时转未分类 |
-| `backend/src/qmark/modules/documents/models.py` | `Document` ORM，含 `category_id`、`content`、`headings_json`、`deleted_at` |
+| `backend/src/qmark/modules/categories/` | 分类模型（含 `is_system`）、请求/响应 Schema、CRUD 服务与路由；`ensure_inbox` 幂等建系统暂存箱，系统分类不可改名或删除 |
+| `backend/src/qmark/modules/documents/models.py` | `Document` ORM，含 `category_id`、`parent_id`、`sort_order`、`content`、`headings_json`、`deleted_at` |
 | `backend/src/qmark/modules/documents/outline.py` | `normalize()` 扫描标题、注入 UUID 标记、产出大纲；`to_json()` / `from_json()` 序列化快照 |
-| `backend/src/qmark/modules/documents/service.py` | 文档 CRUD、`.md` 批量导入与校验（含同分类同名跳过）、分类解绑、回收站（移入/恢复/彻底删除） |
+| `backend/src/qmark/modules/documents/service.py` | 文档 CRUD、`.md` 批量导入与校验（含同分类同名跳过）、目录树父级校验（同分类/防环）、分类归属归一与移入暂存箱、空分类回填、回收站（移入/恢复/彻底删除） |
 | `backend/src/qmark/modules/documents/router.py` | 文档路由，含 `/delete-batch`、`/restore`、`/purge`；导入接口使用 multipart 接收多文件 |
 | `frontend/src/views/LibraryView.vue` | 知识库视图：分类栏、列表栏、正文与大纲四段布局；切换文档前拦截未保存改动 |
 | `frontend/src/components/ConfirmDialog.vue` | 仅用于不可逆操作的确认，默认焦点在取消 |
 | `frontend/src/components/ToastStack.vue` | 操作回执与撤销提示，含撤销按钮时悬停暂停倒计时 |
-| `frontend/src/components/CategoryPanel.vue` | 分类栏：表头「全部文档」范围入口 + 真实分类列表（行尾「⋯」），可折叠为图标栏 |
-| `frontend/src/components/DocumentList.vue` | 当前分类下的文档列表，含摘要与元信息、行尾「⋯」与右键菜单；表头「＋」展开新建与导入入口 |
+| `frontend/src/components/CategoryPanel.vue` | 分类栏：表头「全部文档」+ 系统「暂存箱」范围入口 + 可编辑分类列表（行尾「⋯」），可折叠为图标栏 |
+| `frontend/src/components/DocumentList.vue` | 当前范围的文档目录树：折叠三角、16px 层级缩进、摘要与元信息、行尾「⋯」与右键菜单；表头「＋」展开新建与导入入口 |
 | `frontend/src/components/ContextMenu.vue` | 上下文菜单定位与关闭（由行尾「⋯」或右键触发；外部点击、Esc、滚动、缩放），溢出视口翻转 |
-| `frontend/src/components/DocumentDialog.vue` | 文档属性弹窗：标题与所属分类，左下删除入口 |
+| `frontend/src/components/DocumentDialog.vue` | 文档弹窗：属性态编辑标题、分类与上级文档；移动态选目标文档与同级/子级；左下删除入口 |
 | `frontend/src/components/CategoryDialog.vue` | 分类弹窗：新建与重命名共用，编辑态提供删除 |
 | `frontend/src/components/DocumentEditor.vue` | 源码编辑与预览切换；渲染前把锚点注释置空（保留行号）并按大纲顺序给标题注入 `id=anchor`；渲染时给块级 token 注入 `data-line`，预览态单击块即原位替换为同款排版的文本域就地编辑源码 |
 | `frontend/src/components/OutlinePanel.vue` | 大纲含表头（标题 + 章节数）、筛选框与顶层折叠（按锚点存 `localStorage`）；按源文实际层级栈式建树，层级由缩进与相对层级字阶表达，单行截断；点击定位到锚点 |
 | `frontend/src/composables/useFileDrop.ts` | 文档区拖拽导入：同步取 `DataTransferItem` 条目后递归展开目录（跳过隐藏目录），回传文件列表供视图复用导入流程 |
 
-前端状态由 `frontend/src/composables/useLibrary.ts` 承载（草稿、保存，文档请求持有序号隔离过期响应）。全局单例只有确认框与轻提示（`useConfirm.ts`、`useToast.ts`）。
+前端状态由 `frontend/src/composables/useLibrary.ts` 承载（草稿、保存、目录树构建、层级移动与同级排序，文档请求持有序号隔离过期响应）。全局单例只有确认框与轻提示（`useConfirm.ts`、`useToast.ts`）。
 
 Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML 与 KaTeX `trust` 均禁用。
 
@@ -47,6 +47,8 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 
 文档保存：编辑区草稿 → `POST /api/documents/update` → `outline.normalize()` 扫描标题、缺失锚点补 UUID 并注入源文 → 更新 `content` 与 `headings_json` → 响应返回新文档，前端 `draft` 被覆盖。
 
+文档目录：`/documents/list` 返回 `parent_id` / `sort_order` / `child_count` → `useLibrary.tree` 按父级分组递归建树 → `DocumentList` 扁平化可见节点（折叠子树不产出）并渲染。移动与新建子文档经 `/documents/update` 与 `/documents/create` 的层级字段写入，后端校验同分类与防环；同级上移/下移交换两篇文档的 `sort_order`。
+
 章节定位：大纲点击 → `scrollIntoView()` 到标题 `id` → 上层记录 `activeAnchor` 作为当前章节高亮。
 
 大纲跟随：预览滚动 → `DocumentEditor` 用 rAF 合并事件，取顶端越过参考线的最后一个 h2–h6 标题 → 上报 `visible-anchor` → 视图只更新 `activeAnchor`；当前章节若落在已折叠的顶层内，大纲先展开该顶层再高亮；点击大纲后的 600ms 内忽略滚动上报，避免平滑滚动经过中间章节导致高亮跳变。
@@ -57,14 +59,17 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 
 拖拽导入：`useFileDrop` 在文档区容器（`qm-docs-area`，含列表栏、正文与大纲）上监听 `dragenter` / `dragover` / `dragleave` / `drop`，拖入 `Files` 时在该区域内显示遮罩（`absolute` 覆盖容器、`pointer-events: none` 不抢落点），落下后用计数归零收遮罩；窗口层只挂 `dragover` / `drop` 拦截默认行为，容器外落下不会打开文件也不导入。条目须在事件回调内同步 `webkitGetAsEntry()` 取出，事件返回后 `items` 即被清空；目录递归读取（`readEntries` 分批，需读到空批），隐藏目录规则与目录选择器一致。取得文件后与「＋」菜单共用 `runImport()`：先确认未保存改动 → `importFiles()` → 汇总提示，导入目标为当前分类。
 
-回收站（服务端，列表视图无前端入口）：`POST /api/documents/delete` 或 `/delete-batch` 只写 `deleted_at`；`/restore` 清空该字段，原分类已删除时落为未分类；`/purge` 才物理删除。列表默认过滤 `deleted_at IS NULL`，`deleted: true` 时返回回收站内容。前端删除入口为列表项行尾「⋯」或右键菜单，删除后用轻提示的「撤销」调 `/restore`。
+回收站（服务端，列表视图无前端入口）：`POST /api/documents/delete` 或 `/delete-batch` 写 `deleted_at` 并把直接子节点上提到被删节点的父级；`/restore` 清空该字段，原分类为空或已删除时移入暂存箱；`/purge` 才物理删除。列表默认过滤 `deleted_at IS NULL`，`deleted: true` 时返回回收站内容。前端删除入口为列表项行尾「⋯」或右键菜单，删除后用轻提示的「撤销」调 `/restore`。
+
+暂存箱：`categories.is_system = true` 的分类，启动时由 `ensure_inbox` 幂等创建，不可重命名或删除。删分类、回收站恢复原分类失效、新建或导入未指定分类时，文档统一落入暂存箱；启动时 `backfill_inbox` 为历史 `category_id` 空值补归属，对前端而言文档始终有分类。
 
 ## 状态与关键约束
 
 | 状态／资源 | 权威维护位置 | 生命周期与约束 |
 | :--- | :--- | :--- |
 | 文档原文与大纲快照 | `documents.content` / `documents.headings_json` | SQLite 持久化；保存时同步重算，代码块内 `#` 行不参与大纲 |
-| 分类归属 | `documents.category_id` | 删分类时仅解绑未删除的文档；回收站中文档保留原分类，便于恢复 |
+| 分类归属 | `documents.category_id` | 始终指向有效分类；删分类时其下全部文档（含回收站）移入暂存箱根层，避免遗留失效外键；恢复时失效则改投暂存箱 |
+| 目录层级 | `documents.parent_id` / `sort_order` | 父级须同分类、未删除且不成环（深度上限 32）；暂存箱文档始终平铺；删除文档时直接子节点上提到其父级 |
 | 回收站标记 | `documents.deleted_at` | 非空即视为已删除；不自动清理，只有 `/purge` 才真正移除 |
 | 前端编辑草稿 | `useLibrary.draft` | 临时副本；切换文档或分类前经确认才丢弃，保存失败保留输入 |
 | 大纲折叠状态 | `localStorage` 的 `qmark.outline.collapsed` | 以章节锚点为键，标题改字不失效；清空该键即视为全部展开 |

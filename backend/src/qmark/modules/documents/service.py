@@ -1,5 +1,6 @@
-"""文档业务用例：CRUD、批量导入、章节大纲同步与回收站。"""
+"""文档业务用例：CRUD、批量导入、目录树层级、章节大纲同步与回收站。"""
 
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from qmark.core.exceptions import DomainError, NotFoundError
 from qmark.modules.categories.models import Category
+from qmark.modules.categories.service import inbox_id
 from qmark.modules.documents import derive, outline
 from qmark.modules.documents.models import Document
 from qmark.modules.documents.schemas import (
@@ -23,6 +25,7 @@ from qmark.modules.documents.schemas import (
 
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
 MAX_TITLE_LENGTH = 200
+MAX_TREE_DEPTH = 32
 
 
 def _utcnow() -> datetime:
@@ -35,6 +38,8 @@ def _to_out(document: Document) -> DocumentOut:
     return DocumentOut(
         id=document.id,
         category_id=document.category_id,
+        parent_id=document.parent_id,
+        sort_order=document.sort_order,
         title=document.title,
         content=document.content,
         excerpt=document.excerpt,
@@ -46,12 +51,15 @@ def _to_out(document: Document) -> DocumentOut:
     )
 
 
-def _to_summary(document: Document, category_name: str | None) -> DocumentSummary:
+def _to_summary(document: Document, category_name: str | None, child_count: int) -> DocumentSummary:
     """组装列表摘要，章节数由大纲快照长度得出，不回传大纲数组。"""
     return DocumentSummary(
         id=document.id,
         category_id=document.category_id,
         category_name=category_name,
+        parent_id=document.parent_id,
+        sort_order=document.sort_order,
+        child_count=child_count,
         title=document.title,
         excerpt=document.excerpt,
         word_count=document.word_count,
@@ -68,25 +76,52 @@ def _apply_derived(document: Document, content: str) -> None:
     document.word_count = derive.count_words(content)
 
 
-def _check_category(session: Session, category_id: int | None) -> None:
-    """校验分类引用存在；空值表示未分类。"""
-    if category_id is None:
-        return
-    if session.get(Category, category_id) is None:
+def _resolve_category(session: Session, category_id: int | None) -> int:
+    """校验分类引用存在；空值归一到暂存箱，保证写入的分类标识非空。"""
+    target = inbox_id(session) if category_id is None else category_id
+    if session.get(Category, target) is None:
         raise DomainError("分类不存在")
+    return target
+
+
+def _validate_parent(
+    session: Session,
+    category_id: int,
+    parent_id: int | None,
+    exclude_id: int | None = None,
+) -> int | None:
+    """校验父文档存在于同分类且不构成环；空值表示根层。"""
+    if parent_id is None:
+        return None
+    if parent_id == exclude_id:
+        raise DomainError("文档不能成为自己的父级")
+    parent = session.get(Document, parent_id)
+    if parent is None or parent.deleted_at is not None:
+        raise DomainError("父文档不存在")
+    if parent.category_id != category_id:
+        raise DomainError("父文档与本文档不在同一分类")
+    current = parent
+    for _ in range(MAX_TREE_DEPTH):
+        if current.parent_id is None:
+            return parent_id
+        if current.parent_id == exclude_id:
+            raise DomainError("文档不能移动到自己的子文档之下")
+        ancestor = session.get(Document, current.parent_id)
+        if ancestor is None:
+            break
+        current = ancestor
+    raise DomainError("目录层级异常")
 
 
 def list_documents(session: Session, query: DocumentFilterRequest) -> list[DocumentSummary]:
-    """按回收站视图、分类维度与排序条件返回文档摘要并附带分类名。"""
+    """按回收站视图、分类维度与排序条件返回文档摘要并附带分类名与子节点数。"""
     statement = select(Document, Category.name).outerjoin(Category, Document.category_id == Category.id)
     if query.deleted:
         statement = statement.where(Document.deleted_at.is_not(None))
     else:
         statement = statement.where(Document.deleted_at.is_(None))
 
-    if query.only_uncategorized:
-        statement = statement.where(Document.category_id.is_(None))
-    elif query.category_id is not None:
+    if query.category_id is not None:
         statement = statement.where(Document.category_id == query.category_id)
 
     column = {
@@ -97,7 +132,8 @@ def list_documents(session: Session, query: DocumentFilterRequest) -> list[Docum
     order = column.asc() if query.sort_dir == "asc" else column.desc()
     # 同值时按标识兜底，保证翻页与重复请求的顺序稳定。
     rows = session.execute(statement.order_by(order, Document.id)).all()
-    return [_to_summary(document, category_name) for document, category_name in rows]
+    counts = Counter(document.parent_id for document, _ in rows)
+    return [_to_summary(document, category_name, counts.get(document.id, 0)) for document, category_name in rows]
 
 
 def get_document(session: Session, document_id: int) -> Document:
@@ -109,30 +145,41 @@ def get_document(session: Session, document_id: int) -> Document:
 
 
 def create_document(session: Session, payload: DocumentCreateRequest) -> Document:
-    """新建文档并同步大纲；正文中的标题自动补写锚点标记。"""
-    content, headings = outline.normalize(payload.content)
-    document = Document(
-        category_id=payload.category_id,
-        title=payload.title,
-        content=content,
-        headings_json=outline.to_json(headings),
-    )
-    _apply_derived(document, content)
+    """新建文档并同步大纲；parent_id 指定同分类的父文档。"""
     with session.begin():
-        _check_category(session, payload.category_id)
+        category_id = _resolve_category(session, payload.category_id)
+        parent_id = _validate_parent(session, category_id, payload.parent_id)
+        content, headings = outline.normalize(payload.content)
+        document = Document(
+            category_id=category_id,
+            parent_id=parent_id,
+            sort_order=payload.sort_order,
+            title=payload.title,
+            content=content,
+            headings_json=outline.to_json(headings),
+        )
+        _apply_derived(document, content)
         session.add(document)
     return document
 
 
 def update_document(session: Session, payload: DocumentUpdateRequest) -> Document:
-    """更新文档内容或分类；内容变化时重新解析大纲。"""
+    """更新文档内容、标题或目录位置；切换分类时未显式指定父级则落到根层。"""
     with session.begin():
         document = session.get(Document, payload.id)
         if document is None:
             raise NotFoundError("文档不存在")
-        if "category_id" in payload.model_fields_set:
-            _check_category(session, payload.category_id)
-            document.category_id = payload.category_id
+        fields = payload.model_fields_set
+        category_id = document.category_id
+        if "category_id" in fields:
+            category_id = _resolve_category(session, payload.category_id)
+            document.category_id = category_id
+            if "parent_id" not in fields:
+                document.parent_id = None
+        if "parent_id" in fields:
+            document.parent_id = _validate_parent(session, category_id, payload.parent_id, document.id)
+        if "sort_order" in fields and payload.sort_order is not None:
+            document.sort_order = payload.sort_order
         if payload.content is not None:
             content, headings = outline.normalize(payload.content)
             if content != document.content:
@@ -144,44 +191,58 @@ def update_document(session: Session, payload: DocumentUpdateRequest) -> Documen
     return document
 
 
+def _promote_children(session: Session, document_id: int, target_parent_id: int | None) -> None:
+    """把指定文档的直接子节点上提到其父级，避免删除后残留孤儿节点。"""
+    session.execute(
+        update(Document).where(Document.parent_id == document_id).values(parent_id=target_parent_id)
+    )
+
+
 def delete_document(session: Session, document_id: int) -> None:
-    """把文档移入回收站，保留内容以便恢复。"""
+    """把文档移入回收站，直接子节点上提，保留内容以便恢复。"""
     with session.begin():
         document = session.get(Document, document_id)
         if document is None:
             raise NotFoundError("文档不存在")
         if document.deleted_at is None:
+            _promote_children(session, document_id, document.parent_id)
             document.deleted_at = _utcnow()
 
 
 def delete_documents(session: Session, ids: list[int]) -> None:
-    """批量移入回收站，跳过不存在或已在回收站的标识。"""
+    """批量移入回收站，逐个上提子节点；跳过不存在或已在回收站的标识。"""
     with session.begin():
-        session.execute(
-            update(Document)
-            .where(Document.id.in_(ids), Document.deleted_at.is_(None))
-            .values(deleted_at=_utcnow())
-        )
+        documents = session.scalars(select(Document).where(Document.id.in_(ids))).all()
+        for document in documents:
+            if document.deleted_at is None:
+                _promote_children(session, document.id, document.parent_id)
+                document.deleted_at = _utcnow()
 
 
 def restore_document(session: Session, document_id: int) -> Document:
-    """从回收站恢复文档；原分类已被删除时落为未分类。"""
+    """从回收站恢复文档；分类或父级失效时改投暂存箱根层。"""
     with session.begin():
         document = session.get(Document, document_id)
         if document is None:
             raise NotFoundError("文档不存在")
         document.deleted_at = None
-        if document.category_id is not None and session.get(Category, document.category_id) is None:
-            document.category_id = None
+        if document.category_id is None or session.get(Category, document.category_id) is None:
+            document.category_id = inbox_id(session)
+            document.parent_id = None
+        elif document.parent_id is not None:
+            parent = session.get(Document, document.parent_id)
+            if parent is None or parent.deleted_at is not None or parent.category_id != document.category_id:
+                document.parent_id = None
     return document
 
 
 def purge_document(session: Session, document_id: int) -> None:
-    """彻底删除文档及其历史版本，不可恢复。"""
+    """彻底删除文档；直接子节点上提，不可恢复。"""
     with session.begin():
         document = session.get(Document, document_id)
         if document is None:
             raise NotFoundError("文档不存在")
+        _promote_children(session, document_id, document.parent_id)
         session.delete(document)
 
 
@@ -191,13 +252,16 @@ def _import_title(filename: str, headings: list[outline.Heading]) -> str:
     return (title or Path(filename).stem.strip() or "未命名文档")[:MAX_TITLE_LENGTH]
 
 
-def _title_exists(session: Session, category_id: int | None, title: str) -> bool:
-    """同分类下是否已有未删除的同名文档；未分类按 category_id 为空判定。"""
-    scope = Document.category_id.is_(None) if category_id is None else Document.category_id == category_id
+def _title_exists(session: Session, category_id: int, title: str) -> bool:
+    """同分类下是否已有未删除的同名文档。"""
     return (
         session.execute(
             select(Document.id)
-            .where(scope, Document.title == title, Document.deleted_at.is_(None))
+            .where(
+                Document.category_id == category_id,
+                Document.title == title,
+                Document.deleted_at.is_(None),
+            )
             .limit(1)
         ).scalar_one_or_none()
         is not None
@@ -225,7 +289,7 @@ def _import_one(
     session: Session,
     filename: str,
     content: bytes,
-    category_id: int | None,
+    category_id: int,
     skip_existing: bool,
 ) -> Document | None:
     """导入单个 .md 文件；要求跳过且同分类已有同名文档时返回 None。"""
@@ -259,13 +323,15 @@ def import_documents(
     category_id: int | None,
     skip_existing: bool,
 ) -> ImportOut:
-    """批量导入 .md 文件；单篇校验失败只记入结果，已写入的文档不受影响。"""
+    """批量导入 .md 文件；空分类归一到暂存箱，导入文档落根目录，单篇失败不影响其余。"""
+    with session.begin():
+        target = _resolve_category(session, category_id)
     imported: list[ImportItem] = []
     skipped: list[ImportIssue] = []
     failed: list[ImportIssue] = []
     for filename, content in files:
         try:
-            document = _import_one(session, filename, content, category_id, skip_existing)
+            document = _import_one(session, filename, content, target, skip_existing)
         except DomainError as exc:
             failed.append(ImportIssue(name=filename, reason=exc.public_message))
             continue
@@ -276,13 +342,24 @@ def import_documents(
     return ImportOut(imported=imported, skipped=skipped, failed=failed)
 
 
-def unassign_category(session: Session, category_id: int) -> None:
-    """把指定分类下的文档转为未分类；回收站中的文档保留原分类，便于恢复。"""
+def move_to_inbox(session: Session, category_id: int) -> None:
+    """删除分类时把其下全部文档（含回收站）移入暂存箱根层，避免失效层级。"""
     session.execute(
         update(Document)
-        .where(Document.category_id == category_id, Document.deleted_at.is_(None))
-        .values(category_id=None)
+        .where(Document.category_id == category_id)
+        .values(category_id=inbox_id(session), parent_id=None)
     )
+
+
+def backfill_inbox(session: Session) -> None:
+    """为既有空分类文档补上暂存箱归属；重复调用无副作用。"""
+    with session.begin():
+        target = inbox_id(session)
+        session.execute(
+            update(Document)
+            .where(Document.category_id.is_(None))
+            .values(category_id=target, parent_id=None)
+        )
 
 
 def backfill_derived(session: Session) -> None:

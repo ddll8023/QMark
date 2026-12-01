@@ -40,6 +40,6 @@ def update_category(
 
 @router.post("/delete", summary="删除分类")
 def delete_category(payload: CategoryIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """删除分类，其下文档转为未分类。"""
+    """删除分类，其下文档移入暂存箱；系统分类不可删除。"""
     service.delete_category(session, payload.id)
     return success()

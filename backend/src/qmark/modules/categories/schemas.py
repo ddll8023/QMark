@@ -34,5 +34,6 @@ class CategoryOut(BaseModel):
     id: int
     name: str
     sort_order: int
+    is_system: bool
     created_at: datetime
     updated_at: datetime
