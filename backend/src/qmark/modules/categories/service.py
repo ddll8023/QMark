@@ -94,8 +94,9 @@ def update_category(session: Session, payload: CategoryUpdateRequest) -> Categor
 
 
 def delete_category(session: Session, category_id: int) -> None:
-    """删除分类；系统分类不可删，其下文档由文档服务移入暂存箱。"""
+    """删除分类；系统分类不可删，其下文档与题目由各自服务迁入暂存箱。"""
     from qmark.modules.documents.service import move_to_inbox
+    from qmark.modules.questions.service import move_questions_to_inbox
 
     with session.begin():
         category = session.get(Category, category_id)
@@ -104,4 +105,5 @@ def delete_category(session: Session, category_id: int) -> None:
         if category.is_system:
             raise DomainError("系统分类不可删除")
         move_to_inbox(session, category_id)
+        move_questions_to_inbox(session, category_id)
         session.delete(category)

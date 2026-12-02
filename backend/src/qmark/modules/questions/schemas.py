@@ -1,0 +1,117 @@
+"""题库模块的 HTTP 输入输出模型。"""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+QuestionType = Literal["single_choice", "short_answer", "concept_derivation"]
+LinkFilter = Literal["all", "linked", "unlinked"]
+
+
+class OptionIn(BaseModel):
+    """单选选项：key 为展示与比对用的标识（A/B/C…），content 为选项正文。"""
+
+    key: str = Field(min_length=1, max_length=8)
+    content: str = Field(min_length=1)
+
+
+class LinkIn(BaseModel):
+    """一条关联：文档 + 可选的小标题锚点；锚点为空串表示只关联整篇文档。"""
+
+    document_id: int
+    section_anchor: str = ""
+
+
+class QuestionCreateRequest(BaseModel):
+    """新建题目：题目字段与关联一次提交，避免出现「题已入库但没关联」的中间态。"""
+
+    category_id: int
+    type: QuestionType
+    stem: str = Field(min_length=1)
+    options: list[OptionIn] = Field(default_factory=list)
+    answer: str = Field(min_length=1)
+    analysis: str = ""
+    links: list[LinkIn] = Field(default_factory=list)
+
+
+class QuestionUpdateRequest(BaseModel):
+    """更新题目；links 为 None 表示不动关联，传空数组表示解绑全部。"""
+
+    id: int
+    category_id: int | None = None
+    type: QuestionType | None = None
+    stem: str | None = None
+    options: list[OptionIn] | None = None
+    answer: str | None = None
+    analysis: str | None = None
+    links: list[LinkIn] | None = None
+
+
+class QuestionFilterRequest(BaseModel):
+    """列表筛选：知识库、文档、小标题三级，叠加题型、关键词、关联状态与归档范围。"""
+
+    category_id: int | None = None
+    document_id: int | None = None
+    section_anchor: str | None = None
+    type: QuestionType | None = None
+    keyword: str = ""
+    linked: LinkFilter = "all"
+    # 只看归档待删除（原文全部进回收站）的题目；默认排除。
+    archived: bool = False
+
+
+class QuestionIdRequest(BaseModel):
+    """按标识定位题目。"""
+
+    id: int
+
+
+class ImportJsonRequest(BaseModel):
+    """JSON 录题：raw 为单题 JSON 文本，关联由界面单独提交。"""
+
+    category_id: int
+    raw: str = Field(min_length=1)
+    links: list[LinkIn] = Field(default_factory=list)
+
+
+class OptionOut(BaseModel):
+    """选项响应模型。"""
+
+    key: str
+    content: str
+
+
+class LinkOut(BaseModel):
+    """关联响应模型：附带文档标题与分类，供前端反跳回原文。"""
+
+    document_id: int
+    document_title: str
+    category_id: int
+    section_anchor: str
+    section_title: str
+    # 文档是否已在回收站：为真时前端只展示不跳转。
+    document_deleted: bool = False
+
+
+class QuestionSummary(BaseModel):
+    """列表响应：不含答案与解析，避免列表接口把主观题答案整批传出。"""
+
+    id: int
+    category_id: int
+    category_name: str | None
+    type: QuestionType
+    stem: str
+    links: list[LinkOut]
+    # 非空表示已归档待删除：关联文档全部进了回收站。
+    archived_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class QuestionOut(QuestionSummary):
+    """详情响应：含选项、答案与解析。"""
+
+    options: list[OptionOut]
+    answer: str
+    analysis: str

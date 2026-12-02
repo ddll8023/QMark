@@ -1,20 +1,329 @@
-<!-- 题库视图：模块入口已就位，内容尚未接入；保持与知识库列表页同一版心与字号，避免切换时跳版。 -->
+<!-- 题库视图：双栏——左列三级筛选与题目列表，右侧作答区；单选即时判对错，主观题先展开再对照。 -->
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import QuestionDialog from '../components/QuestionDialog.vue'
+import type { QuestionPayload, QuestionLinkInput } from '../api/questions'
+import type { QuestionType } from '../api/types'
+import { requestConfirm } from '../composables/useConfirm'
+import { pushToast } from '../composables/useToast'
+import { useQuestionBank } from '../composables/useQuestionBank'
+import { renderMarkdown } from '../utils/markdown'
+import { relativeTime } from '../utils/format'
+
+/**
+ * focus 由根组件在「阅读侧点题」时传入：切到题库并直接打开该题。
+ * token 用来区分同一道题的重复请求。
+ * open-document 反向跳回知识库，带上文档、知识库与小标题锚点。
+ */
+const props = withDefaults(defineProps<{ focus?: { id: number; token: number } | null }>(), { focus: null })
+
+const emit = defineEmits<{
+  'open-document': [payload: { documentId: number; categoryId: number; anchor: string }]
+}>()
+
+const bank = useQuestionBank()
+const { categories, documents, headings, questions, current, loading, error, filter } = bank
+
+const TYPE_LABEL: Record<QuestionType, string> = {
+  single_choice: '单选',
+  short_answer: '简答',
+  concept_derivation: '概念/推导',
+}
+
+/** 作答状态按题重置：换题即清空选择与展开状态。 */
+const chosen = ref<string | null>(null)
+const revealed = ref(false)
+const dialogOpen = ref(false)
+const editing = ref(false)
+const dialogSaving = ref(false)
+const dialogError = ref<string | null>(null)
+const keyword = ref('')
+
+const currentIndex = computed<number>(() =>
+  questions.value.findIndex((item) => item.id === current.value?.id),
+)
+
+const isChoice = computed<boolean>(() => current.value?.type === 'single_choice')
+const showAnswer = computed<boolean>(() => revealed.value || (isChoice.value && chosen.value !== null))
+const isCorrect = computed<boolean>(() => chosen.value !== null && chosen.value === current.value?.answer)
+
+watch(current, () => {
+  chosen.value = null
+  revealed.value = false
+})
+
+/** 关联标签：有小标题时显示到小节，整篇文档时标注「整篇」；已删文档只展示不跳转。 */
+function linkLabel(link: { document_title: string; section_title: string }): string {
+  return link.section_title ? `${link.document_title} › ${link.section_title}` : `${link.document_title} · 整篇`
+}
+
+function filterLabel(): string {
+  if (filter.categoryId === null) return '全部题目'
+  return categories.value.find((item) => item.id === filter.categoryId)?.name ?? '全部题目'
+}
+
+function choose(key: string): void {
+  if (!isChoice.value) return
+  chosen.value = key
+  revealed.value = true
+}
+
+function toggleAnswer(): void {
+  revealed.value = !revealed.value
+}
+
+async function move(step: -1 | 1): Promise<void> {
+  if (!questions.value.length) return
+  const index = currentIndex.value < 0 ? 0 : currentIndex.value
+  const next = questions.value[(index + step + questions.value.length) % questions.value.length]
+  await bank.select(next.id)
+}
+
+function openCreate(): void {
+  editing.value = false
+  dialogError.value = null
+  dialogOpen.value = true
+}
+
+function openEdit(): void {
+  if (!current.value) return
+  editing.value = true
+  dialogError.value = null
+  dialogOpen.value = true
+}
+
+async function save(payload: QuestionPayload, id: number | undefined): Promise<void> {
+  dialogSaving.value = true
+  dialogError.value = null
+  const ok = await bank.save(payload, id)
+  dialogSaving.value = false
+  if (!ok) {
+    dialogError.value = error.value || '保存失败'
+    return
+  }
+  dialogOpen.value = false
+  pushToast({ message: id === undefined ? '题目已创建' : '题目已更新', duration: 1800 })
+}
+
+async function saveJson(categoryId: number, raw: string, links: QuestionLinkInput[]): Promise<void> {
+  dialogSaving.value = true
+  dialogError.value = null
+  const ok = await bank.saveJson(categoryId, raw, links)
+  dialogSaving.value = false
+  if (!ok) {
+    dialogError.value = error.value || 'JSON 录入失败'
+    return
+  }
+  dialogOpen.value = false
+  pushToast({ message: '题目已录入', duration: 1800 })
+}
+
+async function removeCurrent(): Promise<void> {
+  const question = current.value
+  if (!question) return
+  const confirmed = await requestConfirm({
+    title: '删除这道题？',
+    description: '题目与其关联会一并移除，不可恢复。',
+    confirmLabel: '删除题目',
+    danger: true,
+  })
+  if (!confirmed) return
+  const ok = await bank.remove(question.id)
+  if (!ok) {
+    pushToast({ message: error.value || '删除失败', duration: 2600 })
+    return
+  }
+  pushToast({ message: '题目已删除', duration: 1800 })
+}
+
+/** 关键词做 300ms 防抖，避免每次按键都打一次列表查询。 */
+let keywordTimer = 0
+watch(keyword, (value) => {
+  window.clearTimeout(keywordTimer)
+  keywordTimer = window.setTimeout(() => { void bank.setKeyword(value) }, 300)
+})
+
+watch(() => props.focus?.token, async () => {
+  if (!props.focus) return
+  await bank.select(props.focus.id)
+})
+
+onMounted(async () => {
+  await bank.loadCategories()
+  await bank.load()
+  if (props.focus) await bank.select(props.focus.id)
+})
+</script>
+
 <template>
-  <div class="qm-libs" aria-label="题库">
-    <div class="qm-libs-inner">
-      <div class="qm-libs-head">
-        <h1>题库</h1>
+  <div class="qm-qb">
+    <section class="qm-qb-list" aria-label="题目列表">
+      <div class="qm-qb-head">
+        <h1>{{ filter.archived ? '归档待删除' : filterLabel() }}</h1>
+        <span class="qm-qb-count">{{ questions.length }} 题</span>
+        <button
+          type="button"
+          class="qm-qb-scope"
+          :class="{ active: filter.archived }"
+          :aria-pressed="filter.archived"
+          @click="bank.setArchived(!filter.archived)"
+        >归档</button>
+        <button type="button" class="qm-btn" @click="openCreate">＋ 新建</button>
       </div>
-      <div class="qm-placeholder">
-        <span class="qm-placeholder-icon" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="4" y="4" width="16" height="16" rx="3" />
-            <path d="M8 9h8M8 13h5" />
-          </svg>
-        </span>
-        <h2>题库尚未接入</h2>
-        <p>入口已在顶部栏就位。题目、标签与练习记录会在这里落地，与知识库共用同一套本地存储。</p>
+
+      <div class="qm-qb-filters">
+        <select
+          class="qm-input qm-qb-select"
+          aria-label="按知识库筛选"
+          :value="filter.categoryId ?? ''"
+          @change="bank.pickCategory(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)"
+        >
+          <option value="">全部知识库</option>
+          <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+        <select
+          class="qm-input qm-qb-select"
+          aria-label="按文档筛选"
+          :value="filter.documentId ?? ''"
+          :disabled="filter.categoryId === null"
+          @change="bank.pickDocument(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)"
+        >
+          <option value="">全部文档</option>
+          <option v-for="item in documents" :key="item.id" :value="item.id">{{ item.title }}</option>
+        </select>
+        <select
+          class="qm-input qm-qb-select"
+          aria-label="按小标题筛选"
+          :value="filter.sectionAnchor ?? ''"
+          :disabled="filter.documentId === null"
+          @change="bank.pickSection(($event.target as HTMLSelectElement).value || null)"
+        >
+          <option value="">全部小标题</option>
+          <option v-for="item in headings" :key="item.anchor" :value="item.anchor">{{ item.title }}</option>
+        </select>
+        <div class="qm-qb-chips" role="group" aria-label="按题型筛选">
+          <button type="button" class="qm-qb-chip" :class="{ active: filter.type === null }" @click="bank.setType(null)">全部</button>
+          <button type="button" class="qm-qb-chip" :class="{ active: filter.type === 'single_choice' }" @click="bank.setType('single_choice')">单选</button>
+          <button type="button" class="qm-qb-chip" :class="{ active: filter.type === 'short_answer' }" @click="bank.setType('short_answer')">简答</button>
+          <button type="button" class="qm-qb-chip" :class="{ active: filter.type === 'concept_derivation' }" @click="bank.setType('concept_derivation')">概念/推导</button>
+        </div>
+        <input v-model="keyword" class="qm-input qm-qb-search" type="search" placeholder="搜索题干与解析" />
       </div>
-    </div>
+
+      <div class="qm-qb-items" :aria-busy="loading">
+        <button
+          v-for="item in questions"
+          :key="item.id"
+          type="button"
+          class="qm-qb-item"
+          :class="{ active: item.id === current?.id }"
+          @click="bank.select(item.id)"
+        >
+          <span class="qm-qb-item-top">
+            <span class="qm-qb-badge" :data-type="item.type">{{ TYPE_LABEL[item.type] }}</span>
+            <span v-if="item.archived_at" class="qm-qb-badge archived">归档待删除</span>
+            <span v-if="item.links.length" class="qm-qb-item-link">{{ linkLabel(item.links[0]) }}</span>
+            <span v-else class="qm-qb-badge unlinked">未关联</span>
+          </span>
+          <span class="qm-qb-item-stem">{{ item.stem }}</span>
+          <span class="qm-qb-item-meta">
+            <span>{{ item.category_name || '未分类' }}</span>
+            <span>·</span>
+            <span>{{ relativeTime(item.updated_at) }}</span>
+          </span>
+        </button>
+        <p v-if="!questions.length && !loading" class="qm-qb-empty">
+          {{ filter.archived ? '没有归档待删除的题目' : filter.categoryId === null ? '还没有题目，点右上角「＋ 新建」或用 JSON 录入' : '当前筛选下没有题目' }}
+        </p>
+      </div>
+
+      <p class="qm-qb-foot">
+        <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
+        <span v-else>{{ loading ? '加载中…' : `第 ${currentIndex + 1 > 0 ? currentIndex + 1 : 0} / ${questions.length} 题` }}</span>
+      </p>
+    </section>
+
+    <article class="qm-qb-reader" aria-label="题目详情">
+      <template v-if="current">
+        <div class="qm-qb-reader-head">
+          <span class="qm-qb-badge" :data-type="current.type">{{ TYPE_LABEL[current.type] }}</span>
+          <span class="qm-qb-meta-item">{{ current.category_name || '未分类' }}</span>
+          <span v-for="link in current.links" :key="`${link.document_id}-${link.section_anchor}`" class="qm-qb-meta-item">
+            <button
+              type="button"
+              class="qm-qb-link"
+              :disabled="link.document_deleted"
+              :title="link.document_deleted ? '原文已在回收站' : '回到原文'"
+              @click="emit('open-document', { documentId: link.document_id, categoryId: link.category_id, anchor: link.section_anchor })"
+            >{{ linkLabel(link) }}</button>
+          </span>
+          <span class="qm-qb-spacer"></span>
+          <button type="button" class="qm-mini" @click="openEdit">编辑</button>
+          <button type="button" class="qm-mini danger" @click="removeCurrent">删除</button>
+        </div>
+
+        <div class="qm-qb-reader-body">
+          <p v-if="current.archived_at" class="qm-qb-archived-note">
+            关联原文已进入回收站，题目已归档待删除；恢复原文后会自动回到题库。
+            <button type="button" class="qm-mini danger" @click="removeCurrent">删除题目</button>
+          </p>
+          <div class="qm-qb-stem" v-html="renderMarkdown(current.stem)"></div>
+
+          <div v-if="isChoice" class="qm-qb-options">
+            <button
+              v-for="option in current.options"
+              :key="option.key"
+              type="button"
+              class="qm-qb-option"
+              :class="{
+                chosen: chosen === option.key,
+                right: showAnswer && option.key === current.answer,
+                wrong: showAnswer && chosen === option.key && option.key !== current.answer,
+              }"
+              @click="choose(option.key)"
+            >
+              <span class="qm-qb-option-key">{{ option.key }}</span>
+              <span class="qm-qb-option-body" v-html="renderMarkdown(option.content)"></span>
+              <span v-if="showAnswer && option.key === current.answer" class="qm-qb-option-mark">✓</span>
+              <span v-else-if="showAnswer && chosen === option.key" class="qm-qb-option-mark">✕</span>
+            </button>
+          </div>
+
+          <p v-if="isChoice && chosen !== null" class="qm-qb-result" :class="isCorrect ? 'ok' : 'no'">
+            {{ isCorrect ? '回答正确' : `回答错误，正确答案是 ${current.answer}` }}
+          </p>
+
+          <div v-if="showAnswer" class="qm-qb-answer">
+            <h3>{{ isChoice ? '解析' : '参考答案' }}</h3>
+            <div v-if="!isChoice" class="qm-qb-prose" v-html="renderMarkdown(current.answer)"></div>
+            <div v-if="current.analysis" class="qm-qb-analysis" v-html="renderMarkdown(current.analysis)"></div>
+          </div>
+          <button v-else type="button" class="qm-qb-reveal" @click="toggleAnswer">
+            <strong>先自己想一遍</strong>
+            <span>再展开参考答案与解析</span>
+          </button>
+        </div>
+
+        <div class="qm-qb-reader-foot">
+          <button type="button" class="qm-icon-btn" aria-label="上一题" @click="move(-1)">↑</button>
+          <button type="button" class="qm-icon-btn" aria-label="下一题" @click="move(1)">↓</button>
+          <span class="qm-qb-counter">{{ currentIndex + 1 }} / {{ questions.length }}</span>
+          <span class="qm-qb-spacer"></span>
+          <button type="button" class="qm-btn" @click="toggleAnswer">{{ showAnswer ? '收起答案' : '显示答案' }}</button>
+        </div>
+      </template>
+      <p v-else class="qm-qb-empty">左侧选择一道题开始</p>
+    </article>
+
+    <QuestionDialog
+      v-if="dialogOpen"
+      :question="editing ? current : null"
+      :categories="categories"
+      :saving="dialogSaving"
+      :error="dialogError"
+      @submit="save"
+      @submit-json="saveJson"
+      @close="dialogOpen = false"
+    />
   </div>
 </template>

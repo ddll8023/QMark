@@ -1,4 +1,4 @@
-"""文档业务用例：CRUD、批量导入、目录树层级与同级重排、章节大纲同步与回收站。"""
+"""文档业务用例：CRUD、批量导入、目录树层级与同级重排、章节大纲同步与回收站；文档进出回收站会触发题目归档重算。"""
 
 from collections import Counter
 from datetime import datetime, timezone
@@ -254,7 +254,9 @@ def reorder_document(
 
 
 def delete_document(session: Session, document_id: int) -> None:
-    """把文档移入回收站，直接子节点上提，保留内容以便恢复。"""
+    """把文档移入回收站，直接子节点上提，保留内容以便恢复；失去全部来源的题目转为归档。"""
+    from qmark.modules.questions.service import refresh_archive_for_documents
+
     with session.begin():
         document = session.get(Document, document_id)
         if document is None:
@@ -262,20 +264,31 @@ def delete_document(session: Session, document_id: int) -> None:
         if document.deleted_at is None:
             _promote_children(session, document_id, document.parent_id)
             document.deleted_at = _utcnow()
+            # 会话关闭了 autoflush，必须先落库，归档重算才能看到新的删除状态。
+            session.flush()
+            refresh_archive_for_documents(session, [document_id])
 
 
 def delete_documents(session: Session, ids: list[int]) -> None:
-    """批量移入回收站，逐个上提子节点；跳过不存在或已在回收站的标识。"""
+    """批量移入回收站，逐个上提子节点；跳过不存在或已在回收站的标识，失去全部来源的题目转为归档。"""
+    from qmark.modules.questions.service import refresh_archive_for_documents
+
     with session.begin():
         documents = session.scalars(select(Document).where(Document.id.in_(ids))).all()
+        affected: list[int] = []
         for document in documents:
             if document.deleted_at is None:
                 _promote_children(session, document.id, document.parent_id)
                 document.deleted_at = _utcnow()
+                affected.append(document.id)
+        session.flush()
+        refresh_archive_for_documents(session, affected)
 
 
 def restore_document(session: Session, document_id: int) -> Document:
-    """从回收站恢复文档；分类或父级失效时改投暂存箱根层。"""
+    """从回收站恢复文档；分类或父级失效时改投暂存箱根层，相关题目同时解除归档。"""
+    from qmark.modules.questions.service import refresh_archive_for_documents
+
     with session.begin():
         document = session.get(Document, document_id)
         if document is None:
@@ -288,16 +301,28 @@ def restore_document(session: Session, document_id: int) -> Document:
             parent = session.get(Document, document.parent_id)
             if parent is None or parent.deleted_at is not None or parent.category_id != document.category_id:
                 document.parent_id = None
+        session.flush()
+        refresh_archive_for_documents(session, [document_id])
     return document
 
 
 def purge_document(session: Session, document_id: int) -> None:
-    """彻底删除文档；直接子节点上提，不可恢复。"""
+    """彻底删除文档；直接子节点上提，关联题目解除绑定，失去全部来源的题目转为归档。"""
+    from qmark.modules.questions.service import (
+        detach_document,
+        linked_question_ids,
+        refresh_archive_for_questions,
+    )
+
     with session.begin():
         document = session.get(Document, document_id)
         if document is None:
             raise NotFoundError("文档不存在")
         _promote_children(session, document_id, document.parent_id)
+        # 先取受影响题目：解绑之后关联已不存在，再查就查不到了。
+        affected = linked_question_ids(session, [document_id])
+        detach_document(session, document_id)
+        refresh_archive_for_questions(session, affected)
         session.delete(document)
 
 

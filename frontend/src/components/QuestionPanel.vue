@@ -1,0 +1,119 @@
+<!-- 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；建题时带上文档与小标题。 -->
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { fetchQuestions } from '../api/questions'
+import type { QuestionSummary } from '../api/types'
+import { messageOf } from '../api/client'
+import { relativeTime } from '../utils/format'
+
+const props = withDefaults(
+  defineProps<{
+    documentId: number | null
+    documentTitle: string
+    categoryId: number | null
+    activeAnchor: string
+    activeTitle: string
+    refreshToken?: number
+  }>(),
+  { refreshToken: 0 },
+)
+
+const emit = defineEmits<{
+  'open-question': [id: number]
+  create: [preset: { categoryId: number | null; documentId: number | null; documentTitle: string; sectionAnchor: string; sectionTitle: string }]
+}>()
+
+const TYPE_LABEL: Record<string, string> = {
+  single_choice: '单选',
+  short_answer: '简答',
+  concept_derivation: '概念/推导',
+}
+
+const questions = ref<QuestionSummary[]>([])
+const scope = ref<'doc' | 'section'>('doc')
+const loading = ref(false)
+const error = ref<string | null>(null)
+
+/** 本小节按锚点过滤；未定位到章节时退回全篇，避免面板空着却看不出原因。 */
+const visible = computed<QuestionSummary[]>(() => {
+  if (scope.value === 'section' && props.activeAnchor) {
+    return questions.value.filter((item) =>
+      item.links.some((link) => link.document_id === props.documentId && link.section_anchor === props.activeAnchor),
+    )
+  }
+  return questions.value
+})
+
+async function load(): Promise<void> {
+  if (props.documentId === null) {
+    questions.value = []
+    return
+  }
+  loading.value = true
+  error.value = null
+  try {
+    questions.value = await fetchQuestions({ documentId: props.documentId })
+  } catch (cause) {
+    error.value = messageOf(cause, '题目加载失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(() => [props.documentId, props.refreshToken], () => { void load() }, { immediate: true })
+
+function createQuestion(): void {
+  emit('create', {
+    categoryId: props.categoryId,
+    documentId: props.documentId,
+    documentTitle: props.documentTitle,
+    sectionAnchor: scope.value === 'section' ? props.activeAnchor : '',
+    sectionTitle: scope.value === 'section' ? props.activeTitle : '',
+  })
+}
+</script>
+
+<template>
+  <div class="qm-qpanel">
+    <div class="qm-qpanel-scope" role="group" aria-label="题目范围">
+      <button type="button" class="qm-qpanel-chip" :class="{ active: scope === 'doc' }" @click="scope = 'doc'">
+        本篇 {{ questions.length }}
+      </button>
+      <button
+        type="button"
+        class="qm-qpanel-chip"
+        :class="{ active: scope === 'section' }"
+        :disabled="!activeAnchor"
+        :title="activeAnchor ? `只看「${activeTitle}」` : '当前文档没有定位到小节'"
+        @click="scope = 'section'"
+      >
+        本小节
+      </button>
+    </div>
+
+    <div class="qm-qpanel-list">
+      <button
+        v-for="item in visible"
+        :key="item.id"
+        type="button"
+        class="qm-qpanel-item"
+        @click="emit('open-question', item.id)"
+      >
+        <span class="qm-qpanel-top">
+          <span class="qm-qb-badge" :data-type="item.type">{{ TYPE_LABEL[item.type] }}</span>
+          <span v-if="item.links[0]?.section_title" class="qm-qpanel-sec">{{ item.links[0].section_title }}</span>
+        </span>
+        <span class="qm-qpanel-stem">{{ item.stem }}</span>
+        <span class="qm-qpanel-meta">{{ relativeTime(item.updated_at) }}</span>
+      </button>
+      <p v-if="error" class="qm-error-inline" role="alert">{{ error }}</p>
+      <p v-else-if="!visible.length && !loading" class="qm-qpanel-empty">
+        {{ scope === 'section' ? '本小节还没有题，切到「本篇」或新建' : '本篇还没有关联题目' }}
+      </p>
+    </div>
+
+    <div class="qm-qpanel-foot">
+      <button type="button" class="qm-btn" :disabled="documentId === null" @click="createQuestion">＋ 新建题目</button>
+    </div>
+  </div>
+</template>

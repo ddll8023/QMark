@@ -1,0 +1,58 @@
+# 题库
+
+模块标识：`questions`。返回 [项目结构](../项目结构文档.md)。
+
+## 职责与入口
+
+负责题目的录入、筛选、作答与「题目 ↔ 文档小标题」的双向关联。题目自带知识库归属（`category_id`），与它关联的文档分类相互独立——一题可挂多篇文档的多个小节，归属必须自己能成立。
+
+入口为 `/api/questions/*`（后端注册于 `backend/src/qmark/modules/questions/router.py`），前端为题库视图（`frontend/src/views/QuestionBankView.vue`，双栏：三级筛选 + 题目列表 / 作答区）与知识库右栏的「题目」页签（`frontend/src/components/QuestionPanel.vue`）。
+
+本期不含复习调度：没有到期队列、评级与复习日志，练习是「按当前筛选顺序逐题作，答完即弃」，不落库。
+
+## 关键实现与协作
+
+### 本模块实现
+
+| 文件 | 职责 |
+| :--- | :--- |
+| `backend/src/qmark/modules/questions/models.py` | `Question`（题型、题干、选项 JSON、答案、解析、`category_id`、`archived_at`）与 `QuestionLink`（题目、文档、`section_anchor`、`section_title` 快照）；唯一键 `(question_id, document_id, section_anchor)`，`section_anchor` 空串表示只关联整篇 |
+| `backend/src/qmark/modules/questions/schemas.py` | 请求与响应模型；列表响应不含答案与解析 |
+| `backend/src/qmark/modules/questions/service.py` | 题目 CRUD、关联校验与全量替换、三级筛选、JSON 录题、知识库删除时迁题、文档彻底删除时解绑、归档重算（`refresh_archive_for_*`） |
+| `backend/src/qmark/modules/questions/router.py` | `/list`、`/detail`、`/create`、`/update`、`/delete`、`/import-json`，全部 POST |
+| `frontend/src/views/QuestionBankView.vue` | 双栏题库：知识库 / 文档 / 小标题三级下拉 + 题型 chips + 关键词防抖搜索；「归档」范围与正常题目互斥；右侧作答区，单选点选即判对错，主观题先展开参考答案 |
+| `frontend/src/components/QuestionDialog.vue` | 新建 / 编辑弹窗：表单与 JSON 双页签，关联按三级联动选择，chips 展示已有关联 |
+| `frontend/src/components/QuestionPanel.vue` | 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；条目点击跳到题库，底部「＋ 新建题目」带当前文档与小节 |
+| `frontend/src/composables/useQuestionBank.ts` | 题库视图状态：三级筛选的级联清理与归档范围切换、列表请求序号、当前题详情、保存与删除 |
+| `frontend/src/api/questions.ts` | 六个端点的封装，`sectionAnchor` 的三态：`null` 不过滤、`''` 只看整篇、非空按锚点过滤 |
+| `frontend/src/utils/markdown.ts` | 共享 markdown-it + texmath 实例；正文用 `createMarkdown()` 追加块行号，题目用 `renderMarkdown()` 独立实例 |
+
+### 跨模块与公共能力
+
+| 来源 | 使用入口 | 协作边界 |
+| :--- | :--- | :--- |
+| [知识库](knowledge-base.md) | `outline.from_json()`、`Document.headings_json` | 关联写入时校验锚点命中当前大纲，并取标题快照；不复制大纲表 |
+| [知识库](knowledge-base.md) · 删除链 | `documents/service.py:purge_document` → `detach_document` | 彻底删除文档只清关联，题目保留；软删文档保留关联但前端不提供跳转 |
+| [知识库](knowledge-base.md) · 分类删除 | `categories/service.py:delete_category` → `move_questions_to_inbox` | 删知识库时题目迁入暂存箱，与文档同一处理 |
+| [公共记录 · frontend-infra](shared.md#frontend-infra前端共享设施共享) | `useConfirm` / `useToast` | 删除走全局确认与轻提示 |
+| [公共记录 · app-assembly](shared.md#app-assembly应用装配全局上下文) | `App.vue` | 双向跳转由根组件持 `qbFocus` 与 `kbTarget` 两个信号 |
+
+## 关键链路
+
+录题：表单或 JSON → `POST /api/questions/create|import-json` → `_validate_content` 按题型校验（单选 ≥2 选项、标识不重复、答案命中）→ `_normalize_links` 逐条校验文档存在且锚点命中大纲 → 同事务写 `questions` 与 `question_links`。
+
+筛选：知识库 → 文档 → 小标题逐级收窄，`/questions/list` 用 `IN` 子查询按 `question_links` 过滤，关联状态另用 `EXISTS`；切换知识库清空文档与小标题，切换文档清空小标题，避免留下不属于当前范围的条件。
+
+阅读侧建题：右栏「题目 → ＋ 新建题目」把当前文档与当前小节（`activeAnchor`）带入弹窗；保存后自增 `questionToken` 让面板重拉。
+
+双向跳转：题库点关联 → `App.openDocument` 携文档、知识库与锚点 → 知识库视图切库、选文档、定位锚点；阅读侧点题 → `App.openQuestion` → 题库视图按 `focus` 打开该题。
+
+失效处理：锚点在最新大纲中不存在时，写入阶段直接拒绝（不会产生跳不过去的关联）；已存在关联在文档改名后仍有效（锚点不变）。
+
+归档待删除：文档进出回收站会触发 `refresh_archive_for_documents` 重算——题目关联的文档全部在回收站时写 `archived_at`，移出默认列表并只在「归档」范围可见；文档恢复后清空归档。彻底删除文档先取受影响题目再解绑，若再无存活来源则保持归档。归档只改可见性，删除仍需用户确认。
+
+## 边界
+
+- 不做复习调度（到期队列 / 评级 / 复习日志），题目不带难度、标签与来源字段。
+- 删除题目为物理删除，不进文档回收站；文档回收站只管文档。
+- 列表先全量返回，不分页——个人题库量级内够用。

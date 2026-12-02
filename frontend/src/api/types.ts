@@ -85,3 +85,44 @@ export interface ImportResult {
   skipped: ImportIssue[]
   failed: ImportIssue[]
 }
+
+/** 题型：单选 / 简答 / 概念与推导。 */
+export type QuestionType = 'single_choice' | 'short_answer' | 'concept_derivation'
+
+/** 单选选项，key 为 A/B/C…，answer 命中其中之一。 */
+export interface QuestionOption {
+  key: string
+  content: string
+}
+
+/** 题目关联：文档 + 小标题锚点；锚点为空串表示只关联整篇。 */
+export interface QuestionLink {
+  document_id: number
+  document_title: string
+  category_id: number
+  section_anchor: string
+  section_title: string
+  /** 文档已在回收站：只展示、不提供跳转。 */
+  document_deleted: boolean
+}
+
+/** 题目列表项：不含答案与解析。 */
+export interface QuestionSummary {
+  id: number
+  category_id: number
+  category_name: string | null
+  type: QuestionType
+  stem: string
+  links: QuestionLink[]
+  /** 非空表示已归档待删除：关联文档全部进了回收站。 */
+  archived_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** 题目详情：含选项、答案与解析。 */
+export interface QuestionDetail extends QuestionSummary {
+  options: QuestionOption[]
+  answer: string
+  analysis: string
+}

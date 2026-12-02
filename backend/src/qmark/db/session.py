@@ -33,6 +33,7 @@ def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     _ensure_category_columns()
     _ensure_document_columns()
+    _ensure_question_columns()
 
 
 def _ensure_category_columns() -> None:
@@ -71,3 +72,13 @@ def _ensure_document_columns() -> None:
             connection.execute(
                 text("ALTER TABLE documents ADD COLUMN is_group BOOLEAN NOT NULL DEFAULT 0")
             )
+
+
+def _ensure_question_columns() -> None:
+    """为既有 questions 表补齐归档列；新库由 create_all 直接建好，此处静默跳过。"""
+    with engine.begin() as connection:
+        columns = {row[1] for row in connection.execute(text("PRAGMA table_info(questions)"))}
+        if not columns:
+            return
+        if "archived_at" not in columns:
+            connection.execute(text("ALTER TABLE questions ADD COLUMN archived_at DATETIME"))

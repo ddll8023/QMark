@@ -1,6 +1,6 @@
-<!-- 知识库视图：知识库列表页与目录工作台两态；选定知识库后进入「目录 + 正文 + 大纲」，切换文档前拦截未保存改动。由根组件常驻（切到题库时不卸载），active 为假时停用全局快捷键，refreshToken / homeToken 分别接收回收站变更与回首页信号。 -->
+<!-- 知识库视图：知识库列表页与目录工作台两态；选定知识库后进入「目录 + 正文 + 大纲/题目」，切换文档前拦截未保存改动。由根组件常驻（切到题库时不卸载），active 为假时停用全局快捷键，refreshToken / homeToken 分别接收回收站变更与回首页信号，openTarget 接收题库跳回的目标（文档 + 小标题锚点）。 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import CategoryDialog from '../components/CategoryDialog.vue'
 import type { CategoryDraft } from '../components/CategoryDialog.vue'
 import ContextMenu from '../components/ContextMenu.vue'
@@ -11,7 +11,13 @@ import DocumentEditor from '../components/DocumentEditor.vue'
 import DocumentList from '../components/DocumentList.vue'
 import LibraryListView from '../components/LibraryListView.vue'
 import OutlinePanel from '../components/OutlinePanel.vue'
+import QuestionDialog from '../components/QuestionDialog.vue'
+import type { QuestionPreset } from '../components/QuestionDialog.vue'
+import QuestionPanel from '../components/QuestionPanel.vue'
+import { createQuestion, importQuestionJson } from '../api/questions'
+import type { QuestionLinkInput, QuestionPayload } from '../api/questions'
 import type { Category, ImportResult } from '../api/types'
+import { messageOf } from '../api/client'
 import { requestConfirm } from '../composables/useConfirm'
 import { useFileDrop } from '../composables/useFileDrop'
 import { pushToast } from '../composables/useToast'
@@ -19,6 +25,14 @@ import { useLibrary } from '../composables/useLibrary'
 import { formatWords, relativeTime } from '../utils/format'
 
 const lib = useLibrary()
+
+/** 从题库页点关联跳回时携带的目标：文档、所属知识库与要定位的小标题锚点。 */
+interface OpenTarget {
+  documentId: number
+  categoryId: number
+  anchor: string
+  token: number
+}
 
 /**
  * active 为假时视图被顶部栏切到题库后隐藏，全局快捷键需停用；
@@ -29,9 +43,12 @@ const props = withDefaults(
     active?: boolean
     refreshToken?: number
     homeToken?: number
+    openTarget?: OpenTarget | null
   }>(),
-  { active: true, refreshToken: 0, homeToken: 0 },
+  { active: true, refreshToken: 0, homeToken: 0, openTarget: null },
 )
+
+const emit = defineEmits<{ 'open-question': [id: number] }>()
 
 const {
   categories,
@@ -120,6 +137,21 @@ const categoryDialogError = ref<string | null>(null)
 // 大纲在 < 1280px 默认收起；列表页不使用大纲状态。
 const OUTLINE_HIDE_AT = 1280
 const outlineOpen = ref(window.innerWidth >= OUTLINE_HIDE_AT)
+
+/** 右栏两页签：大纲与题目共用同一列宽，切换不改变正文区。 */
+const rightTab = ref<'outline' | 'questions'>('outline')
+/** 阅读侧建题成功后自增，通知题目面板重拉。 */
+const questionToken = ref(0)
+const questionDialogOpen = ref(false)
+const questionPreset = ref<QuestionPreset | null>(null)
+const questionSaving = ref(false)
+const questionError = ref<string | null>(null)
+
+/** 当前小节标题：建题时写入关联快照，也用于题目面板的范围提示。 */
+const activeTitle = computed<string>(() => {
+  if (!activeAnchor.value) return ''
+  return currentDocument.value?.headings.find((item) => item.anchor === activeAnchor.value)?.title ?? ''
+})
 
 const listScope = computed<string>(() => {
   if (currentCategoryId.value === null) return '知识库'
@@ -572,6 +604,78 @@ async function navigate(anchor: string): Promise<void> {
   await lib.setActiveAnchor(anchor)
 }
 
+/**
+ * 从题库跳回原文：先切到目标知识库，再选中文档并定位小标题。
+ * 锚点在最新源文里不存在时只停在文档顶部，不阻塞阅读。
+ */
+async function openFromQuestion(target: OpenTarget): Promise<void> {
+  if (!(await guardDiscard())) return
+  if (currentCategoryId.value !== target.categoryId) {
+    clearEditor()
+    rememberCategory(target.categoryId)
+    await lib.loadDocuments(target.categoryId)
+  }
+  await lib.selectDocument(target.documentId)
+  mode.value = 'preview'
+  rightTab.value = 'questions'
+  if (!target.anchor) return
+  scrollLockUntil = Date.now() + 600
+  lib.setActiveAnchor(target.anchor)
+  await scrollToAnchor(target.anchor)
+}
+
+/** 预览渲染是异步的：标题的 id 在渲染后的 nextTick 才写入，这里按短间隔重试几次。 */
+async function scrollToAnchor(anchor: string): Promise<void> {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await nextTick()
+    const element = document.getElementById(anchor)
+    if (element) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      return
+    }
+    await new Promise((resolve) => window.setTimeout(resolve, 60))
+  }
+}
+
+watch(() => props.openTarget, (target) => { if (target) void openFromQuestion(target) })
+
+/** 阅读侧建题：把当前文档与当前小节带入弹窗，保存后刷新题目面板。 */
+function openQuestionFromPanel(preset: QuestionPreset): void {
+  questionError.value = null
+  questionPreset.value = preset
+  questionDialogOpen.value = true
+}
+
+async function submitQuestion(payload: QuestionPayload): Promise<void> {
+  questionSaving.value = true
+  questionError.value = null
+  try {
+    await createQuestion(payload)
+    questionDialogOpen.value = false
+    questionToken.value += 1
+    pushToast({ message: '题目已创建', duration: 1800 })
+  } catch (cause) {
+    questionError.value = messageOf(cause, '保存失败')
+  } finally {
+    questionSaving.value = false
+  }
+}
+
+async function submitQuestionJson(categoryId: number, raw: string, links: QuestionLinkInput[]): Promise<void> {
+  questionSaving.value = true
+  questionError.value = null
+  try {
+    await importQuestionJson({ category_id: categoryId, raw, links })
+    questionDialogOpen.value = false
+    questionToken.value += 1
+    pushToast({ message: '题目已录入', duration: 1800 })
+  } catch (cause) {
+    questionError.value = messageOf(cause, 'JSON 录入失败')
+  } finally {
+    questionSaving.value = false
+  }
+}
+
 /** 预览滚动同步大纲高亮。 */
 async function syncVisibleAnchor(anchor: string): Promise<void> {
   if (!anchor || Date.now() < scrollLockUntil) return
@@ -680,11 +784,41 @@ onBeforeUnmount(() => {
         <p v-else class="qm-empty">选择或新建一篇文档开始</p>
       </main>
 
-      <aside v-if="outlineOpen" class="qm-right" aria-label="文档大纲">
+      <aside v-if="outlineOpen" class="qm-right" aria-label="阅读辅助">
+        <div class="qm-right-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="qm-right-tab"
+            :class="{ active: rightTab === 'outline' }"
+            :aria-selected="rightTab === 'outline'"
+            @click="rightTab = 'outline'"
+          >大纲 {{ currentDocument?.headings.length ?? 0 }}</button>
+          <button
+            type="button"
+            role="tab"
+            class="qm-right-tab"
+            :class="{ active: rightTab === 'questions' }"
+            :aria-selected="rightTab === 'questions'"
+            @click="rightTab = 'questions'"
+          >题目</button>
+        </div>
         <OutlinePanel
+          v-if="rightTab === 'outline'"
           :headings="currentDocument?.headings ?? []"
           :active-anchor="activeAnchor"
           @navigate="navigate"
+        />
+        <QuestionPanel
+          v-else
+          :document-id="currentDocument?.id ?? null"
+          :document-title="currentDocument?.title ?? ''"
+          :category-id="currentCategoryId"
+          :active-anchor="activeAnchor ?? ''"
+          :active-title="activeTitle"
+          :refresh-token="questionToken"
+          @open-question="emit('open-question', $event)"
+          @create="openQuestionFromPanel"
         />
       </aside>
 
@@ -731,6 +865,17 @@ onBeforeUnmount(() => {
       @submit="submitCategoryDialog"
       @delete="deleteCategoryFromDialog"
       @close="categoryDialog = null"
+    />
+
+    <QuestionDialog
+      v-if="questionDialogOpen"
+      :preset="questionPreset"
+      :categories="categories"
+      :saving="questionSaving"
+      :error="questionError"
+      @submit="submitQuestion"
+      @submit-json="submitQuestionJson"
+      @close="questionDialogOpen = false"
     />
   </div>
 </template>

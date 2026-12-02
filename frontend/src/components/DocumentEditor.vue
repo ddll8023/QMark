@@ -1,10 +1,7 @@
 <!-- 中栏：Markdown 源码编辑与预览切换，标题注入锚点 id，滚动时上报当前章节，切换时按锚点对齐两侧位置；预览态单击块即原位替换为同款排版的文本域就地编辑。 -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import MarkdownIt from 'markdown-it'
-import texmath from 'markdown-it-texmath'
-import katex from 'katex'
-import 'markdown-it-texmath/css/texmath.css'
+import { createMarkdown } from '../utils/markdown'
 import type { Heading } from '../api/types'
 
 const props = withDefaults(
@@ -22,12 +19,7 @@ const emit = defineEmits<{
   'visible-anchor': [anchor: string]
 }>()
 
-const markdown = new MarkdownIt({ html: false, linkify: true })
-markdown.use(texmath, {
-  engine: katex,
-  delimiters: 'dollars',
-  katexOptions: { trust: false, throwOnError: false },
-})
+const markdown = createMarkdown()
 
 // 给块级起点 token 打上源码行范围，供预览里单击定位要编辑的块；闭合 token 无 map，跳过。
 const renderToken = markdown.renderer.renderToken.bind(markdown.renderer)
