@@ -5,6 +5,7 @@ import { fetchDocument, fetchDocuments } from '../api/workspace'
 import type { Category, DocumentSummary, Heading, QuestionDetail, QuestionType } from '../api/types'
 import type { QuestionLinkInput, QuestionPayload } from '../api/questions'
 import { messageOf } from '../api/client'
+import QmSelect from './QmSelect.vue'
 
 /** 阅读侧建题时带入的预填信息：当前文档与该文档的当前小节。 */
 export interface QuestionPreset {
@@ -61,6 +62,33 @@ const linkBusy = ref(false)
 
 const isEdit = computed<boolean>(() => props.question !== null)
 const isChoice = computed<boolean>(() => type.value === 'single_choice')
+
+/** 题型只有三项，平铺比下拉少一次展开。 */
+const TYPE_OPTIONS: { value: QuestionType; label: string }[] = [
+  { value: 'single_choice', label: '单选' },
+  { value: 'short_answer', label: '简答' },
+  { value: 'concept_derivation', label: '概念/推导' },
+]
+
+const categoryOptions = computed(() =>
+  props.categories.map((item) => ({ value: item.id as number | null, label: item.name })),
+)
+/** 正确答案的候选项随选项列表变化，保持与选项标识同源。 */
+const answerOptions = computed(() =>
+  options.value.map((item) => ({ value: item.key as string, label: item.key })),
+)
+const linkCategoryOptions = computed<{ value: number | null; label: string }[]>(() => [
+  { value: null, label: '选择知识库' },
+  ...props.categories.map((item) => ({ value: item.id as number | null, label: item.name })),
+])
+const linkDocumentOptions = computed<{ value: number | null; label: string }[]>(() => [
+  { value: null, label: '选择文档' },
+  ...linkDocuments.value.map((item) => ({ value: item.id as number | null, label: item.title })),
+])
+const linkAnchorOptions = computed(() => [
+  { value: '', label: '整篇文档' },
+  ...linkHeadings.value.map((item) => ({ value: item.anchor, label: item.title })),
+])
 
 const JSON_TEMPLATE = `{
   "type": "single_choice",
@@ -271,19 +299,24 @@ function submittableLinks(): QuestionLinkInput[] {
 
         <div v-if="tab === 'form'" class="qm-qdialog-body">
           <div class="qm-qrow">
-            <label class="qm-field">
+            <div class="qm-field">
               <span class="qm-field-label">题型</span>
-              <select v-model="type" class="qm-input" @change="onTypeChange">
-                <option value="single_choice">单选</option>
-                <option value="short_answer">简答</option>
-                <option value="concept_derivation">概念/推导</option>
-              </select>
-            </label>
+              <div class="qm-seg" role="radiogroup" aria-label="题型">
+                <button
+                  v-for="item in TYPE_OPTIONS"
+                  :key="item.value"
+                  type="button"
+                  role="radio"
+                  class="qm-seg-item"
+                  :class="{ active: type === item.value }"
+                  :aria-checked="type === item.value"
+                  @click="type = item.value; onTypeChange()"
+                >{{ item.label }}</button>
+              </div>
+            </div>
             <label class="qm-field">
               <span class="qm-field-label">知识库</span>
-              <select v-model="categoryId" class="qm-input">
-                <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
-              </select>
+              <QmSelect v-model="categoryId" :options="categoryOptions" aria-label="知识库" />
             </label>
           </div>
 
@@ -304,9 +337,7 @@ function submittableLinks(): QuestionLinkInput[] {
 
           <label class="qm-field">
             <span class="qm-field-label">{{ isChoice ? '正确答案' : '参考答案' }}</span>
-            <select v-if="isChoice" v-model="answer" class="qm-input">
-              <option v-for="option in options" :key="option.key" :value="option.key">{{ option.key }}</option>
-            </select>
+            <QmSelect v-if="isChoice" v-model="answer" :options="answerOptions" aria-label="正确答案" />
             <textarea v-else v-model="answer" class="qm-input qm-qtext" rows="4" placeholder="支持 Markdown 与 $LaTeX$"></textarea>
           </label>
 
@@ -318,18 +349,9 @@ function submittableLinks(): QuestionLinkInput[] {
           <div class="qm-field">
             <span class="qm-field-label">关联：知识库 → 文档 → 小标题</span>
             <div class="qm-qrow qm-qrow-3">
-              <select v-model="linkCategory" class="qm-input" aria-label="关联知识库">
-                <option :value="null">选择知识库</option>
-                <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
-              </select>
-              <select v-model="linkDocument" class="qm-input" aria-label="关联文档" :disabled="linkBusy">
-                <option :value="null">选择文档</option>
-                <option v-for="item in linkDocuments" :key="item.id" :value="item.id">{{ item.title }}</option>
-              </select>
-              <select v-model="linkAnchor" class="qm-input" aria-label="关联小标题">
-                <option value="">整篇文档</option>
-                <option v-for="item in linkHeadings" :key="item.anchor" :value="item.anchor">{{ item.title }}</option>
-              </select>
+              <QmSelect v-model="linkCategory" :options="linkCategoryOptions" aria-label="关联知识库" placeholder="选择知识库" />
+              <QmSelect v-model="linkDocument" :options="linkDocumentOptions" aria-label="关联文档" placeholder="选择文档" :disabled="linkBusy" />
+              <QmSelect v-model="linkAnchor" :options="linkAnchorOptions" aria-label="关联小标题" />
             </div>
             <button type="button" class="qm-mini qm-qadd" :disabled="linkDocument === null" @click="addLink">＋ 添加这条关联</button>
             <div v-if="links.length" class="qm-qchips">
@@ -345,9 +367,7 @@ function submittableLinks(): QuestionLinkInput[] {
         <div v-else class="qm-qdialog-body">
           <label class="qm-field">
             <span class="qm-field-label">知识库</span>
-            <select v-model="categoryId" class="qm-input">
-              <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
-            </select>
+            <QmSelect v-model="categoryId" :options="categoryOptions" aria-label="知识库" />
           </label>
           <label class="qm-field">
             <span class="qm-field-label">题目 JSON</span>

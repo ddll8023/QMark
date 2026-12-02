@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
+import QmSelect from '../components/QmSelect.vue'
 import type { QuestionPayload, QuestionLinkInput } from '../api/questions'
 import type { QuestionType } from '../api/types'
 import { requestConfirm } from '../composables/useConfirm'
@@ -38,6 +39,20 @@ const editing = ref(false)
 const dialogSaving = ref(false)
 const dialogError = ref<string | null>(null)
 const keyword = ref('')
+
+/** 三级筛选的空值用 null / 空串统一表示「不限」，与 store 的过滤条件保持同源。 */
+const categoryFilterOptions = computed<{ value: number | null; label: string }[]>(() => [
+  { value: null, label: '全部知识库' },
+  ...categories.value.map((item) => ({ value: item.id as number | null, label: item.name })),
+])
+const documentFilterOptions = computed<{ value: number | null; label: string }[]>(() => [
+  { value: null, label: '全部文档' },
+  ...documents.value.map((item) => ({ value: item.id as number | null, label: item.title })),
+])
+const sectionFilterOptions = computed(() => [
+  { value: '', label: '全部小标题' },
+  ...headings.value.map((item) => ({ value: item.anchor, label: item.title })),
+])
 
 const currentIndex = computed<number>(() =>
   questions.value.findIndex((item) => item.id === current.value?.id),
@@ -172,35 +187,29 @@ onMounted(async () => {
       </div>
 
       <div class="qm-qb-filters">
-        <select
-          class="qm-input qm-qb-select"
+        <QmSelect
+          class="qm-qb-select"
+          :model-value="filter.categoryId"
+          :options="categoryFilterOptions"
           aria-label="按知识库筛选"
-          :value="filter.categoryId ?? ''"
-          @change="bank.pickCategory(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)"
-        >
-          <option value="">全部知识库</option>
-          <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
-        </select>
-        <select
-          class="qm-input qm-qb-select"
+          @update:model-value="(value) => bank.pickCategory(value as number | null)"
+        />
+        <QmSelect
+          class="qm-qb-select"
+          :model-value="filter.documentId"
+          :options="documentFilterOptions"
           aria-label="按文档筛选"
-          :value="filter.documentId ?? ''"
           :disabled="filter.categoryId === null"
-          @change="bank.pickDocument(($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null)"
-        >
-          <option value="">全部文档</option>
-          <option v-for="item in documents" :key="item.id" :value="item.id">{{ item.title }}</option>
-        </select>
-        <select
-          class="qm-input qm-qb-select"
+          @update:model-value="(value) => bank.pickDocument(value as number | null)"
+        />
+        <QmSelect
+          class="qm-qb-select"
+          :model-value="filter.sectionAnchor ?? ''"
+          :options="sectionFilterOptions"
           aria-label="按小标题筛选"
-          :value="filter.sectionAnchor ?? ''"
           :disabled="filter.documentId === null"
-          @change="bank.pickSection(($event.target as HTMLSelectElement).value || null)"
-        >
-          <option value="">全部小标题</option>
-          <option v-for="item in headings" :key="item.anchor" :value="item.anchor">{{ item.title }}</option>
-        </select>
+          @update:model-value="(value) => bank.pickSection((value as string) || null)"
+        />
         <div class="qm-qb-chips" role="group" aria-label="按题型筛选">
           <button type="button" class="qm-qb-chip" :class="{ active: filter.type === null }" @click="bank.setType(null)">全部</button>
           <button type="button" class="qm-qb-chip" :class="{ active: filter.type === 'single_choice' }" @click="bank.setType('single_choice')">单选</button>

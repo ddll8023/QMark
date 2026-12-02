@@ -525,6 +525,51 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 select.qm-input { cursor: pointer; }
 .qm-field-error { margin: var(--space-3) 0 0; color: var(--danger); font-size: 11.5px; }
 
+/* 下拉选择：触发器与输入框同高同观感；菜单 Teleport 到 body 后用 fixed 定位，避开滚动容器裁剪 */
+.qm-select { position: relative; }
+.qm-select-trigger {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px;
+  padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 13px;
+  text-align: left;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.qm-select-trigger:hover:not(:disabled) { border-color: var(--text-3); }
+.qm-select-trigger:focus-visible { outline: 0; border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
+.qm-select-trigger.open { border-color: var(--accent); background: var(--surface); }
+.qm-select-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+.qm-select-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-select-trigger.is-empty .qm-select-value { color: var(--text-3); }
+.qm-select-caret { flex: none; width: 13px; height: 13px; color: var(--text-3); transition: transform 140ms var(--ease); }
+.qm-select-trigger.open .qm-select-caret { transform: rotate(180deg); }
+.qm-select-menu {
+  position: fixed; margin: 0; padding: 5px; list-style: none; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 1px 2px rgba(0, 0, 0, 0.06);
+  /* 只动透明度：向上展开靠 transform 位移，动画若也改 transform 会覆盖掉该位移 */
+  animation: qm-fade-in 140ms var(--ease);
+}
+@keyframes qm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.qm-select-option {
+  display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 9px;
+  border-radius: var(--radius-sm); font-size: 13px; color: var(--text); cursor: pointer; outline: 0;
+}
+.qm-select-option.active { background: var(--chip); }
+.qm-select-option[aria-selected="true"] { color: var(--accent); font-weight: 600; }
+.qm-select-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-select-check { flex: none; width: 13px; height: 13px; }
+
+/* 分段控件：选项 <=4 时平铺替代下拉；与工具栏的 .qm-mode（下划线 Tab）分工不同 */
+.qm-seg { display: flex; gap: 2px; padding: 2px; background: var(--chip); border-radius: var(--radius); }
+.qm-seg-item {
+  flex: 1; min-height: 30px; padding: 0 9px; border: 0; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-2); font-family: inherit; font-size: 12.5px;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.qm-seg-item:hover:not(.active) { color: var(--text); }
+.qm-seg-item.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
+.qm-seg-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 /* 回收站抽屉：从右侧滑出，盖住工作区但不遮挡确认框（确认框 110 高于它） */
 .qm-drawer-scrim { z-index: 100; }
 .qm-drawer {
@@ -640,7 +685,8 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qb-head h1 { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-qb-count { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .qm-qb-filters { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 12px 10px; }
-.qm-qb-select { min-height: 28px; padding: 4px 8px; font-size: 12px; }
+.qm-qb-select .qm-select-trigger { min-height: 28px; padding: 4px 8px; font-size: 12px; }
+.qm-qb-select .qm-select-caret { width: 11px; height: 11px; }
 .qm-qb-filters .qm-qb-select:first-child { grid-column: 1 / -1; }
 .qm-qb-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
 .qm-qb-chip { height: 22px; padding: 0 9px; border: 0; border-radius: var(--radius-pill); background: var(--chip); color: var(--text-2); font-size: 11.5px; }
@@ -744,12 +790,17 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qdialog-tabs button.active { background: var(--surface); color: var(--text); font-weight: 600; }
 .qm-qdialog-body { flex: 1; min-height: 0; overflow: auto; padding: 4px var(--space-5) var(--space-4); }
 .qm-qdialog-foot { flex: none; display: flex; justify-content: flex-end; gap: var(--space-2); padding: 12px var(--space-5); border-top: 1px solid var(--line); background: var(--surface-2); }
-.qm-qrow { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
-.qm-qrow-3 { grid-template-columns: 1fr 1fr 1fr; margin-bottom: 8px; }
+/* minmax(0,1fr)：1fr 的最小值默认是 auto，长选项名会把列撑破弹窗宽度。 */
+.qm-qrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.qm-qrow-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; }
 .qm-qdialog .qm-field { margin-top: var(--space-3); }
 .qm-qtext { line-height: 1.7; resize: vertical; }
 .qm-qjson { font-family: var(--mono); font-size: 11.5px; line-height: 1.65; resize: vertical; }
 .qm-qoption { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+/* 输入框默认 width:100%，在 flex 行里会按比例挤压同行按钮，窄弹窗下「删除」被压成竖排；
+   让输入框吃掉剩余宽度，按钮保持内容宽度且不换行。 */
+.qm-qoption .qm-input { flex: 1; width: auto; min-width: 0; }
+.qm-qoption .qm-mini { flex: none; white-space: nowrap; }
 .qm-qoption-key { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; color: var(--text-2); background: var(--chip); }
 .qm-qadd { margin-top: 2px; color: var(--accent); }
 .qm-qchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-2); }
@@ -786,6 +837,7 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 @media (max-width: 760px) {
   .qm-qb { grid-template-columns: 240px minmax(0, 1fr); }
   .qm-qb-reader-body { padding: var(--space-5) var(--space-4) var(--space-2); }
+  .qm-qdialog .qm-qrow,
   .qm-qdialog .qm-qrow-3 { grid-template-columns: 1fr; }
 }
 @media (prefers-color-scheme: dark) {

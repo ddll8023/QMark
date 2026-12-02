@@ -24,8 +24,9 @@ export interface DocumentMoveDraft {
 </script>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { Category, DocumentSummary } from '../api/types'
+import QmSelect from './QmSelect.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -48,12 +49,29 @@ const emit = defineEmits<{
 }>()
 
 const titleValue = ref('')
-const categoryValue = ref<number>(0)
+const categoryValue = ref<number | null>(null)
 const parentValue = ref<number | null>(null)
-const targetValue = ref<number>(0)
+const targetValue = ref<number | null>(null)
 const positionValue = ref<'sibling' | 'child'>('child')
 const titleRef = ref<HTMLInputElement | null>(null)
-const targetRef = ref<HTMLSelectElement | null>(null)
+const targetRef = ref<{ focus: () => void } | null>(null)
+
+/** 移动目标：排除自身，空列表时下拉只有占位文案。 */
+const targetOptions = computed(() =>
+  props.candidates
+    .filter((item) => item.id !== props.document?.id)
+    .map((item) => ({ value: item.id as number | null, label: item.title })),
+)
+const categoryOptions = computed(() =>
+  props.categories.map((item) => ({ value: item.id as number | null, label: item.name })),
+)
+/** 上级文档：根层用一个 null 值选项承载，切换知识库时列表随之收窄。 */
+const parentOptions = computed<{ value: number | null; label: string }[]>(() => [
+  { value: null, label: '根层' },
+  ...props.candidates
+    .filter((item) => item.id !== props.document?.id && item.category_id === categoryValue.value)
+    .map((item) => ({ value: item.id as number | null, label: item.title })),
+])
 
 watch(
   () => [props.document, props.moveMode] as const,
@@ -61,11 +79,11 @@ watch(
     if (!document) return
     titleValue.value = document.title || ''
     categoryValue.value =
-      document.category_id || props.categories.find((item) => item.is_system)?.id || props.categories[0]?.id || 0
+      document.category_id || props.categories.find((item) => item.is_system)?.id || props.categories[0]?.id || null
     parentValue.value = document.parent_id
     if (moveMode) {
       const options = props.candidates.filter((item) => item.id !== document.id)
-      targetValue.value = options[0]?.id ?? 0
+      targetValue.value = options[0]?.id ?? null
       positionValue.value = 'child'
       nextTick(() => targetRef.value?.focus())
     } else {
@@ -81,12 +99,12 @@ watch(
 function submit(): void {
   if (props.saving) return
   if (props.moveMode) {
-    if (!targetValue.value) return
+    if (targetValue.value === null) return
     emit('move', { targetId: targetValue.value, position: positionValue.value })
     return
   }
   const value = titleValue.value.trim()
-  if (!value || !categoryValue.value) return
+  if (!value || categoryValue.value === null) return
   emit('submit', { title: value, categoryId: categoryValue.value, parentId: parentValue.value })
 }
 </script>
@@ -107,17 +125,35 @@ function submit(): void {
           <p class="qm-field-hint">将「{{ props.document.title }}」移到目标文档的位置。</p>
           <label class="qm-field">
             <span class="qm-field-label">目标文档</span>
-            <select ref="targetRef" v-model="targetValue" class="qm-input" aria-label="目标文档">
-              <option v-for="item in props.candidates.filter((entry) => entry.id !== props.document?.id)" :key="item.id" :value="item.id">{{ item.title }}</option>
-            </select>
+            <QmSelect
+              ref="targetRef"
+              v-model="targetValue"
+              :options="targetOptions"
+              aria-label="目标文档"
+              placeholder="选择目标文档"
+            />
           </label>
-          <label class="qm-field">
+          <div class="qm-field">
             <span class="qm-field-label">位置</span>
-            <select v-model="positionValue" class="qm-input" aria-label="移动位置">
-              <option value="child">作为其子文档</option>
-              <option value="sibling">作为其同级（排在后面）</option>
-            </select>
-          </label>
+            <div class="qm-seg" role="radiogroup" aria-label="移动位置">
+              <button
+                type="button"
+                role="radio"
+                class="qm-seg-item"
+                :class="{ active: positionValue === 'child' }"
+                :aria-checked="positionValue === 'child'"
+                @click="positionValue = 'child'"
+              >作为其子文档</button>
+              <button
+                type="button"
+                role="radio"
+                class="qm-seg-item"
+                :class="{ active: positionValue === 'sibling' }"
+                :aria-checked="positionValue === 'sibling'"
+                @click="positionValue = 'sibling'"
+              >作为其同级（排在后面）</button>
+            </div>
+          </div>
           <p v-if="!props.candidates.filter((entry) => entry.id !== props.document?.id).length" class="qm-field-error" role="alert">
             当前范围没有其他文档可作为移动目标
           </p>
@@ -129,20 +165,11 @@ function submit(): void {
           </label>
           <label class="qm-field">
             <span class="qm-field-label">知识库</span>
-            <select v-model="categoryValue" class="qm-input" aria-label="所属知识库">
-              <option v-for="item in props.categories" :key="item.id" :value="item.id">{{ item.name }}</option>
-            </select>
+            <QmSelect v-model="categoryValue" :options="categoryOptions" aria-label="所属知识库" />
           </label>
           <label class="qm-field">
             <span class="qm-field-label">上级文档</span>
-            <select v-model="parentValue" class="qm-input" aria-label="上级文档">
-              <option :value="null">根层</option>
-              <option
-                v-for="item in props.candidates.filter((entry) => entry.id !== props.document?.id && entry.category_id === categoryValue)"
-                :key="item.id"
-                :value="item.id"
-              >{{ item.title }}</option>
-            </select>
+            <QmSelect v-model="parentValue" :options="parentOptions" aria-label="上级文档" />
           </label>
         </template>
         <p v-if="props.error" class="qm-field-error" role="alert">{{ props.error }}</p>

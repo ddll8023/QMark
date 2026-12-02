@@ -1,4 +1,4 @@
-"""题库业务用例：题目 CRUD、关联维护、JSON 录题、层级失效与归档重算。"""
+"""题库业务用例：题目 CRUD、关联维护、JSON 录题、层级失效、小节标题快照同步与归档重算。"""
 
 import json
 from collections import defaultdict
@@ -377,6 +377,25 @@ def refresh_archive_for_questions(session: Session, question_ids: list[int]) -> 
 def refresh_archive_for_documents(session: Session, document_ids: list[int]) -> None:
     """文档进出回收站后的归档重算入口，供文档服务调用。"""
     refresh_archive_for_questions(session, linked_question_ids(session, document_ids))
+
+
+def sync_link_titles(session: Session, document_id: int, headings: list[outline.Heading]) -> None:
+    """文档正文保存后刷新关联的小节标题快照，供文档服务调用，须持有事务。
+
+    锚点与标题文字解耦：改标题不换锚点，关联本身仍然有效，只需把新标题写回快照，
+    否则题目列表和阅读侧会一直显示旧小节名。锚点已失效（标题被删）的行保留旧快照，
+    既能让界面提示来源小节已不存在，也让 _normalize_links 在下次编辑时如实拒绝。
+    """
+    titles = {heading.anchor: heading.title for heading in headings}
+    if not titles:
+        return
+    rows = session.scalars(
+        select(QuestionLink).where(QuestionLink.document_id == document_id)
+    ).all()
+    for row in rows:
+        title = titles.get(row.section_anchor)
+        if title is not None and title != row.section_title:
+            row.section_title = title
 
 
 def move_questions_to_inbox(session: Session, category_id: int) -> None:

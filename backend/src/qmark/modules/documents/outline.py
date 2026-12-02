@@ -9,6 +9,9 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 ANCHOR_RE = re.compile(r"^<!--\s*qmark-anchor:\s*([0-9a-fA-F-]{36})\s*-->\s*$")
 FENCE_RE = re.compile(r"^\s*(```+|~~~+)")
 ANCHOR_LINE = "<!-- qmark-anchor: {anchor} -->"
+# 标题与标记之间允许的最大空行数：编辑器回车、格式化插件会插入空行，
+# 只认紧邻下一行会把同一个标题判成新标题，只好另分配 UUID 导致关联失效。
+MAX_ANCHOR_GAP = 5
 
 
 @dataclass(frozen=True)
@@ -18,6 +21,16 @@ class Heading:
     anchor: str
     level: int
     title: str
+
+
+def _marker_index(lines: list[str], start: int) -> int | None:
+    """在标题行之后定位锚点标记，允许中间夹空行；遇到正文行即视为没有标记。"""
+    for probe in range(start, min(start + MAX_ANCHOR_GAP, len(lines))):
+        if ANCHOR_RE.match(lines[probe]):
+            return probe
+        if lines[probe].strip():
+            return None
+    return None
 
 
 def normalize(content: str) -> tuple[str, list[Heading]]:
@@ -52,9 +65,9 @@ def normalize(content: str) -> tuple[str, list[Heading]]:
             continue
 
         anchor = ""
-        has_marker = index + 1 < len(lines) and ANCHOR_RE.match(lines[index + 1]) is not None
-        if has_marker:
-            anchor = ANCHOR_RE.match(lines[index + 1]).group(1)
+        marker = _marker_index(lines, index + 1)
+        if marker is not None:
+            anchor = ANCHOR_RE.match(lines[marker]).group(1)
         if not anchor or anchor in seen:
             anchor = str(uuid.uuid4())
         seen.add(anchor)
@@ -64,7 +77,13 @@ def normalize(content: str) -> tuple[str, list[Heading]]:
         normalized.append(line)
         normalized.append(ANCHOR_LINE.format(anchor=anchor))
         headings.append(Heading(anchor=anchor, level=level, title=title))
-        index += 2 if has_marker else 1
+        if marker is None:
+            index += 1
+        else:
+            # 标记行归位到标题正下方，原本夹在中间的空行原样留在标记之后，
+            # 这样下次扫描能稳定命中，正文渲染结果也不变。
+            normalized.extend(lines[index + 1 : marker])
+            index = marker + 1
 
     return "\n".join(normalized), headings
 

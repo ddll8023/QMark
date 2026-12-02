@@ -25,7 +25,7 @@
 | `frontend/src/components/LibraryListView.vue` | 知识库列表页：卡片网格（名称首字标记、文档数、最近更新），暂存箱排末并标「系统」；「⋯」分发分类菜单 |
 | `frontend/src/components/DocumentList.vue` | 当前知识库的目录树：单行 27px、缩进 12px、分组为分节标签（无图标、小号宽字距、右侧子项数）、文档尾区只放字数且悬停淡出让位给「⋯」、选中只改底色与字重；拖拽排序（插入线 / 成为子项描边）；行尾「⋯」与右键菜单；表头含返回「‹」与「＋」 |
 | `frontend/src/components/ContextMenu.vue` | 上下文菜单定位与关闭（由行尾「⋯」或右键触发；外部点击、Esc、滚动、缩放），溢出视口翻转 |
-| `frontend/src/components/DocumentDialog.vue` | 文档弹窗：属性态编辑标题、分类与上级文档；移动态选目标文档与同级/子级；左下删除入口 |
+| `frontend/src/components/DocumentDialog.vue` | 文档弹窗：属性态编辑标题、分类与上级文档；移动态选目标文档与同级/子级；左下删除入口。下拉走 `QmSelect`，位置为 `.qm-seg` 平铺 |
 | `frontend/src/components/CategoryDialog.vue` | 分类弹窗：新建与重命名共用，编辑态提供删除 |
 | `frontend/src/components/DocumentEditor.vue` | 源码编辑与预览切换；渲染前把锚点注释置空（保留行号）并按大纲顺序给标题注入 `id=anchor`；渲染时给块级 token 注入 `data-line`，预览态单击块即原位替换为同款排版的文本域就地编辑源码 |
 | `frontend/src/components/OutlinePanel.vue` | 大纲含表头（标题 + 章节数）、筛选框与顶层折叠（按锚点存 `localStorage`）；按源文实际层级栈式建树，层级由缩进与相对层级字阶表达，单行截断；点击定位到锚点 |
@@ -45,7 +45,7 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 
 ## 关键链路
 
-文档保存：编辑区草稿 → `POST /api/documents/update` → `outline.normalize()` 扫描标题、缺失锚点补 UUID 并注入源文 → 更新 `content` 与 `headings_json` → 响应返回新文档，前端 `draft` 被覆盖。
+文档保存：编辑区草稿 → `POST /api/documents/update` → `outline.normalize()` 扫描标题，已有标记优先复用（标题与标记之间夹空行也算同一标题，扫描时把标记归位到标题正下方）、缺失锚点补 UUID 并注入源文 → 更新 `content` 与 `headings_json` → 调 `questions.sync_link_titles` 把新标题回写关联快照 → 响应返回新文档，前端 `draft` 被覆盖。
 
 文档目录：`/documents/list` 返回 `parent_id` / `sort_order` / `child_count` / `is_group` → `useLibrary.tree` 按父级分组递归建树 → `DocumentList` 扁平化可见节点（折叠子树不产出）并渲染。移动与新建子文档经 `/documents/update` 与 `/documents/create` 的层级字段写入，后端校验同分类与防环；同级上移/下移交换两篇文档的 `sort_order`。
 
@@ -81,4 +81,4 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 | 前端编辑草稿 | `useLibrary.draft` | 临时副本；切换文档或分类前经确认才丢弃，保存失败保留输入 |
 | 大纲折叠状态 | `localStorage` 的 `qmark.outline.collapsed` | 以章节锚点为键，标题改字不失效；清空该键即视为全部展开 |
 
-章节锚点是写入源文的 UUID 标记，标题改字、章节增删或移动均不会改变已有锚点；标记被手动删除时定位失效，由 v1.md 定义的降级规则兜底。
+章节锚点是写入源文的 UUID 标记，紧贴标题下一行；标题改字与章节移动都不改变已有锚点（`MAX_ANCHOR_GAP = 5`：标题与标记间夹空行仍视为同一标题，扫描时把标记归位到标题正下方，避免编辑器回车导致重新分配）。标题被删除则锚点随之消失，关联由题库侧按失效处理；手动删除标记行同样会重新分配。

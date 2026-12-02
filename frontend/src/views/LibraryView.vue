@@ -140,7 +140,7 @@ const outlineOpen = ref(window.innerWidth >= OUTLINE_HIDE_AT)
 
 /** 右栏两页签：大纲与题目共用同一列宽，切换不改变正文区。 */
 const rightTab = ref<'outline' | 'questions'>('outline')
-/** 阅读侧建题成功后自增，通知题目面板重拉。 */
+/** 题目面板的重拉信号：阅读侧建题成功后自增，保存正文后也自增（小节标题快照已由后端回写）。 */
 const questionToken = ref(0)
 const questionDialogOpen = ref(false)
 const questionPreset = ref<QuestionPreset | null>(null)
@@ -259,7 +259,11 @@ watch(() => props.homeToken, () => { if (viewing.value) void goBackToList() })
 
 async function save(): Promise<void> {
   const ok = await lib.saveDocument()
-  if (ok) pushToast({ message: '已保存', duration: 2200 })
+  if (ok) {
+    // 保存可能改了小标题名字，后端已回写关联快照，题目面板需重拉才能显示新标题。
+    questionToken.value += 1
+    pushToast({ message: '已保存', duration: 2200 })
+  }
 }
 
 /** 删除知识库：其下文档移入暂存箱；删除当前知识库时由 store 置空范围，视图退回列表页。 */

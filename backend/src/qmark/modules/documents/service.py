@@ -1,4 +1,4 @@
-"""文档业务用例：CRUD、批量导入、目录树层级与同级重排、章节大纲同步与回收站；文档进出回收站会触发题目归档重算。"""
+"""文档业务用例：CRUD、批量导入、目录树层级与同级重排、章节大纲同步与回收站；保存正文会刷新题目关联的小节标题快照，文档进出回收站会触发题目归档重算。"""
 
 from collections import Counter
 from datetime import datetime, timezone
@@ -199,6 +199,10 @@ def update_document(session: Session, payload: DocumentUpdateRequest) -> Documen
                 document.content = content
                 document.headings_json = outline.to_json(headings)
                 _apply_derived(document, content)
+                # 小标题改名后锚点不变、关联仍有效，但快照标题必须跟着走。
+                from qmark.modules.questions.service import sync_link_titles
+
+                sync_link_titles(session, document.id, headings)
         if payload.title is not None:
             document.title = payload.title
     return document

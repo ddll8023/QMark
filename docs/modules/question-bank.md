@@ -21,7 +21,7 @@
 | `backend/src/qmark/modules/questions/service.py` | 题目 CRUD、关联校验与全量替换、三级筛选、JSON 录题、知识库删除时迁题、文档彻底删除时解绑、归档重算（`refresh_archive_for_*`） |
 | `backend/src/qmark/modules/questions/router.py` | `/list`、`/detail`、`/create`、`/update`、`/delete`、`/import-json`，全部 POST |
 | `frontend/src/views/QuestionBankView.vue` | 双栏题库：知识库 / 文档 / 小标题三级下拉 + 题型 chips + 关键词防抖搜索；「归档」范围与正常题目互斥；右侧作答区，单选点选即判对错，主观题先展开参考答案 |
-| `frontend/src/components/QuestionDialog.vue` | 新建 / 编辑弹窗：表单与 JSON 双页签，关联按三级联动选择，chips 展示已有关联 |
+| `frontend/src/components/QuestionDialog.vue` | 新建 / 编辑弹窗：表单与 JSON 双页签，关联按三级联动选择，chips 展示已有关联；下拉统一用 `QmSelect`，题型为 `.qm-seg` 平铺 |
 | `frontend/src/components/QuestionPanel.vue` | 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；条目点击跳到题库，底部「＋ 新建题目」带当前文档与小节 |
 | `frontend/src/composables/useQuestionBank.ts` | 题库视图状态：三级筛选的级联清理与归档范围切换、列表请求序号、当前题详情、保存与删除 |
 | `frontend/src/api/questions.ts` | 六个端点的封装，`sectionAnchor` 的三态：`null` 不过滤、`''` 只看整篇、非空按锚点过滤 |
@@ -47,7 +47,7 @@
 
 双向跳转：题库点关联 → `App.openDocument` 携文档、知识库与锚点 → 知识库视图切库、选文档、定位锚点；阅读侧点题 → `App.openQuestion` → 题库视图按 `focus` 打开该题。
 
-失效处理：锚点在最新大纲中不存在时，写入阶段直接拒绝（不会产生跳不过去的关联）；已存在关联在文档改名后仍有效（锚点不变）。
+失效处理：锚点在最新大纲中不存在时，写入阶段直接拒绝（不会产生跳不过去的关联）。小节改名不影响关联——锚点是 UUID，与标题文字解耦；文档保存时 `sync_link_titles` 把新标题回写 `question_links.section_title`，阅读侧保存成功后自增 `questionToken` 让面板重拉。标题被删时关联保留旧快照，界面仍能看出曾对应哪一节，下次编辑该题由 `_normalize_links` 拒绝并要求重新选节。
 
 归档待删除：文档进出回收站会触发 `refresh_archive_for_documents` 重算——题目关联的文档全部在回收站时写 `archived_at`，移出默认列表并只在「归档」范围可见；文档恢复后清空归档。彻底删除文档先取受影响题目再解绑，若再无存活来源则保持归档。归档只改可见性，删除仍需用户确认。
 
