@@ -404,53 +404,71 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 /* 大纲表头与条目同向内缩进，避免右栏表头比正文多出 4px */
 .qm-right .qm-panel-head { padding: var(--space-3) var(--space-3) var(--space-2); }
 
-/* 大纲筛选：常驻细输入框，长文档快速定位章节 */
-.qm-outline-filter { padding: 0 var(--space-3) var(--space-2); }
+/* 大纲筛选：输入框 + 右侧单枚批量折叠开关；两者统一 28px 高与描边圆角。
+   右留白 = 面板 12px + 12px 稳定滚动条槽，使按钮右缘与下方列表行的右缘对齐。 */
+.qm-outline-filter {
+  display: flex; align-items: center; gap: 6px;
+  padding: var(--space-2) calc(var(--space-3) + 12px) var(--space-2) var(--space-3);
+}
 .qm-outline-filter input {
-  width: 100%; min-height: 26px; border: 1px solid var(--line-strong); background: var(--surface-2);
-  color: var(--text); font-family: inherit; font-size: 12px; padding: 4px 8px;
+  flex: 1; min-width: 0; height: 28px;
+  border: 1px solid var(--line-strong); background: var(--surface-2);
+  color: var(--text); font-family: inherit; font-size: 12px; padding: 0 8px;
   border-radius: var(--radius-sm); outline: 0;
   transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 .qm-outline-filter input:focus { border-color: var(--accent); background: var(--surface); }
+.qm-outline-filter input::placeholder { color: var(--text-3); }
+/* 批量折叠开关：单枚 28px 图标按钮，与输入框同高同圆角，图标随状态在收起 / 展开间切换 */
+.qm-outline-bulk-btn {
+  flex: none; display: grid; place-items: center;
+  width: 28px; height: 28px; padding: 0;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: var(--surface-2); color: var(--text-3); cursor: pointer;
+  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.qm-outline-bulk-btn svg {
+  width: 13px; height: 13px; fill: none; stroke: currentColor;
+  stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+}
+.qm-outline-bulk-btn:hover:not(:disabled) { color: var(--text); border-color: var(--text-3); background: var(--surface); }
+.qm-outline-bulk-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+/* 筛选行已有 8px 底留白，列表再叠 12px 上留白会显空，本面板压到 2px */
+.qm-outline-filter + .qm-pane { padding-top: 2px; }
 
-/* 大纲分组：顶层标题带显示三角与子项数，缩进由 --indent 决定，可容纳 h1 大章与 h2 节 */
-.qm-outline-grp { margin-top: 2px; }
-.qm-outline-grp:first-child { margin-top: 0; }
-.qm-outline-grp-head {
-  display: flex; align-items: center; gap: 6px; width: 100%;
-  border: 0; background: transparent; color: var(--text); cursor: pointer;
-  padding: 6px 8px 6px calc(8px + var(--indent, 0px));
-  border-radius: 7px; font-size: 13px; font-weight: 650; text-align: left;
-  transition: background var(--dur) var(--ease);
+/* 大纲行：三角与标题分成两段，任意层级只要有子节都带三角；缩进由 --indent 决定 */
+.qm-outline-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 8px 0 calc(8px + var(--indent, 0px));
+  border-radius: 7px; transition: background var(--dur) var(--ease);
 }
-.qm-outline-grp-head:hover { background: var(--surface-2); }
-.qm-outline-grp-head .tri {
-  flex: none; width: 9px; font-size: 9px; line-height: 1; color: var(--text-3);
-  transition: transform var(--dur) var(--ease);
+.qm-outline-row:hover { background: var(--surface-2); }
+.qm-outline-row.active { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); }
+/* 三角按钮固定 9px 宽：无子节的行用等宽空槽占位，同层文字仍对齐 */
+.qm-outline-tri {
+  flex: none; display: grid; place-items: center;
+  width: 9px; height: 22px; padding: 0; border: 0; background: transparent;
+  color: var(--text-3); cursor: pointer;
 }
-.qm-outline-grp-head[aria-expanded="true"] .tri { transform: rotate(90deg); }
-.qm-outline-grp-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qm-outline-grp-count { flex: none; font-size: 10.5px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.qm-outline-tri .tri { font-size: 9px; line-height: 1; transition: transform var(--dur) var(--ease); }
+.qm-outline-tri[aria-expanded="true"] .tri { transform: rotate(90deg); }
+.qm-outline-tri.is-empty { cursor: inherit; }
 
-/* 大纲条目：层级由相对层级决定字号字重与缩进，单行截断防长标题撑破窄栏 */
-.qm-outline-item {
-  display: block; width: 100%; text-align: left;
-  border: 0; background: transparent; color: var(--text);
-  padding: 5px 8px 5px calc(8px + var(--indent, 0px));
-  border-radius: 7px; font-size: 13px; font-weight: 650; line-height: 1.45;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+/* 大纲标题：层级由相对层级决定字号字重与对比度，单行截断防长标题撑破窄栏 */
+.qm-outline-label {
+  flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px;
+  padding: 5px 0; border: 0; background: transparent;
+  color: var(--text); font-family: inherit; font-size: 13px; font-weight: 650;
+  line-height: 1.45; text-align: left; cursor: pointer;
+  transition: color var(--dur) var(--ease);
 }
-/* 相对层级 0 为无子项的顶层标题，其后每级同时降字号、字重与对比度，任一维度失效仍可辨 */
-.qm-outline-item[data-rel="1"] { font-size: 12.5px; font-weight: 500; color: var(--text); }
-.qm-outline-item[data-rel="2"] { font-size: 12px; font-weight: 400; color: var(--text-2); }
-.qm-outline-item[data-rel="3"] { font-size: 11.5px; font-weight: 400; color: var(--text-3); }
-.qm-outline-item:hover { background: var(--surface-2); }
-.qm-outline-item.active {
-  background: var(--accent-soft); color: var(--accent); font-weight: 600;
-  box-shadow: inset 2px 0 0 var(--accent);
-}
+/* 相对层级 0 为顶层标题，其后每级同时降字号、字重与对比度，任一维度失效仍可辨 */
+.qm-outline-row[data-rel="1"] .qm-outline-label { font-size: 12.5px; font-weight: 500; }
+.qm-outline-row[data-rel="2"] .qm-outline-label { font-size: 12px; font-weight: 400; color: var(--text-2); }
+.qm-outline-row[data-rel="3"] .qm-outline-label { font-size: 11.5px; font-weight: 400; color: var(--text-3); }
+.qm-outline-row.active .qm-outline-label { color: var(--accent); font-weight: 600; }
+.qm-outline-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-outline-count { flex: none; font-size: 10.5px; font-weight: 500; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .qm-empty { color: var(--text-3); font-size: 12px; text-align: center; padding: var(--space-8) 0; }
 .qm-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 

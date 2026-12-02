@@ -603,8 +603,15 @@ const { dragging: dropActive } = useFileDrop({
 // 点击大纲触发的平滑滚动期间，滚动观测会经过中间章节，短暂锁定避免高亮跳变。
 let scrollLockUntil = 0
 
+/** 大纲跳转请求：编辑与预览两个视图的定位方式不同，统一交给正文组件换算。 */
+const scrollTarget = ref<{ anchor: string; token: number } | null>(null)
+/** 自增序号而非时间戳：连点同一章节也必须触发一次新的定位。 */
+let scrollToken = 0
+
 async function navigate(anchor: string): Promise<void> {
   scrollLockUntil = Date.now() + 600
+  scrollToken += 1
+  scrollTarget.value = { anchor, token: scrollToken }
   await lib.setActiveAnchor(anchor)
 }
 
@@ -781,6 +788,7 @@ onBeforeUnmount(() => {
           v-model="draft"
           :headings="currentDocument.headings"
           :mode="mode"
+          :focus="scrollTarget"
           @navigate="navigate"
           @visible-anchor="syncVisibleAnchor"
         />
@@ -797,7 +805,7 @@ onBeforeUnmount(() => {
             :class="{ active: rightTab === 'outline' }"
             :aria-selected="rightTab === 'outline'"
             @click="rightTab = 'outline'"
-          >大纲 {{ currentDocument?.headings.length ?? 0 }}</button>
+          >大纲</button>
           <button
             type="button"
             role="tab"

@@ -1,4 +1,4 @@
-<!-- 中栏：Markdown 源码编辑与预览切换，标题注入锚点 id，滚动时上报当前章节，切换时按锚点对齐两侧位置；预览态单击块即原位替换为同款排版的文本域就地编辑。 -->
+<!-- 中栏：Markdown 源码编辑与预览切换，标题注入锚点 id，滚动时上报当前章节，切换时按锚点对齐两侧位置；大纲跳转按当前视图换算目标位置；预览态单击块即原位替换为同款排版的文本域就地编辑。 -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createMarkdown } from '../utils/markdown'
@@ -9,8 +9,10 @@ const props = withDefaults(
     modelValue?: string
     headings?: Heading[]
     mode?: 'edit' | 'preview'
+    /** 大纲跳转请求：token 让连续点击同一章也能触发一次定位。 */
+    focus?: { anchor: string; token: number } | null
   }>(),
-  { modelValue: '', headings: () => [], mode: 'edit' },
+  { modelValue: '', headings: () => [], mode: 'edit', focus: null },
 )
 
 const emit = defineEmits<{
@@ -243,6 +245,52 @@ function onInput(event: Event): void {
   const target = event.target as HTMLTextAreaElement | null
   emit('update:modelValue', target?.value ?? '')
 }
+
+/**
+ * 大纲跳转：预览态把标题元素滚到画布顶端；编辑态文本域没有标题元素，
+ * 用同宽镜像量出源码行位置后设置文本域自身的滚动量。
+ */
+function scrollToAnchor(anchor: string): void {
+  const canvas = canvasRef.value
+  if (!canvas) return
+  const textarea = textareaRef.value
+  if (!textarea) {
+    const element = document.getElementById(anchor)
+    if (element && canvas.contains(element)) element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
+  const lines = headingLines(textarea.value)
+  const index = sourceHeadingIndex(anchor, textarea.value, lines)
+  if (index < 0) return
+  const top = sourceLayout(textarea, lines)?.tops[index]
+  if (top === undefined) return
+  // 编辑态由文本域自身滚动：画布先回顶端，避免与残留位移叠加。
+  canvas.scrollTop = 0
+  textarea.scrollTop = Math.max(0, top - 8)
+}
+
+/** 锚点在源码标题序列里的序号：先按标题文字对齐，草稿改过标题时再退回锚点序号。 */
+function sourceHeadingIndex(anchor: string, source: string, lines: number[]): number {
+  const position = props.headings.findIndex((item) => item.anchor === anchor)
+  if (position < 0) return -1
+  const rows = source.split('\n')
+  const target = props.headings[position].title.trim()
+  const matched = lines.findIndex(
+    (line) => (rows[line] || '').replace(/^#{1,6}\s+/, '').trim() === target,
+  )
+  if (matched >= 0) return matched
+  return position < lines.length ? position : -1
+}
+
+watch(
+  () => props.focus?.token,
+  async () => {
+    if (!props.focus) return
+    // 预览态的标题 id 在渲染后的 nextTick 才写入，等 DOM 就位再定位。
+    await nextTick()
+    scrollToAnchor(props.focus.anchor)
+  },
+)
 
 /** 预览态单击：命中链接则跳转，否则把该块就地换成同款排版的文本域编辑源码。 */
 function onPreviewClick(event: MouseEvent): void {
