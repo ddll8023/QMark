@@ -1,5 +1,6 @@
 <!-- 下拉选择：替代原生 select，触发器与 .qm-input 同观感，选项列表以 listbox 浮层承载。
-     菜单 Teleport 到 body 并用 fixed 定位——弹窗正文是滚动容器，菜单留在原地会被 overflow 裁掉。 -->
+     菜单 Teleport 到 body 并用 fixed 定位——弹窗正文是滚动容器，菜单留在原地会被 overflow 裁掉。
+     searchable 用于选项多的场景（如文档列表）：浮层顶部给一个过滤输入，列表随之收窄。 -->
 <script setup lang="ts" generic="T extends string | number | null">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -10,8 +11,11 @@ const props = withDefaults(
     placeholder?: string
     disabled?: boolean
     ariaLabel?: string
+    /** 选项超过一屏时开启：浮层内的过滤输入只作用于本次展开，关闭即清空。 */
+    searchable?: boolean
+    searchPlaceholder?: string
   }>(),
-  { placeholder: '请选择', disabled: false, ariaLabel: '' },
+  { placeholder: '请选择', disabled: false, ariaLabel: '', searchable: false, searchPlaceholder: '搜索…' },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
@@ -26,15 +30,29 @@ const EDGE = 8
 
 const open = ref(false)
 const active = ref(0)
+const query = ref('')
 const triggerRef = ref<HTMLButtonElement | null>(null)
-const menuRef = ref<HTMLUListElement | null>(null)
+const menuRef = ref<HTMLDivElement | null>(null)
+const listRef = ref<HTMLUListElement | null>(null)
+const searchRef = ref<HTMLInputElement | null>(null)
 const position = ref({ left: 0, top: 0, width: 0, up: false })
+
+/** 过滤只影响浮层内的候选集，触发器回显始终按全量选项查找。 */
+const visibleOptions = computed<{ value: T; label: string }[]>(() => {
+  const keyword = query.value.trim().toLowerCase()
+  if (!props.searchable || !keyword) return props.options
+  return props.options.filter((item) => item.label.toLowerCase().includes(keyword))
+})
 
 const selectedIndex = computed(() =>
   props.options.findIndex((item) => item.value === props.modelValue),
 )
 const selected = computed<{ value: T; label: string } | null>(() =>
   selectedIndex.value >= 0 ? props.options[selectedIndex.value] : null,
+)
+/** 展开时定位到已选项在候选集中的位置。 */
+const activeFromSelected = computed(() =>
+  visibleOptions.value.findIndex((item) => item.value === props.modelValue),
 )
 
 const menuStyle = computed(() => {
@@ -43,7 +61,6 @@ const menuStyle = computed(() => {
     left: `${box.left}px`,
     top: `${box.top}px`,
     width: `${box.width}px`,
-    maxHeight: `${MENU_MAX_HEIGHT}px`,
     zIndex: MENU_Z,
     // 向上展开用自身高度回退，避免先渲染再测量造成跳动。
     transform: box.up ? 'translateY(-100%)' : 'none',
@@ -55,7 +72,9 @@ function measure(): void {
   const trigger = triggerRef.value
   if (!trigger) return
   const rect = trigger.getBoundingClientRect()
-  const contentHeight = Math.min(MENU_MAX_HEIGHT, props.options.length * OPTION_HEIGHT + 10)
+  const rows = Math.min(props.options.length, Math.floor(MENU_MAX_HEIGHT / OPTION_HEIGHT))
+  // 搜索框（含下边距）占 40px，需要在可用高度里预留
+  const contentHeight = Math.min(MENU_MAX_HEIGHT, rows * OPTION_HEIGHT + 10 + (props.searchable ? 40 : 0))
   const below = window.innerHeight - rect.bottom - GAP - EDGE
   const above = rect.top - GAP - EDGE
   const up = below < contentHeight && above > below
@@ -68,19 +87,22 @@ function measure(): void {
 }
 
 function focusOption(index: number): void {
-  if (!props.options.length) return
-  active.value = (index + props.options.length) % props.options.length
-  const items = menuRef.value?.querySelectorAll<HTMLElement>('[role="option"]')
+  if (!visibleOptions.value.length) return
+  active.value = (index + visibleOptions.value.length) % visibleOptions.value.length
+  const items = listRef.value?.querySelectorAll<HTMLElement>('[role="option"]')
   items?.[active.value]?.focus()
 }
 
 async function openMenu(startIndex?: number): Promise<void> {
   if (props.disabled || !props.options.length) return
+  query.value = ''
   measure()
   open.value = true
-  active.value = startIndex ?? (selectedIndex.value >= 0 ? selectedIndex.value : 0)
+  active.value = startIndex ?? (activeFromSelected.value >= 0 ? activeFromSelected.value : 0)
   await nextTick()
-  focusOption(active.value)
+  // searchable 时先落焦点在输入框，按 ↓ 再移入列表
+  if (props.searchable) searchRef.value?.focus()
+  else focusOption(active.value)
 }
 
 function closeMenu(restoreFocus: boolean): void {
@@ -95,7 +117,7 @@ function toggle(): void {
 }
 
 function pick(index: number): void {
-  const option = props.options[index]
+  const option = visibleOptions.value[index]
   if (!option) return
   emit('update:modelValue', option.value)
   closeMenu(true)
@@ -109,7 +131,26 @@ function onTriggerKey(event: KeyboardEvent): void {
     void openMenu()
   } else if (event.key === 'ArrowUp') {
     event.preventDefault()
-    void openMenu(props.options.length - 1)
+    void openMenu(visibleOptions.value.length - 1)
+  }
+}
+
+/** 搜索框内：↓ 移入列表，Enter 选中高亮项，Esc 关闭。按键不再冒泡到列表键位处理。 */
+function onSearchKey(event: KeyboardEvent): void {
+  event.stopPropagation()
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    focusOption(0)
+    return
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    pick(active.value)
+    return
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closeMenu(true)
   }
 }
 
@@ -122,7 +163,7 @@ function onMenuKey(event: KeyboardEvent): void {
     ArrowDown: () => focusOption(active.value + 1),
     ArrowUp: () => focusOption(active.value - 1),
     Home: () => focusOption(0),
-    End: () => focusOption(props.options.length - 1),
+    End: () => focusOption(visibleOptions.value.length - 1),
     Enter: () => pick(active.value),
     ' ': () => pick(active.value),
     Escape: () => closeMenu(true),
@@ -150,6 +191,12 @@ watch(
     if (disabled) closeMenu(false)
   },
 )
+
+// 过滤后行数变少时把高亮夹回范围内，避免指向不存在的行
+watch(visibleOptions, () => {
+  const last = visibleOptions.value.length - 1
+  if (active.value > last) active.value = Math.max(0, last)
+})
 
 onMounted(() => {
   document.addEventListener('pointerdown', onPointerDown)
@@ -188,32 +235,45 @@ defineExpose({ focus: () => triggerRef.value?.focus() })
       </svg>
     </button>
     <Teleport to="body">
-      <ul
+      <div
         v-if="open"
         ref="menuRef"
         class="qm-select-menu"
-        role="listbox"
-        tabindex="-1"
+        :class="{ 'has-search': searchable }"
         :style="menuStyle"
         @keydown="onMenuKey"
       >
-        <li
-          v-for="(item, index) in options"
-          :key="String(item.value)"
-          role="option"
-          tabindex="-1"
-          class="qm-select-option"
-          :class="{ active: index === active }"
-          :aria-selected="item.value === modelValue"
-          @mouseenter="active = index"
-          @click="pick(index)"
-        >
-          <span class="qm-select-option-label">{{ item.label }}</span>
-          <svg v-if="item.value === modelValue" class="qm-select-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m5 12 5 5L19 7" />
-          </svg>
-        </li>
-      </ul>
+        <input
+          v-if="searchable"
+          ref="searchRef"
+          v-model="query"
+          class="qm-input qm-select-search"
+          type="text"
+          spellcheck="false"
+          :placeholder="searchPlaceholder"
+          :aria-label="searchPlaceholder"
+          @keydown="onSearchKey"
+        />
+        <ul ref="listRef" class="qm-select-list" role="listbox" tabindex="-1">
+          <li
+            v-for="(item, index) in visibleOptions"
+            :key="String(item.value)"
+            role="option"
+            tabindex="-1"
+            class="qm-select-option"
+            :class="{ active: index === active }"
+            :aria-selected="item.value === modelValue"
+            @mouseenter="active = index"
+            @click="pick(index)"
+          >
+            <span class="qm-select-option-label">{{ item.label }}</span>
+            <svg v-if="item.value === modelValue" class="qm-select-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m5 12 5 5L19 7" />
+            </svg>
+          </li>
+        </ul>
+        <p v-if="!visibleOptions.length" class="qm-select-empty">没有匹配项</p>
+      </div>
     </Teleport>
   </div>
 </template>

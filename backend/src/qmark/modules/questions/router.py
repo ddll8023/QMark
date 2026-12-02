@@ -1,4 +1,4 @@
-"""题库接口：列表、详情、增删改与 JSON 录题；全部 POST，与既有模块一致。"""
+"""题库接口：列表、详情、增删改；全部 POST，与既有模块一致。"""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -7,7 +7,6 @@ from qmark.api.dependencies import get_db
 from qmark.core.exceptions import success
 from qmark.modules.questions import service
 from qmark.modules.questions.schemas import (
-    ImportJsonRequest,
     QuestionCreateRequest,
     QuestionFilterRequest,
     QuestionIdRequest,
@@ -56,10 +55,3 @@ def delete_question(payload: QuestionIdRequest, session: Session = Depends(get_d
     """物理删除题目及其关联，不可恢复。"""
     service.delete_question(session, payload.id)
     return success()
-
-
-@router.post("/import-json", summary="JSON 录题")
-def import_json(payload: ImportJsonRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """粘贴单题 JSON 入库，校验规则与表单提交完全一致。"""
-    question = service.import_json(session, payload)
-    return success(service.question_to_out(session, question).model_dump())

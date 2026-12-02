@@ -1,4 +1,4 @@
-"""题库业务用例：题目 CRUD、关联维护、JSON 录题、层级失效、小节标题快照同步与归档重算。"""
+"""题库业务用例：题目 CRUD、关联维护、层级失效、小节标题快照同步与归档重算。"""
 
 import json
 from collections import defaultdict
@@ -14,7 +14,6 @@ from qmark.modules.documents import outline
 from qmark.modules.documents.models import Document
 from qmark.modules.questions.models import Question, QuestionLink
 from qmark.modules.questions.schemas import (
-    ImportJsonRequest,
     LinkIn,
     LinkOut,
     OptionIn,
@@ -301,38 +300,6 @@ def delete_question(session: Session, question_id: int) -> None:
             raise NotFoundError("题目不存在")
         session.execute(delete(QuestionLink).where(QuestionLink.question_id == question_id))
         session.delete(question)
-
-
-def import_json(session: Session, payload: ImportJsonRequest) -> Question:
-    """解析单题 JSON 后走与表单完全相同的校验与写入路径。"""
-    try:
-        data = json.loads(payload.raw)
-    except json.JSONDecodeError as exc:
-        raise DomainError(f"JSON 解析失败：第 {exc.lineno} 行 {exc.msg}") from exc
-    if not isinstance(data, dict):
-        raise DomainError("JSON 顶层必须是对象")
-
-    question_type = data.get("type")
-    if question_type not in {"single_choice", "short_answer", "concept_derivation"}:
-        raise DomainError("type 必须是 single_choice / short_answer / concept_derivation 之一")
-    options = data.get("options") or []
-    if not isinstance(options, list):
-        raise DomainError("options 必须是数组")
-
-    request = QuestionCreateRequest(
-        category_id=payload.category_id,
-        type=question_type,
-        stem=str(data.get("stem") or ""),
-        options=[
-            OptionIn(key=str(item.get("key", "")).strip(), content=str(item.get("content", "")).strip())
-            for item in options
-            if isinstance(item, dict) and item.get("key") and item.get("content")
-        ],
-        answer=str(data.get("answer") or ""),
-        analysis=str(data.get("analysis") or ""),
-        links=payload.links,
-    )
-    return create_question(session, request)
 
 
 def linked_question_ids(session: Session, document_ids: list[int]) -> list[int]:

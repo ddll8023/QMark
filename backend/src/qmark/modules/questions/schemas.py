@@ -67,14 +67,6 @@ class QuestionIdRequest(BaseModel):
     id: int
 
 
-class ImportJsonRequest(BaseModel):
-    """JSON 录题：raw 为单题 JSON 文本，关联由界面单独提交。"""
-
-    category_id: int
-    raw: str = Field(min_length=1)
-    links: list[LinkIn] = Field(default_factory=list)
-
-
 class OptionOut(BaseModel):
     """选项响应模型。"""
 

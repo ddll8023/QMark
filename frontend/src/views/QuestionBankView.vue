@@ -3,7 +3,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
 import QmSelect from '../components/QmSelect.vue'
-import type { QuestionPayload, QuestionLinkInput } from '../api/questions'
+import QmTreeSelect from '../components/QmTreeSelect.vue'
+import type { QuestionPayload } from '../api/questions'
 import type { QuestionType } from '../api/types'
 import { requestConfirm } from '../composables/useConfirm'
 import { pushToast } from '../composables/useToast'
@@ -49,10 +50,12 @@ const documentFilterOptions = computed<{ value: number | null; label: string }[]
   { value: null, label: '全部文档' },
   ...documents.value.map((item) => ({ value: item.id as number | null, label: item.title })),
 ])
-const sectionFilterOptions = computed(() => [
-  { value: '', label: '全部小标题' },
-  ...headings.value.map((item) => ({ value: item.anchor, label: item.title })),
-])
+/** 选节面板的头部说明：与第二级筛选同源，避免两处各算一遍。 */
+const filterDocumentTitle = computed<string>(() => {
+  const id = filter.documentId
+  if (id === null) return ''
+  return documents.value.find((item) => item.id === id)?.title ?? ''
+})
 
 const currentIndex = computed<number>(() =>
   questions.value.findIndex((item) => item.id === current.value?.id),
@@ -118,19 +121,6 @@ async function save(payload: QuestionPayload, id: number | undefined): Promise<v
   }
   dialogOpen.value = false
   pushToast({ message: id === undefined ? '题目已创建' : '题目已更新', duration: 1800 })
-}
-
-async function saveJson(categoryId: number, raw: string, links: QuestionLinkInput[]): Promise<void> {
-  dialogSaving.value = true
-  dialogError.value = null
-  const ok = await bank.saveJson(categoryId, raw, links)
-  dialogSaving.value = false
-  if (!ok) {
-    dialogError.value = error.value || 'JSON 录入失败'
-    return
-  }
-  dialogOpen.value = false
-  pushToast({ message: '题目已录入', duration: 1800 })
 }
 
 async function removeCurrent(): Promise<void> {
@@ -200,12 +190,16 @@ onMounted(async () => {
           :options="documentFilterOptions"
           aria-label="按文档筛选"
           :disabled="filter.categoryId === null"
+          searchable
+          search-placeholder="搜索文档标题"
           @update:model-value="(value) => bank.pickDocument(value as number | null)"
         />
-        <QmSelect
+        <QmTreeSelect
           class="qm-qb-select"
           :model-value="filter.sectionAnchor ?? ''"
-          :options="sectionFilterOptions"
+          :headings="headings"
+          :source-label="filterDocumentTitle"
+          whole-label="全部小标题"
           aria-label="按小标题筛选"
           :disabled="filter.documentId === null"
           @update:model-value="(value) => bank.pickSection((value as string) || null)"
@@ -331,7 +325,6 @@ onMounted(async () => {
       :saving="dialogSaving"
       :error="dialogError"
       @submit="save"
-      @submit-json="saveJson"
       @close="dialogOpen = false"
     />
   </div>

@@ -14,8 +14,8 @@ import OutlinePanel from '../components/OutlinePanel.vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
 import type { QuestionPreset } from '../components/QuestionDialog.vue'
 import QuestionPanel from '../components/QuestionPanel.vue'
-import { createQuestion, importQuestionJson } from '../api/questions'
-import type { QuestionLinkInput, QuestionPayload } from '../api/questions'
+import { createQuestion } from '../api/questions'
+import type { QuestionPayload } from '../api/questions'
 import type { Category, ImportResult } from '../api/types'
 import { messageOf } from '../api/client'
 import { requestConfirm } from '../composables/useConfirm'
@@ -650,7 +650,7 @@ async function scrollToAnchor(anchor: string): Promise<void> {
 
 watch(() => props.openTarget, (target) => { if (target) void openFromQuestion(target) })
 
-/** 阅读侧建题：把当前文档与当前小节带入弹窗，保存后刷新题目面板。 */
+/** 阅读侧建题：把当前文档与当前小节作为关联面板的初始值，保存后刷新题目面板。 */
 function openQuestionFromPanel(preset: QuestionPreset): void {
   questionError.value = null
   questionPreset.value = preset
@@ -667,21 +667,6 @@ async function submitQuestion(payload: QuestionPayload): Promise<void> {
     pushToast({ message: '题目已创建', duration: 1800 })
   } catch (cause) {
     questionError.value = messageOf(cause, '保存失败')
-  } finally {
-    questionSaving.value = false
-  }
-}
-
-async function submitQuestionJson(categoryId: number, raw: string, links: QuestionLinkInput[]): Promise<void> {
-  questionSaving.value = true
-  questionError.value = null
-  try {
-    await importQuestionJson({ category_id: categoryId, raw, links })
-    questionDialogOpen.value = false
-    questionToken.value += 1
-    pushToast({ message: '题目已录入', duration: 1800 })
-  } catch (cause) {
-    questionError.value = messageOf(cause, 'JSON 录入失败')
   } finally {
     questionSaving.value = false
   }
@@ -886,7 +871,6 @@ onBeforeUnmount(() => {
       :saving="questionSaving"
       :error="questionError"
       @submit="submitQuestion"
-      @submit-json="submitQuestionJson"
       @close="questionDialogOpen = false"
     />
   </div>

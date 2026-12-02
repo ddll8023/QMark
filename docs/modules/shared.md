@@ -48,7 +48,8 @@
 | `frontend/src/composables/useLibrary.ts` | 知识库视图状态：分类/文档列表、当前文档、草稿、加载与保存流程 | 知识库视图读写状态或处理请求竞态时 |
 | `frontend/src/composables/useTrash.ts` | 回收站单例：顶栏计数与抽屉列表共用同一份数据，恢复/彻底删除后就地移除 | 调整回收站数据来源、计数或增删动作时 |
 | `frontend/src/components/TopBar.vue`、`TrashDrawer.vue` | 顶部栏（模块切换 + 个人菜单）与回收站抽屉视图 | 调整全局导航、个人菜单或回收站交互时 |
-| `frontend/src/components/QmSelect.vue` | 统一下拉选择：触发器与 `.qm-input` 同高，选项列表为 listbox 浮层并 Teleport 到 body（固定定位，避开弹窗滚动裁剪）；泛型 `T extends string \| number \| null`，`defineExpose({ focus })` 供弹窗打开时聚焦 | 需要单选下拉时；禁止再裸写原生 `<select>` |
+| `frontend/src/components/QmSelect.vue` | 统一下拉选择：触发器与 `.qm-input` 同高，选项列表为 listbox 浮层并 Teleport 到 body（固定定位，避开弹窗滚动裁剪）；泛型 `T extends string \| number \| null`，`defineExpose({ focus })` 供弹窗打开时聚焦；`searchable` 在浮层内开过滤输入，仅作用于本次展开 | 需要单选下拉时；禁止再裸写原生 `<select>` |
+| `frontend/src/components/QmTreeSelect.vue` | 层级数据下拉：居中面板承载搜索与路径底栏，触发器按路径分段显示（祖先次级色、末段主色）；`modelValue` 为锚点，`null` 表示未选、空串表示整篇 | 需要层级选项（如文档小标题）时 |
 | `frontend/src/composables/useConfirm.ts`、`useToast.ts` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
 | `frontend/src/utils/markdown.ts` | 共享 Markdown 渲染配置：`createMarkdown()` 供正文追加块行号，`renderMarkdown()` 供题目等纯展示片段 | 公式、GFM 或渲染规则变更时 |

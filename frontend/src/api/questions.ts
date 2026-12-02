@@ -1,4 +1,4 @@
-/** 题库端点封装：题目读写与 JSON 录题，字段保持后端 snake_case。 */
+/** 题库端点封装：题目读写，字段保持后端 snake_case。 */
 import { post } from './client'
 import type { QuestionDetail, QuestionSummary, QuestionType } from './types'
 
@@ -64,12 +64,4 @@ export function updateQuestion(payload: QuestionUpdatePayload, signal?: AbortSig
 
 export function deleteQuestion(id: number, signal?: AbortSignal): Promise<null> {
   return post<null>('/questions/delete', { id }, { signal })
-}
-
-/** JSON 录题：原文交给后端解析，校验规则与表单提交一致。 */
-export function importQuestionJson(
-  payload: { category_id: number; raw: string; links?: QuestionLinkInput[] },
-  signal?: AbortSignal,
-): Promise<QuestionDetail> {
-  return post<QuestionDetail>('/questions/import-json', payload, { signal })
 }

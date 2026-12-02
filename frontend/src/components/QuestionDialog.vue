@@ -1,11 +1,10 @@
-<!-- 题目弹窗：表单与 JSON 双页签，关联按「知识库 → 文档 → 小标题」三级选择；保存走同一套后端校验。 -->
+<!-- 题目弹窗：JSON 粘贴区与表单同页（粘贴后解析回填字段），关联由独立面板添加；保存走同一套后端校验。 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { fetchDocument, fetchDocuments } from '../api/workspace'
-import type { Category, DocumentSummary, Heading, QuestionDetail, QuestionType } from '../api/types'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import type { Category, QuestionDetail, QuestionType } from '../api/types'
 import type { QuestionLinkInput, QuestionPayload } from '../api/questions'
-import { messageOf } from '../api/client'
 import QmSelect from './QmSelect.vue'
+import QmRelationPicker from './QmRelationPicker.vue'
 
 /** 阅读侧建题时带入的预填信息：当前文档与该文档的当前小节。 */
 export interface QuestionPreset {
@@ -37,11 +36,9 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   submit: [payload: QuestionPayload, id: number | undefined]
-  'submit-json': [categoryId: number, raw: string, links: QuestionLinkInput[]]
   close: []
 }>()
 
-const tab = ref<'form' | 'json'>('form')
 const type = ref<QuestionType>('single_choice')
 const stem = ref('')
 const options = ref<{ key: string; content: string }[]>([])
@@ -51,14 +48,14 @@ const categoryId = ref<number | null>(null)
 const links = ref<LocalLink[]>([])
 const raw = ref('')
 const localError = ref<string | null>(null)
+/** JSON 粘贴区默认收起：多数录入是手填，展开态只在粘贴时占用高度。 */
+const jsonOpen = ref(false)
+/** 解析成功后的回填提示，与错误提示分开，避免成功态被判成失败。 */
+const jsonNotice = ref('')
+const stemRef = ref<HTMLTextAreaElement | null>(null)
 
-/* 新增关联的三级选择器 */
-const linkCategory = ref<number | null>(null)
-const linkDocument = ref<number | null>(null)
-const linkAnchor = ref('')
-const linkDocuments = ref<DocumentSummary[]>([])
-const linkHeadings = ref<Heading[]>([])
-const linkBusy = ref(false)
+/* 关联选择：弹窗内不再堆三级下拉，改为打开独立面板一次完成「库 → 文档 → 小节」 */
+const pickerOpen = ref(false)
 
 const isEdit = computed<boolean>(() => props.question !== null)
 const isChoice = computed<boolean>(() => type.value === 'single_choice')
@@ -77,19 +74,6 @@ const categoryOptions = computed(() =>
 const answerOptions = computed(() =>
   options.value.map((item) => ({ value: item.key as string, label: item.key })),
 )
-const linkCategoryOptions = computed<{ value: number | null; label: string }[]>(() => [
-  { value: null, label: '选择知识库' },
-  ...props.categories.map((item) => ({ value: item.id as number | null, label: item.name })),
-])
-const linkDocumentOptions = computed<{ value: number | null; label: string }[]>(() => [
-  { value: null, label: '选择文档' },
-  ...linkDocuments.value.map((item) => ({ value: item.id as number | null, label: item.title })),
-])
-const linkAnchorOptions = computed(() => [
-  { value: '', label: '整篇文档' },
-  ...linkHeadings.value.map((item) => ({ value: item.anchor, label: item.title })),
-])
-
 const JSON_TEMPLATE = `{
   "type": "single_choice",
   "stem": "题干，支持 Markdown 与 $LaTeX$",
@@ -129,7 +113,7 @@ function init(): void {
       section_title: item.section_title,
       document_deleted: item.document_deleted,
     }))
-    raw.value = JSON_TEMPLATE
+    raw.value = ''
     return
   }
   type.value = 'single_choice'
@@ -138,66 +122,21 @@ function init(): void {
   answer.value = 'A'
   analysis.value = ''
   categoryId.value = props.preset?.categoryId ?? props.categories[0]?.id ?? null
-  links.value = props.preset?.documentId
-    ? [{
-        document_id: props.preset.documentId,
-        section_anchor: props.preset.sectionAnchor,
-        document_title: props.preset.documentTitle,
-        section_title: props.preset.sectionTitle,
-      }]
-    : []
-  linkCategory.value = props.preset?.categoryId ?? props.categories[0]?.id ?? null
-  raw.value = JSON_TEMPLATE
+  // 阅读侧建题不代生成关联条目：位置由面板选中后才写入
+  links.value = []
+  raw.value = ''
 }
 
 init()
 
-watch(linkCategory, async (id) => {
-  linkDocument.value = null
-  linkAnchor.value = ''
-  linkHeadings.value = []
-  if (id === null) {
-    linkDocuments.value = []
-    return
-  }
-  linkBusy.value = true
-  try {
-    linkDocuments.value = await fetchDocuments({ categoryId: id })
-  } catch (cause) {
-    localError.value = messageOf(cause, '文档加载失败')
-  } finally {
-    linkBusy.value = false
-  }
-}, { immediate: true })
-
-watch(linkDocument, async (id) => {
-  linkAnchor.value = ''
-  if (id === null) {
-    linkHeadings.value = []
-    return
-  }
-  try {
-    linkHeadings.value = (await fetchDocument(id)).headings
-  } catch (cause) {
-    localError.value = messageOf(cause, '章节加载失败')
-  }
-})
-
-function addLink(): void {
-  if (linkDocument.value === null) return
-  const anchor = linkAnchor.value
-  if (links.value.some((item) => item.document_id === linkDocument.value && item.section_anchor === anchor)) {
+/** 面板选中后回填一条关联；重复则提示而不新增。 */
+function onPickLink(picked: { document_id: number; document_title: string; section_anchor: string; section_title: string }): void {
+  pickerOpen.value = false
+  if (links.value.some((item) => item.document_id === picked.document_id && item.section_anchor === picked.section_anchor)) {
     localError.value = '这条关联已存在'
     return
   }
-  const document = linkDocuments.value.find((item) => item.id === linkDocument.value)
-  const heading = linkHeadings.value.find((item) => item.anchor === anchor)
-  links.value.push({
-    document_id: linkDocument.value,
-    section_anchor: anchor,
-    document_title: document?.title ?? '未知文档',
-    section_title: heading?.title ?? '',
-  })
+  links.value.push(picked)
   localError.value = null
 }
 
@@ -253,13 +192,77 @@ function submit(): void {
   }, props.question?.id)
 }
 
-function submitJson(): void {
+/** 只保留成对的 key 与 content，与后端 _parse_options 的过滤口径一致。 */
+function parseOptions(input: unknown): { key: string; content: string }[] {
+  if (!Array.isArray(input)) return []
+  const output: { key: string; content: string }[] = []
+  for (const item of input) {
+    if (!item || typeof item !== 'object') continue
+    const record = item as Record<string, unknown>
+    const key = String(record.key ?? '').trim()
+    const content = String(record.content ?? '').trim()
+    if (key && content) output.push({ key, content })
+  }
+  return output
+}
+
+/**
+ * 解析粘贴的 JSON 并回填表单字段，保存仍走 submit——JSON 只是录入方式，不是独立提交路径。
+ * 这里拦的是明显不完整的输入，选项与答案的严格校验以后端为准。
+ */
+function parseJson(): void {
   localError.value = null
-  if (categoryId.value === null) {
-    localError.value = '请选择知识库'
+  jsonNotice.value = ''
+  const text = raw.value.trim()
+  if (!text) {
+    localError.value = '先粘贴题目 JSON'
     return
   }
-  emit('submit-json', categoryId.value, raw.value, submittableLinks())
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch (cause) {
+    localError.value = `JSON 解析失败：${(cause as Error).message}`
+    return
+  }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    localError.value = 'JSON 顶层必须是单个对象，不能是数组'
+    return
+  }
+  const record = data as Record<string, unknown>
+  const nextType = record.type
+  if (nextType !== 'single_choice' && nextType !== 'short_answer' && nextType !== 'concept_derivation') {
+    localError.value = 'type 只能是 single_choice / short_answer / concept_derivation'
+    return
+  }
+  const nextStem = typeof record.stem === 'string' ? record.stem.trim() : ''
+  if (!nextStem) {
+    localError.value = 'JSON 缺少题干 stem'
+    return
+  }
+  const nextAnswer = typeof record.answer === 'string' ? record.answer.trim() : ''
+  if (!nextAnswer) {
+    localError.value = 'JSON 缺少答案 answer'
+    return
+  }
+  const nextOptions = parseOptions(record.options)
+  if (nextType === 'single_choice') {
+    if (nextOptions.length < 2) {
+      localError.value = '单选需要至少两个带 key 与 content 的选项'
+      return
+    }
+    if (!nextOptions.some((item) => item.key === nextAnswer)) {
+      localError.value = 'answer 必须是某个选项的 key'
+      return
+    }
+  }
+  type.value = nextType
+  stem.value = nextStem
+  options.value = nextType === 'single_choice' ? nextOptions : blankOptions()
+  answer.value = nextAnswer
+  analysis.value = typeof record.analysis === 'string' ? record.analysis : ''
+  jsonNotice.value = nextType === 'single_choice' ? `已填入 ${nextOptions.length} 个选项` : '已填入主观题，无选项'
+  stemRef.value?.focus()
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -290,14 +293,36 @@ function submittableLinks(): QuestionLinkInput[] {
       <div class="qm-qdialog" role="dialog" aria-modal="true" aria-labelledby="qm-qdialog-title">
         <div class="qm-qdialog-head">
           <h2 id="qm-qdialog-title">{{ isEdit ? '编辑题目' : '新建题目' }}</h2>
-          <div class="qm-qdialog-tabs" role="tablist">
-            <button type="button" role="tab" :aria-selected="tab === 'form'" :class="{ active: tab === 'form' }" @click="tab = 'form'">表单</button>
-            <button type="button" role="tab" :aria-selected="tab === 'json'" :class="{ active: tab === 'json' }" @click="tab = 'json'">JSON</button>
-          </div>
           <button type="button" class="qm-icon-btn" aria-label="关闭" @click="emit('close')">✕</button>
         </div>
 
-        <div v-if="tab === 'form'" class="qm-qdialog-body">
+        <div class="qm-qdialog-body">
+          <!-- JSON 只是录入方式：解析后回填下方字段，保存仍走同一个 submit 与同一个端点 -->
+          <section class="qm-qjson-panel" :class="{ open: jsonOpen }">
+            <button type="button" class="qm-qjson-head" :aria-expanded="jsonOpen" @click="jsonOpen = !jsonOpen">
+              <svg class="qm-qjson-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m9 5 7 7-7 7" />
+              </svg>
+              <span class="qm-qjson-title">从 JSON 粘贴</span>
+              <span class="qm-qjson-sub">解析后回填下方表单，保存仍走同一套校验</span>
+            </button>
+            <div v-if="jsonOpen" class="qm-qjson-body">
+              <textarea
+                v-model="raw"
+                class="qm-input qm-qjson"
+                rows="10"
+                spellcheck="false"
+                :placeholder="JSON_TEMPLATE"
+                @keydown.enter.meta.prevent="parseJson"
+                @keydown.enter.ctrl.prevent="parseJson"
+              ></textarea>
+              <div class="qm-qjson-actions">
+                <button type="button" class="qm-mini" @click="parseJson">解析并填入表单</button>
+                <span v-if="jsonNotice" class="qm-qjson-note">{{ jsonNotice }}</span>
+              </div>
+            </div>
+          </section>
+
           <div class="qm-qrow">
             <div class="qm-field">
               <span class="qm-field-label">题型</span>
@@ -322,7 +347,7 @@ function submittableLinks(): QuestionLinkInput[] {
 
           <label class="qm-field">
             <span class="qm-field-label">题干</span>
-            <textarea v-model="stem" class="qm-input qm-qtext" rows="4" placeholder="支持 Markdown 与 $LaTeX$"></textarea>
+            <textarea ref="stemRef" v-model="stem" class="qm-input qm-qtext" rows="4" placeholder="支持 Markdown 与 $LaTeX$"></textarea>
           </label>
 
           <div v-if="isChoice" class="qm-field">
@@ -347,49 +372,37 @@ function submittableLinks(): QuestionLinkInput[] {
           </label>
 
           <div class="qm-field">
-            <span class="qm-field-label">关联：知识库 → 文档 → 小标题</span>
-            <div class="qm-qrow qm-qrow-3">
-              <QmSelect v-model="linkCategory" :options="linkCategoryOptions" aria-label="关联知识库" placeholder="选择知识库" />
-              <QmSelect v-model="linkDocument" :options="linkDocumentOptions" aria-label="关联文档" placeholder="选择文档" :disabled="linkBusy" />
-              <QmSelect v-model="linkAnchor" :options="linkAnchorOptions" aria-label="关联小标题" />
-            </div>
-            <button type="button" class="qm-mini qm-qadd" :disabled="linkDocument === null" @click="addLink">＋ 添加这条关联</button>
+            <span class="qm-field-label">关联位置</span>
             <div v-if="links.length" class="qm-qchips">
               <span v-for="(link, index) in links" :key="`${link.document_id}-${link.section_anchor}`" class="qm-qchip">
                 {{ linkLabel(link) }}
                 <button type="button" :aria-label="`移除 ${linkLabel(link)}`" @click="removeLink(index)">✕</button>
               </span>
             </div>
-            <p v-else class="qm-qhint">未关联文档的题目只能从题库页看到。</p>
+            <button type="button" class="qm-mini qm-qadd" @click="pickerOpen = true">＋ 添加关联</button>
+            <p v-if="!links.length" class="qm-qhint">未关联文档的题目只能从题库页看到。</p>
           </div>
-        </div>
-
-        <div v-else class="qm-qdialog-body">
-          <label class="qm-field">
-            <span class="qm-field-label">知识库</span>
-            <QmSelect v-model="categoryId" :options="categoryOptions" aria-label="知识库" />
-          </label>
-          <label class="qm-field">
-            <span class="qm-field-label">题目 JSON</span>
-            <textarea v-model="raw" class="qm-input qm-qjson" rows="14" spellcheck="false"></textarea>
-          </label>
-          <p class="qm-qhint">
-            关联沿用{{ links.length ? `上方 ${links.length} 条` : '空' }}关联；JSON 只描述题目本身。
-          </p>
         </div>
 
         <p v-if="localError || error" class="qm-qerror" role="alert">{{ localError || error }}</p>
 
         <div class="qm-qdialog-foot">
           <button type="button" class="qm-btn" @click="emit('close')">取消</button>
-          <button v-if="tab === 'form'" type="button" class="qm-btn primary" :disabled="saving" @click="submit">
+          <button type="button" class="qm-btn primary" :disabled="saving" @click="submit">
             {{ saving ? '保存中…' : '保存' }}
-          </button>
-          <button v-else type="button" class="qm-btn primary" :disabled="saving" @click="submitJson">
-            {{ saving ? '保存中…' : '校验并保存' }}
           </button>
         </div>
       </div>
     </div>
+
+    <QmRelationPicker
+      v-if="pickerOpen"
+      :categories="categories"
+      :initial-category-id="preset?.categoryId ?? categoryId"
+      :initial-document-id="preset?.documentId ?? null"
+      :initial-anchor="preset?.sectionAnchor ?? ''"
+      @pick="onPickLink"
+      @close="pickerOpen = false"
+    />
   </Teleport>
 </template>

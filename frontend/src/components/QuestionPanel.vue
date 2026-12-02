@@ -67,8 +67,9 @@ function createQuestion(): void {
     categoryId: props.categoryId,
     documentId: props.documentId,
     documentTitle: props.documentTitle,
-    sectionAnchor: scope.value === 'section' ? props.activeAnchor : '',
-    sectionTitle: scope.value === 'section' ? props.activeTitle : '',
+    // 默认跟随当前阅读位置：正在读哪一节就给哪一节出题，未停在任何标题上时为空
+    sectionAnchor: props.activeAnchor,
+    sectionTitle: props.activeTitle,
   })
 }
 </script>

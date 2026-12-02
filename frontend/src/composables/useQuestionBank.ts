@@ -6,7 +6,6 @@ import {
   deleteQuestion,
   fetchQuestion,
   fetchQuestions,
-  importQuestionJson,
   updateQuestion,
 } from '../api/questions'
 import type { QuestionPayload, QuestionUpdatePayload } from '../api/questions'
@@ -168,20 +167,6 @@ export function useQuestionBank() {
     }
   }
 
-  /** JSON 录题：成功后与表单提交走同一条刷新路径。 */
-  async function saveJson(categoryId: number, raw: string, links: { document_id: number; section_anchor?: string }[]): Promise<boolean> {
-    error.value = null
-    try {
-      const saved = await importQuestionJson({ category_id: categoryId, raw, links })
-      await load()
-      await select(saved.id)
-      return true
-    } catch (cause) {
-      error.value = messageOf(cause, 'JSON 录入失败')
-      return false
-    }
-  }
-
   async function remove(id: number): Promise<boolean> {
     error.value = null
     try {
@@ -216,7 +201,6 @@ export function useQuestionBank() {
     setType,
     setKeyword,
     save,
-    saveJson,
     remove,
   }
 }
