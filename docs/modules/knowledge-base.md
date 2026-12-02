@@ -4,7 +4,7 @@
 
 ## 职责与入口
 
-负责知识库（分类，单层，含系统暂存箱）与其内目录树（分组节点 + 文档，层级移动与同级排序）、Markdown 文档的 CRUD 与 `.md` 导入、章节大纲的解析与定位；每篇文档必属一个知识库，无归属时落入暂存箱。删除为软删，可经轻提示撤销；回收站列表视图仍无前端入口。结果是一篇可编辑、可预览、带稳定章节锚点的文档。
+负责知识库（分类，单层，含系统暂存箱）与其内目录树（分组节点 + 文档，层级移动与同级排序）、Markdown 文档的 CRUD 与 `.md` 导入、章节大纲的解析与定位；每篇文档必属一个知识库，无归属时落入暂存箱。删除为软删，可经轻提示撤销；回收站由顶部栏「个人」菜单进入（装配见[公共记录](shared.md)），可恢复或彻底删除。结果是一篇可编辑、可预览、带稳定章节锚点的文档。
 
 入口为 `/api/categories/*` 与 `/api/documents/*`（后端路由分别注册于 `backend/src/qmark/modules/categories/router.py` 与 `backend/src/qmark/modules/documents/router.py`），前端为知识库两态视图（`frontend/src/views/LibraryView.vue`）：知识库列表页，以及选定知识库后的「目录栏 + 正文 + 可收起大纲」工作台。
 
@@ -31,7 +31,7 @@
 | `frontend/src/components/OutlinePanel.vue` | 大纲含表头（标题 + 章节数）、筛选框与顶层折叠（按锚点存 `localStorage`）；按源文实际层级栈式建树，层级由缩进与相对层级字阶表达，单行截断；点击定位到锚点 |
 | `frontend/src/composables/useFileDrop.ts` | 文档区拖拽导入：同步取 `DataTransferItem` 条目后递归展开目录（跳过隐藏目录），回传文件列表供视图复用导入流程 |
 
-前端状态由 `frontend/src/composables/useLibrary.ts` 承载（草稿、保存、目录树构建、层级移动与同级排序，文档请求持有序号隔离过期响应）。全局单例只有确认框与轻提示（`useConfirm.ts`、`useToast.ts`）。
+前端状态由 `frontend/src/composables/useLibrary.ts` 承载（草稿、保存、目录树构建、层级移动与同级排序，文档请求持有序号隔离过期响应）。全局单例为确认框、轻提示与回收站（`useConfirm.ts`、`useToast.ts`、`useTrash.ts`）。
 
 Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML 与 KaTeX `trust` 均禁用。
 
@@ -65,7 +65,7 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 
 拖拽导入：`useFileDrop` 在文档区容器（`qm-docs-area`，含列表栏、正文与大纲）上监听 `dragenter` / `dragover` / `dragleave` / `drop`，拖入 `Files` 时在该区域内显示遮罩（`absolute` 覆盖容器、`pointer-events: none` 不抢落点），落下后用计数归零收遮罩；窗口层只挂 `dragover` / `drop` 拦截默认行为，容器外落下不会打开文件也不导入。条目须在事件回调内同步 `webkitGetAsEntry()` 取出，事件返回后 `items` 即被清空；目录递归读取（`readEntries` 分批，需读到空批），隐藏目录规则与目录选择器一致。取得文件后与「＋」菜单共用 `runImport()`：先确认未保存改动 → `importFiles()` → 汇总提示，导入目标为当前分类。
 
-回收站（服务端，列表视图无前端入口）：`POST /api/documents/delete` 或 `/delete-batch` 写 `deleted_at` 并把直接子节点上提到被删节点的父级；`/restore` 清空该字段，原分类为空或已删除时移入暂存箱；`/purge` 才物理删除。列表默认过滤 `deleted_at IS NULL`，`deleted: true` 时返回回收站内容。前端删除入口为列表项行尾「⋯」或右键菜单，删除后用轻提示的「撤销」调 `/restore`。
+回收站（服务端；前端入口为顶部栏「个人 → 回收站」抽屉）：`POST /api/documents/delete` 或 `/delete-batch` 写 `deleted_at` 并把直接子节点上提到被删节点的父级；`/restore` 清空该字段，原分类为空或已删除时移入暂存箱；`/purge` 才物理删除。列表默认过滤 `deleted_at IS NULL`，`deleted: true` 时返回回收站内容。前端删除入口为列表项行尾「⋯」或右键菜单，删除后用轻提示的「撤销」调 `/restore`；抽屉另提供「恢复」与「彻底删除」。
 
 暂存箱：`categories.is_system = true` 的分类，启动时由 `ensure_inbox` 幂等创建，不可重命名或删除。删分类、回收站恢复原分类失效、新建或导入未指定分类时，文档统一落入暂存箱；启动时 `backfill_inbox` 为历史 `category_id` 空值补归属，对前端而言文档始终有分类。
 

@@ -100,6 +100,20 @@ export function deleteDocument(id: number, signal?: AbortSignal): Promise<null> 
   return post<null>('/documents/delete', { id }, { signal })
 }
 
+/** 回收站列表：跨知识库取全部已删除项，不按分类筛选。 */
+export function fetchTrashedDocuments(signal?: AbortSignal): Promise<DocumentSummary[]> {
+  return post<DocumentSummary[]>(
+    '/documents/list',
+    { deleted: true, sort_by: 'updated_at', sort_dir: 'desc' },
+    { signal },
+  )
+}
+
+/** 彻底删除：物理移除，不可恢复。 */
+export function purgeDocument(id: number, signal?: AbortSignal): Promise<null> {
+  return post<null>('/documents/purge', { id }, { signal })
+}
+
 export function reorderDocument(payload: DocumentReorderPayload, signal?: AbortSignal): Promise<null> {
   return post<null>('/documents/reorder', payload, { signal })
 }

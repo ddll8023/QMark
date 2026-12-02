@@ -1,6 +1,6 @@
-<!-- 知识库视图：知识库列表页与目录工作台两态；选定知识库后进入「目录 + 正文 + 大纲」，切换文档前拦截未保存改动。 -->
+<!-- 知识库视图：知识库列表页与目录工作台两态；选定知识库后进入「目录 + 正文 + 大纲」，切换文档前拦截未保存改动。由根组件常驻（切到题库时不卸载），active 为假时停用全局快捷键，refreshToken / homeToken 分别接收回收站变更与回首页信号。 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import CategoryDialog from '../components/CategoryDialog.vue'
 import type { CategoryDraft } from '../components/CategoryDialog.vue'
 import ContextMenu from '../components/ContextMenu.vue'
@@ -19,6 +19,20 @@ import { useLibrary } from '../composables/useLibrary'
 import { formatWords, relativeTime } from '../utils/format'
 
 const lib = useLibrary()
+
+/**
+ * active 为假时视图被顶部栏切到题库后隐藏，全局快捷键需停用；
+ * refreshToken / homeToken 由根组件自增，分别表达「回收站已变更」与「点击了品牌回到列表」。
+ */
+const props = withDefaults(
+  defineProps<{
+    active?: boolean
+    refreshToken?: number
+    homeToken?: number
+  }>(),
+  { active: true, refreshToken: 0, homeToken: 0 },
+)
+
 const {
   categories,
   documents,
@@ -195,6 +209,21 @@ async function goBackToList(): Promise<void> {
   documents.value = []
   currentCategoryId.value = null
 }
+
+/**
+ * 回收站恢复或彻底删除后同步可见数据：分类计数与当前目录都要重拉。
+ * 有未保存改动时不重拉，避免把草稿对应的列表项换成服务端旧版本；改动保存后回到正常同步。
+ */
+async function refreshFromTrash(): Promise<void> {
+  if (dirty.value) return
+  await lib.loadCategories()
+  if (currentCategoryId.value !== null) await lib.loadDocuments(currentCategoryId.value)
+}
+
+watch(() => props.refreshToken, () => { void refreshFromTrash() })
+
+// 点品牌回到列表页：已在列表页时不做任何事，工作台内未保存改动仍走 goBackToList 的确认。
+watch(() => props.homeToken, () => { if (viewing.value) void goBackToList() })
 
 async function save(): Promise<void> {
   const ok = await lib.saveDocument()
@@ -551,6 +580,7 @@ async function syncVisibleAnchor(anchor: string): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (!props.active) return
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
     if (currentDocument.value && !saving.value) save()

@@ -13,6 +13,7 @@
 ### 2.2 范围
 
 - **知识库管理**：知识库列表页与系统暂存箱、知识库内的目录树（分组节点 + 文档，同级排序、层级移动）、Markdown 文档 CRUD、外部 `.md` 导入、章节大纲解析
+- **全局导航**：顶部栏切换「知识库 / 题库」（题库当前为占位模块），个人菜单内含回收站（恢复 / 彻底删除）
 - **阅读体验**：源码编辑与预览切换、大纲定位与跟随、LaTeX 渲染
 
 ### 2.3 不做项
@@ -52,7 +53,7 @@
 
 ## 6. 架构与数据流
 
-- **交互层**：单视图知识库工作台（分类列表 / 文档目录树 / 阅读编辑 + 大纲）
+- **交互层**：顶部栏（模块切换与个人菜单）+ 单视图知识库工作台（知识库列表 / 文档目录树 / 阅读编辑 + 大纲）；题库视图当前为占位页
 - **服务层**：分类服务、文档服务（解析大纲、注入标记）
 - **依赖方向**：交互层只调服务层 API
 
@@ -96,11 +97,11 @@
 
 ## 11. 第二阶段补充：知识库工作台完善
 
-- 交互层为单一视图，`frontend/src/App.vue` 只渲染 `LibraryView`（挂载全局确认框与轻提示）；顶部导航与全局顶部栏均已移除，工作区直接铺满窗口，品牌与「本地单机存储」提示不再显示。
+- 交互层由 `frontend/src/App.vue` 装配：顶部栏 + 知识库视图（`LibraryView` 常驻，切换模块不卸载）+ 题库占位视图，并在顶层挂载回收站抽屉、全局确认框与轻提示。顶部栏只承载模块切换与个人菜单，不显示「本地单机存储」提示（见第 15 节）。
 - 知识库视图抽为 `views/LibraryView.vue`，行为沿用原三栏工作台；状态迁至 `composables/useLibrary.ts`，文档请求持有请求序号以隔离过期响应。切换文档、分类或导入前，若存在未保存改动先确认；⌘S 保存，脏状态在工具条可见。
-- 原管理视图（分类管理、文档表格、多选批量、回收站）及其 `useAdmin`、旧版分类管理面板、`ActionMenu` 已于 2026-11-29 移除；分类的新建/重命名/删除与文档的标题/分类/删除已回到导航侧与目录栏，走行尾「⋯」或右键菜单 + 弹窗（见第 12 节；导航形态见第 14 节），文档批量操作仍无入口。
-- 服务端能力保留：`/api/categories/create|update|delete`、`/api/documents/delete|delete-batch|purge` 仍在且无前端调用方；`/api/documents/restore` 由删除后轻提示的「撤销」调用。删除策略调整为：删分类把其下全部文档（含回收站）移入暂存箱根层，避免失效外键；软删除写 `deleted_at`，其直接子节点上提到被删节点的父级；`/restore` 清空标记，父级失效则落根目录；`/purge` 才物理删除，不自动清空。
-- `documents` 列表支持 `category_id`、`deleted`、`sort_by`、`sort_dir` 参数，响应含 `deleted_at`；前端按 `category_id` 查询。
+- 原管理视图（分类管理、文档表格、多选批量、回收站）及其 `useAdmin`、旧版分类管理面板、`ActionMenu` 已于 2026-11-29 移除；分类的新建/重命名/删除与文档的标题/分类/删除已回到导航侧与目录栏，走行尾「⋯」或右键菜单 + 弹窗（见第 12 节；导航形态见第 14 节），文档批量操作仍无入口；回收站现由顶部栏「个人」菜单以抽屉提供（见第 15 节）。
+- 服务端能力保留：`/api/categories/create|update|delete` 与 `/api/documents/delete|delete-batch|purge` 均在服务端；`/categories/*` 与 `/documents/delete` 由分类、目录操作调用，`/restore` 由删除后轻提示的「撤销」与回收站抽屉调用，`/purge` 由回收站抽屉调用，`/delete-batch` 仍无前端入口。删除策略调整为：删分类把其下全部文档（含回收站）移入暂存箱根层，避免失效外键；软删除写 `deleted_at`，其直接子节点上提到被删节点的父级；`/restore` 清空标记，父级失效则落根目录；`/purge` 才物理删除，不自动清空。
+- `documents` 列表支持 `category_id`、`deleted`、`sort_by`、`sort_dir` 参数，响应含 `deleted_at`；前端目录按 `category_id` 查询，回收站按 `deleted: true` 跨知识库查询。
 - `db/session.py` 在 `create_all` 后检查 `documents.deleted_at`，缺失时补列，避免既有数据库因缺列不可用。
 
 ## 12. 列表展示（当前）
@@ -149,3 +150,16 @@
 - **列表页聚合**：`/categories/list` 返回 `doc_count` 与 `last_updated_at`，由 `categories/service.py:list_category_stats` 一次 `LEFT JOIN` 聚合，只统计未删除且非分组的文档——分组计入会让卡片数字虚高，重命名分组也不该把知识库顶到「最近更新」。
 - **栏宽与断点**：目录栏 272px（≤1280px 248、≤1080px 232、≤760px 208）。原分类栏在 <900px 自动折叠为图标栏的逻辑随组件一并移除；窄屏只保留大纲的自动收起。
 - 已退役：`components/CategoryPanel.vue`（其分类列表与范围入口职责由 `LibraryListView` 与目录栏分别接管），`tokens.css` 中的 `.qm-cats-col` / `.qm-cat*` / `.qm-scope-item` 等规则同步删除。
+
+## 15. 顶部栏与回收站入口（当前，2026-12-02）
+
+顶部栏只承载模块切换与个人菜单，不承载页面级操作（编辑 / 预览、保存仍在中栏工具条），也不显示「本地单机存储」提示。
+
+- **形态（方案 A，经静态 demo 三选一确认）**：56px，控制层半透明 + `backdrop-filter: blur(20px) saturate(180%)`，底部 1px 发丝线。左侧品牌（22px 方块字标 + `QMark`，点击回知识库列表），紧邻 `知识库 / 题库` 两个下划线 Tab（`aria-current="page"`，当前态由字重与下划线共同表达，不只靠颜色），右侧「个人」胶囊（头像 + 文案 + 箭头）。
+- **装配与状态**：`App.vue` 持 `active: 'kb' | 'qb'`。`LibraryView` 用 `v-show` 常驻——切换模块不卸载组件，因此草稿、滚动位置与已打开的知识库都不丢；题库由 `views/QuestionBankView.vue` 渲染占位页（入口就位、内容未接入，不伪造功能）。品牌点击自增 `homeToken` 让 `LibraryView` 退回列表页，未保存改动仍走它原有的确认框。
+- **个人菜单**：Popover 绝对定位在按钮下方，`role="menu"` + `menuitem`；Tab 顺序、↑/↓ 循环、Esc 关闭并把焦点还给触发按钮、点击外部关闭。菜单含「回收站」（带计数）与「设置」（禁用并标注「即将上线」——不做点了没反应的假入口）。账户区写「本地工作区 / 数据存于本机」，因为当前无登录体系，不虚构用户名。
+- **回收站**：右侧 352px 抽屉，`role="dialog" aria-modal`，Esc 关闭、Tab 焦点闭环、关闭后焦点回到打开前的元素。数据来自 `composables/useTrash.ts` 的模块级单例（`items / count / loading / error`），顶栏计数与抽屉列表共用一份，避免两处数字漂移；菜单每次展开调 `load(true)` 强制刷新，因为其他视图里的软删除不会回写该单例。
+- **变更传播**：抽屉内「恢复」调 `/documents/restore`；「彻底删除」先经确认框再调 `/documents/purge`（不可逆，文案写明与「恢复」的区别）。两者成功后自增 `App.refreshToken`，`LibraryView` 据此重拉分类与当前目录；当前文档有未保存改动时跳过重拉——否则草稿对应的列表项会被服务端旧版本覆盖。恢复使父级失效的文档落根目录，因此重拉而不是本地插入。
+- **快捷键边界**：`⌘/Ctrl+S` 只在 `active` 为真时生效，避免在题库页保存一个隐藏的文档。
+- **样式**：全部落在 `tokens.css`（`.qm-topbar` / `.qm-brand*` / `.qm-tab` / `.qm-user*` / `.qm-usermenu*` / `.qm-drawer*` / `.qm-trash-*` / `.qm-placeholder*`），新增 `--bar-bg` 令牌区分深浅主题；未引入路由、图标库或新色盘。窄屏 ≤760px 隐藏「个人」文案、≤560px 隐藏品牌名，头像与菜单入口保留。
+- **服务端未改动**：`/documents/list` 的 `deleted` 参数、`/restore`、`/purge` 本就具备；前端只补了 `fetchTrashedDocuments` 与 `purgeDocument` 两个封装。
