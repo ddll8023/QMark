@@ -31,7 +31,7 @@ MAX_OPTIONS = 8
 
 
 def _utcnow() -> datetime:
-    """与 SQLite CURRENT_TIMESTAMP 一致：写入无时区的 UTC 时间。"""
+    """与库内默认值一致：写入无时区的 UTC 时间。"""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 

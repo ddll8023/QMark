@@ -7,9 +7,6 @@ __pycache__/
 *.pyc
 frontend/dist/
 
-# 运行数据
-backend/data/*.db
-
 # 本地记忆与系统文件
 .workbuddy/
 .audit/

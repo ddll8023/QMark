@@ -73,7 +73,7 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 
 | 状态／资源 | 权威维护位置 | 生命周期与约束 |
 | :--- | :--- | :--- |
-| 文档原文与大纲快照 | `documents.content` / `documents.headings_json` | SQLite 持久化；保存时同步重算，代码块内 `#` 行不参与大纲 |
+| 文档原文与大纲快照 | `documents.content` / `documents.headings_json` | 入库持久化（MEDIUMTEXT）；保存时同步重算，代码块内 `#` 行不参与大纲 |
 | 分类归属 | `documents.category_id` | 始终指向有效分类；删分类时其下全部文档（含回收站）移入暂存箱根层，避免遗留失效外键；恢复时失效则改投暂存箱 |
 | 目录层级 | `documents.parent_id` / `sort_order` | 父级须同分类、未删除且不成环（深度上限 32）；暂存箱文档始终平铺；删除文档时直接子节点上提到其父级 |
 | 分组标记 | `documents.is_group` | 为真的节点是导航容器：正文恒空、不派生摘要/字数/大纲、写入 `content` 被拒；与文档共用父级校验与上提规则 |

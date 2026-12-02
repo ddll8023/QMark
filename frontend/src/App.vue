@@ -1,10 +1,12 @@
-<!-- 应用根组件：顶部栏切换「知识库 / 题库」；知识库视图常驻不卸载，切换模块不丢草稿；两个模块间支持双向跳转；回收站以抽屉挂在顶层。 -->
+<!-- 应用根组件：先按登录态决定渲染登录页还是工作台；顶部栏切换「知识库 / 题库」，知识库视图常驻不卸载；回收站以抽屉挂在顶层。 -->
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import ToastStack from './components/ToastStack.vue'
 import TopBar from './components/TopBar.vue'
 import TrashDrawer from './components/TrashDrawer.vue'
+import { useAuth } from './composables/useAuth'
+import AuthView from './views/AuthView.vue'
 import LibraryView from './views/LibraryView.vue'
 import QuestionBankView from './views/QuestionBankView.vue'
 
@@ -17,6 +19,15 @@ interface KbTarget {
   anchor: string
   token: number
 }
+
+const { state, username, submitting, error, bootstrap, submit, signOut } = useAuth()
+
+/** 模板里只区分设置页与登录页，避免把 authed 一并传进 AuthView。 */
+const authMode = computed<'setup' | 'login'>(() => (state.value === 'setup' ? 'setup' : 'login'))
+
+onMounted(() => {
+  void bootstrap()
+})
 
 const active = ref<ModuleKey>('kb')
 const trashOpen = ref(false)
@@ -44,15 +55,36 @@ function openQuestion(id: number): void {
   qbFocus.value = { id, token: Date.now() }
   active.value = 'qb'
 }
+
+/** 初始化与登录共用入口，具体走哪条由 useAuth 按当前形态决定。 */
+function handleAuthSubmit(name: string, password: string): void {
+  void submit(name, password)
+}
+
+function handleSignOut(): void {
+  void signOut()
+}
 </script>
 
 <template>
-  <div class="qm-app">
+  <div v-if="state === 'loading'" class="qm-auth-boot" aria-hidden="true"></div>
+
+  <AuthView
+    v-else-if="state === 'setup' || state === 'login'"
+    :mode="authMode"
+    :submitting="submitting"
+    :error="error"
+    @submit="handleAuthSubmit"
+  />
+
+  <div v-else class="qm-app">
     <TopBar
       :module="active"
+      :username="username"
       @switch="active = $event"
       @home="goHome"
       @open-trash="trashOpen = true"
+      @sign-out="handleSignOut"
     />
 
     <div class="qm-body">

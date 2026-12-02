@@ -76,7 +76,7 @@ async function onPurge(doc: DocumentSummary): Promise<void> {
   if (busyId.value !== null) return
   const confirmed = await requestConfirm({
     title: `彻底删除「${doc.title}」？`,
-    description: '正文会从本机数据库移除，无法恢复。若只想让它回到原知识库，请选择「恢复」。',
+    description: '正文会被永久移除，无法恢复。若只想让它回到原知识库，请选择「恢复」。',
     confirmLabel: '彻底删除',
     danger: true,
   })

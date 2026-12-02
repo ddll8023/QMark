@@ -1,12 +1,26 @@
-"""运行配置：解析 SQLite 数据库路径，环境变量优先。"""
+"""运行配置：数据库连接串由环境变量提供，不设默认值。"""
 
 import os
-from pathlib import Path
-
-DEFAULT_DB_PATH = Path(__file__).resolve().parents[3] / "data" / "qmark.db"
 
 
-def get_db_path() -> Path:
-    """返回数据库文件路径；QMARK_DB_PATH 存在时覆盖默认值。"""
-    configured = os.environ.get("QMARK_DB_PATH")
-    return Path(configured) if configured else DEFAULT_DB_PATH
+def get_database_url() -> str:
+    """返回 SQLAlchemy 连接串；必须由 QMARK_DATABASE_URL 提供。
+
+    不给缺省值：本地经隧道连服务端库、服务端连本机库，两者主机与端口都不同，
+    任何默认值都会在另一侧静默连错库。
+    """
+    configured = os.environ.get("QMARK_DATABASE_URL", "").strip()
+    if configured:
+        return configured
+    raise RuntimeError(
+        "未设置 QMARK_DATABASE_URL。\n"
+        "  服务端（MySQL 与后端同机）：\n"
+        "    mysql+pymysql://qmark:<password>@127.0.0.1:3306/qmark?charset=utf8mb4\n"
+        "  本地开发（隧道把远端 3306 映射到 13306）：\n"
+        "    mysql+pymysql://qmark:<password>@127.0.0.1:13306/qmark?charset=utf8mb4"
+    )
+
+
+def cookie_secure() -> bool:
+    """会话 Cookie 是否只走 HTTPS；本地 http 必须保持 false，生产置 true。"""
+    return os.environ.get("QMARK_COOKIE_SECURE", "").strip().lower() in {"1", "true", "yes"}

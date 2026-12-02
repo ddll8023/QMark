@@ -1,16 +1,17 @@
-<!-- 顶部栏：知识库与题库的模块切换，右侧个人菜单收纳回收站；菜单锚定在按钮下方，点击外部或 Esc 关闭。 -->
+<!-- 顶部栏：知识库与题库的模块切换，右侧个人菜单收纳回收站与退出登录；菜单锚定在按钮下方，点击外部或 Esc 关闭。 -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { useTrash } from '../composables/useTrash'
 
 type NavKey = 'kb' | 'qb'
 
-const props = defineProps<{ module: NavKey }>()
+const props = defineProps<{ module: NavKey; username: string }>()
 
 const emit = defineEmits<{
   switch: [key: NavKey]
   home: []
   'open-trash': []
+  'sign-out': []
 }>()
 
 const { count, load } = useTrash()
@@ -79,6 +80,12 @@ function openTrash(): void {
   emit('open-trash')
 }
 
+/** 先收菜单再上报：退出后整个工作台卸载，菜单不应留在 DOM 里。 */
+function signOut(): void {
+  closeMenu()
+  emit('sign-out')
+}
+
 onBeforeUnmount(() => closeMenu())
 </script>
 
@@ -133,8 +140,8 @@ onBeforeUnmount(() => closeMenu())
               </svg>
             </span>
             <span class="qm-usermenu-who">
-              <strong>本地工作区</strong>
-              <span>数据存于本机</span>
+              <strong>{{ props.username }}</strong>
+              <span>已登录</span>
             </span>
           </div>
           <div class="qm-usermenu-sep" role="separator"></div>
@@ -154,6 +161,15 @@ onBeforeUnmount(() => closeMenu())
             </svg>
             设置
             <span class="qm-soon">即将上线</span>
+          </button>
+
+          <div class="qm-usermenu-sep" role="separator"></div>
+          <button type="button" role="menuitem" class="qm-usermenu-item" @click="signOut">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 5H6v14h8" />
+              <path d="M11 12h9M17 9l3 3-3 3" />
+            </svg>
+            退出登录
           </button>
         </div>
       </div>

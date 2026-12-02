@@ -1,10 +1,16 @@
-"""HTTP 请求级数据库会话依赖，不隐式提交业务写操作。"""
+"""HTTP 请求级依赖：数据库会话与登录校验，不隐式提交业务写操作。"""
 
 from collections.abc import Iterator
 
+from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
+from qmark.core.exceptions import UnauthorizedError
 from qmark.db.session import SessionLocal
+from qmark.modules.auth import service as auth_service
+from qmark.modules.auth.models import User
+
+SESSION_COOKIE = "qmark_session"
 
 
 def get_db() -> Iterator[Session]:
@@ -14,3 +20,11 @@ def get_db() -> Iterator[Session]:
         yield session
     finally:
         session.close()
+
+
+def require_user(request: Request, session: Session = Depends(get_db)) -> User:
+    """校验会话 Cookie；缺失或过期统一按未登录处理，不区分原因。"""
+    user = auth_service.resolve(session, request.cookies.get(SESSION_COOKIE))
+    if user is None:
+        raise UnauthorizedError()
+    return user

@@ -126,3 +126,9 @@ export interface QuestionDetail extends QuestionSummary {
   answer: string
   analysis: string
 }
+
+/** 登录状态：initialized 决定显示设置页还是登录页，username 为空表示未登录。 */
+export interface AuthStatus {
+  initialized: boolean
+  username: string | null
+}

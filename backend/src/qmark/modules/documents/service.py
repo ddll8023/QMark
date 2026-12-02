@@ -29,7 +29,7 @@ MAX_TREE_DEPTH = 32
 
 
 def _utcnow() -> datetime:
-    """与 SQLite CURRENT_TIMESTAMP 保持一致：写入无时区的 UTC 时间。"""
+    """写入无时区的 UTC 时间；会话时区已固定为 UTC，与库内默认值同源。"""
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 

@@ -44,8 +44,16 @@ export function messageOf(error: unknown, fallback: string): string {
 
 const BASE_URL = '/api'
 
+/** 登录态失效时广播，供根组件统一回落到登录页，避免每个调用点各自处理。 */
+function notifyUnauthorized(): void {
+  window.dispatchEvent(new CustomEvent('qmark:unauthorized'))
+}
+
 function mapHttpError(status: number, body?: ApiEnvelope<unknown>): AppError {
-  if (status === 401) return new AppError('登录状态已失效', { kind: 'unauthorized', status })
+  if (status === 401) {
+    notifyUnauthorized()
+    return new AppError('登录状态已失效', { kind: 'unauthorized', status })
+  }
   if (status === 403) return new AppError('没有访问权限', { kind: 'forbidden', status })
   if (status === 422) return new AppError(body?.message || '请求参数校验失败', { kind: 'validation', status })
   if (status >= 500) return new AppError('服务暂时不可用', { kind: 'server', status })

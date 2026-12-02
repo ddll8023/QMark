@@ -15,14 +15,15 @@
 
 ## config-and-db：配置与数据库会话（共享）
 
-统一配置数据库路径与请求级会话，业务模块不自行创建引擎或会话。
+统一配置数据库连接串与请求级会话，业务模块不自行创建引擎或会话。
 
 | 关键文件 | 共同职责 | 必要使用范围 |
 | :--- | :--- | :--- |
-| `backend/src/qmark/core/config.py` | 解析 `QMARK_DB_PATH`，未设置时给出默认数据库路径 | 需要确认数据文件位置或环境覆盖时 |
+| `backend/src/qmark/core/config.py` | 解析 `QMARK_DATABASE_URL`（必填，缺失即启动报错，不设默认值）与 `QMARK_COOKIE_SECURE` | 需要确认连接目标或环境覆盖时 |
 | `backend/src/qmark/db/base.py` | ORM 声明基类 `Base`，集中元数据 | 新增模型或建表时 |
-| `backend/src/qmark/db/session.py` | 引擎、会话工厂、`init_db()` 集中建表；开启 SQLite 外键 | 连接参数、建表或外键行为变更时 |
-| `backend/src/qmark/api/dependencies.py` | `get_db()` 每请求会话，退出时关闭 | 路由需要会话依赖时 |
+| `backend/src/qmark/db/session.py` | 引擎、会话工厂、`init_db()` 集中建表；连接池探活，会话时区固定 UTC | 连接参数、建表或时区行为变更时 |
+| `backend/src/qmark/api/dependencies.py` | `get_db()` 每请求会话，退出时关闭；`require_user` 校验会话 Cookie | 路由需要会话或登录校验时 |
+| `backend/src/qmark/modules/auth/` | 单账号口令哈希、会话签发与解析；`require_user` 的判定来源 | 登录流程、会话有效期或鉴权失败语义变更时 |
 
 所有业务模块通过 `get_db` 获取会话；Service 持有事务边界，辅助函数不自行提交或回滚。
 
@@ -54,7 +55,7 @@
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
 | `frontend/src/utils/markdown.ts` | 共享 Markdown 渲染配置：`createMarkdown()` 供正文追加块行号，`renderMarkdown()` 供题目等纯展示片段 | 公式、GFM 或渲染规则变更时 |
 
-`draft` 是编辑期内存副本，切换文档或分类前需经确认才丢弃；权威数据仍在 SQLite。
+`draft` 是编辑期内存副本，切换文档或分类前需经确认才丢弃；权威数据仍在数据库。
 
 ## dev-scripts：开发启动脚本（全局上下文）
 

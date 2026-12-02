@@ -38,6 +38,13 @@ class ConflictError(DomainError):
         super().__init__(public_message, code="conflict", status_code=409)
 
 
+class UnauthorizedError(DomainError):
+    """未登录、会话过期或口令错误。"""
+
+    def __init__(self, public_message: str = "登录状态已失效") -> None:
+        super().__init__(public_message, code="unauthorized", status_code=401)
+
+
 def success(data: Any = None, message: str = "ok") -> dict[str, Any]:
     """构造统一成功响应壳。"""
     return {"code": 0, "message": message, "data": data}

@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from qmark.db.base import Base
@@ -22,10 +23,15 @@ class Question(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
     type: Mapped[str] = mapped_column(String(24), nullable=False)
-    stem: Mapped[str] = mapped_column(Text, nullable=False)
-    options_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default="[]")
-    answer: Mapped[str] = mapped_column(Text, nullable=False)
-    analysis: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    stem: Mapped[str] = mapped_column(Text().with_variant(MEDIUMTEXT, "mysql"), nullable=False)
+    # MySQL 不允许 TEXT 列带字面量默认值，默认值只在 Python 侧给。
+    options_json: Mapped[str] = mapped_column(
+        Text().with_variant(MEDIUMTEXT, "mysql"), nullable=False, default="[]"
+    )
+    answer: Mapped[str] = mapped_column(Text().with_variant(MEDIUMTEXT, "mysql"), nullable=False)
+    analysis: Mapped[str] = mapped_column(
+        Text().with_variant(MEDIUMTEXT, "mysql"), nullable=False, default=""
+    )
     # 归档时间：关联文档全部进入回收站时写入，文档恢复后清空；非空即「归档待删除」。
     archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())

@@ -21,6 +21,7 @@
 | :--- | :--- |
 | 知识库笔记 | 已实现：多知识库、目录树（分组 + 文档）、Markdown 编辑与预览、章节大纲、拖拽排序、导入、回收站 |
 | 题库 | 已实现：题目 CRUD、知识库 / 文档 / 小标题三级筛选、表单录入（可粘贴 JSON 回填字段）、与文档小标题的双向关联与跳转、原文删除后自动归档待删除；不含复习调度 |
+| 访问控制 | 已实现：单账号初始化与登录，会话存服务端，除 `/api/auth/*` 与 `/health` 外全部要求登录；不开放注册、不支持找回密码 |
 | 书库 | 未开始，模型已定（书目 / 版本 / 单册三层） |
 
 已实现范围以 [设计基线](docs/DESIGN.md) 为准，本文不复制细节。
@@ -31,7 +32,7 @@
 | :--- | :--- |
 | 交互层 | Vue 3 + TypeScript + Vite |
 | 服务层 | FastAPI + SQLAlchemy 2 |
-| 存储层 | SQLite（单文件，无独立部署单元） |
+| 存储层 | MySQL（InnoDB、utf8mb4） |
 
 ## 运行
 
@@ -51,6 +52,8 @@ scripts/start-dev.cmd --frontend
 
 端口：API `28417`、Web `28418`。脚本不自动安装依赖，缺依赖时给出安装命令。
 
+后端启动前必须设置 `QMARK_DATABASE_URL`（无默认值，缺失即报错并打印示例）；本地连服务端库的隧道与连接串见下方「部署」的本地开发小节。
+
 ```bash
 # 手动启动
 cd backend && uv run uvicorn qmark.main:app --port 28417
@@ -60,7 +63,67 @@ cd frontend && npm run dev
 cd frontend && npm run type-check
 ```
 
-数据库默认位于 `backend/data/qmark.db`，可用 `QMARK_DB_PATH` 覆盖。启动时建表，不自动删库。
+## 部署
+
+### 服务端（阿里云 ECS 8.162.1.102，MySQL 与后端同机）
+
+与 `408web`、`videosearch` 同级，一项目一目录：
+
+| 对象 | 值 |
+| :--- | :--- |
+| 站点目录 | `/www/wwwroot/qmark` |
+| 后端目录 | `/www/wwwroot/qmark/backend` |
+| 前端站点 | 宝塔「HTML 项目」`8.162.1.102_7789`，root `/www/wwwroot/qmark/frontend/dist` |
+| 接口反代 | `:7789/api/` → `127.0.0.1:28417` |
+| 进程托管 | 宝塔「Python 项目」`qmark`，脚本 `/www/server/python_project/vhost/scripts/qmark_cmd.sh` |
+| 访问地址 | `http://8.162.1.102:7789` |
+
+建库与账号（服务器 MySQL 是 5.7，collation 用 `utf8mb4_general_ci`；8.0 才可用 `utf8mb4_0900_ai_ci`）：
+
+```sql
+CREATE DATABASE qmark CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+CREATE USER 'qmark'@'localhost' IDENTIFIED BY '<password>';
+GRANT ALL PRIVILEGES ON qmark.* TO 'qmark'@'localhost';
+```
+
+依赖安装：服务器系统 Python 为 3.11，不满足 `requires-python >= 3.13`，由 uv 自带解释器承担：
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+cd /www/wwwroot/qmark/backend
+uv python install 3.13
+uv sync
+```
+
+环境变量写在 `/etc/systemd/system/qmark.service`：
+
+```
+QMARK_DATABASE_URL=mysql+pymysql://qmark:<password>@127.0.0.1:3306/qmark?charset=utf8mb4
+QMARK_COOKIE_SECURE=false
+```
+
+**未启用 HTTPS 前 `QMARK_COOKIE_SECURE` 必须为 `false`**：为 `true` 时浏览器会丢弃 `Secure` Cookie，表现为登录成功后立刻回到登录页。换成 HTTPS 后再改 `true`。
+
+启动时按模型建表并确保暂存箱存在，不自动删库。首次打开页面时库中无账号，会进入「设置账号」：用户名 3–32 位（字母、数字、`_`、`-`），密码至少 8 位；创建后直接登录，此后只提供登录，不支持找回密码。
+
+QMark 在面板两处可见：「Python 项目」下的 `qmark` 与「HTML 项目」下的 `8.162.1.102_7789`，启停、日志与配置都在面板内操作。
+
+用 uv 建的虚拟环境默认只有 `pip3`、没有 `pip`，而宝塔准备 Python 项目时要求 `.venv/bin/pip` 存在，缺失会让准备阶段失败、项目起不来。部署后补一条软链：
+
+```bash
+ln -s pip3 /www/wwwroot/qmark/backend/.venv/bin/pip
+```
+
+### 本地开发（连服务端库）
+
+本机 3306 常被本地 MySQL 占用，隧道映射到 13306：
+
+```bash
+ssh -N -L 13306:127.0.0.1:3306 root@<server>
+export QMARK_DATABASE_URL='mysql+pymysql://qmark:<password>@127.0.0.1:13306/qmark?charset=utf8mb4'
+```
+
+`QMARK_DATABASE_URL` 是必填项：缺失时后端启动即报错并打印两种形态的示例，不提供默认值。
 
 ## 文档
 
