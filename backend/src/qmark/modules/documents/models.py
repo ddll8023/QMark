@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from qmark.db.base import Base
@@ -17,6 +17,10 @@ class Document(Base):
 
     parent_id 指向同分类的父文档，构成目录树；为空表示根层。sort_order 决定同级顺序。
     数据库不声明自引用外键约束，避免既有库加约束需重建；层级合法性由服务层校验。
+
+    is_group 标记目录里的分组节点：它与文档同表同层，只在导航里承担「再分一层」的作用，
+    content 恒为空、不派生摘要与字数、不进入编辑器。分组由文档行承载而非独立表，
+    使父级校验、上提与排序逻辑在分组与文档之间完全一致。
     """
 
     __tablename__ = "documents"
@@ -25,6 +29,7 @@ class Document(Base):
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), nullable=True)
     parent_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    is_group: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     headings_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")

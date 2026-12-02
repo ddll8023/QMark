@@ -124,89 +124,47 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-btn.danger-solid { background: var(--danger); color: #fff; border-color: transparent; }
 .qm-btn.danger-solid:hover:not(:disabled) { background: var(--danger); color: #fff; filter: brightness(1.06); }
 
-/* 分类栏 */
-.qm-cats-col {
-  width: 208px; flex: none; background: var(--sidebar-bg);
-  border-right: 1px solid var(--line); display: flex; flex-direction: column;
-  transition: width var(--dur) var(--ease);
-}
-.qm-cats-col.collapsed { width: 48px; }
-.qm-collapsed-rail { display: none; flex-direction: column; align-items: center; gap: var(--space-4); padding-top: var(--space-4); }
-.qm-cats-col.collapsed .qm-collapsed-rail { display: flex; }
-.qm-cats-col.collapsed .qm-panel-head,
-.qm-cats-col.collapsed .qm-scope-item,
-.qm-cats-col.collapsed .qm-cats { display: none; }
+/* 目录栏表头：返回、知识库名与右侧操作共处一行，范围名占满剩余宽度 */
 .qm-panel-head {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  display: flex; align-items: center; gap: var(--space-2);
   padding: var(--space-4) var(--space-4) var(--space-2);
   font-size: 11px; font-weight: 650; color: var(--text-3); letter-spacing: 0.04em;
 }
 .qm-panel-head button { border: 0; background: transparent; color: var(--text-2); font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: var(--radius-sm); }
 /* 栏头按钮在导入期间禁用，需显式给禁用态，否则点击无反馈。 */
 .qm-panel-head button:disabled { opacity: 0.42; cursor: not-allowed; }
-/* 栏头范围入口：与「＋ / ‹」共用按钮容器，需显式覆盖 15px 图标字号。 */
-.qm-panel-head button.qm-scope {
-  padding: 0; text-align: left; max-width: 100%;
-  font-size: 12px; font-weight: 650; letter-spacing: 0.04em; color: var(--text-2);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  transition: color var(--dur) var(--ease);
-}
-.qm-panel-head button.qm-scope:hover { color: var(--text); }
-.qm-panel-head button.qm-scope[aria-pressed="true"] { color: var(--accent); }
-/* 暂存箱范围项：与分类行同构（圆点 + 名称 + 选中底色），但不挂「⋯」，只承担筛选。 */
-.qm-scope-item {
-  display: flex; align-items: center; gap: var(--space-2);
-  margin: 0 var(--space-2) 2px; padding: 6px 8px;
-  border: 0; border-radius: 7px; background: transparent;
-  color: var(--text-2); font-size: 13px; text-align: left;
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-.qm-scope-item:hover:not(.active) { background: var(--surface-2); }
-.qm-scope-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.qm-scope-item .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); flex: none; }
-.qm-scope-item.active .dot { background: var(--accent); }
-.qm-scope-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qm-cat-sep { height: 1px; background: var(--line); margin: 0 var(--space-4) 6px; }
-.qm-cats { padding: 0 var(--space-2) var(--space-3); }
-.qm-cat {
-  display: flex; align-items: center; gap: var(--space-2); width: 100%;
-  padding: 6px 8px; border: 0; border-radius: 7px; background: transparent;
-  color: var(--text-2); font-size: 13px; text-align: left;
-}
-.qm-cat.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.qm-cat .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); flex: none; }
-.qm-cat.active .dot { background: var(--accent); }
-.qm-cat .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qm-cat-row { display: flex; align-items: center; gap: 2px; }
-.qm-cat-row .qm-cat { flex: 1; min-width: 0; }
-.qm-cat-row:hover .qm-cat:not(.active) { background: var(--surface-2); }
-.qm-cat-edit-btn {
-  flex: none; display: grid; place-items: center; width: 26px; height: 26px;
-  opacity: 0; border: 0; background: transparent; color: var(--text-3);
-  font-size: 15px; line-height: 1; padding: 0; border-radius: var(--radius-sm);
-  transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease);
-}
-.qm-cat-row:hover .qm-cat-edit-btn,
-.qm-cat-edit-btn:focus-visible { opacity: 1; }
-.qm-cat-edit-btn:hover { color: var(--text); background: var(--surface-2); }
-.qm-cat-empty { margin: var(--space-2) 0 0; padding: 0 8px; color: var(--text-3); font-size: 11px; line-height: 1.5; }
+/* 返回知识库列表：与「＋」同为图标按钮，单独收窄避免挤压知识库名 */
+.qm-back { flex: none; width: 20px; padding: 0 !important; font-size: 17px !important; color: var(--text-3) !important; }
+.qm-back:hover { color: var(--text) !important; background: var(--surface-2); }
 
-/* 列表栏 */
+/* 目录栏：知识库列表页选定后进入，与正文、大纲并列 */
 .qm-list-col {
-  width: 320px; flex: none; background: var(--sidebar-bg);
+  width: 272px; flex: none; background: var(--sidebar-bg);
   border-right: 1px solid var(--line); display: flex; flex-direction: column;
 }
 .qm-list-scope {
-  min-width: 0; font-size: 12px; color: var(--text-2); letter-spacing: 0;
+  flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: -0.01em;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* 目录栏表头：返回与知识库名成一组，右侧只留「＋」；计数并入标题语义后不再单独占位 */
+.qm-list-col .qm-panel-head { gap: 8px; padding: 12px 8px 8px 12px; }
 .qm-list-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
-.qm-list-count { margin-right: 4px; font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; font-weight: 500; }
-.qm-docs { flex: 1; overflow: auto; padding: 0 var(--space-2) var(--space-3); }
+.qm-docs { flex: 1; overflow: auto; padding: 0 8px var(--space-3); }
 .qm-doc-row { position: relative; padding-left: var(--indent, 0px); }
-/* 目录树：三角固定 16px 宽，与文档卡片的左缘对齐；每层缩进 16px，沿用大纲栏步长为可读性取值。 */
+/* 拖拽排序：蓝线表示同级插入位（前 / 后），整行描边表示「成为该节点的子项」；
+   拖动源半透明，避免被拖行与落点指示混淆。 */
+.qm-doc-row.is-dragging { opacity: 0.4; }
+.qm-doc-row[data-drop="before"]::before,
+.qm-doc-row[data-drop="after"]::after {
+  content: ""; position: absolute; left: 6px; right: 6px; height: 2px;
+  background: var(--accent); border-radius: 1px; z-index: 2; pointer-events: none;
+}
+.qm-doc-row[data-drop="before"]::before { top: -1px; }
+.qm-doc-row[data-drop="after"]::after { bottom: -1px; }
+.qm-doc-row[data-drop="inside"] .qm-doc { box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* 目录树：三角固定 15px 宽、按行高垂直居中；每层缩进 12px，三层后中文标题仍可读 */
 .qm-tree-tri {
-  position: absolute; left: calc(var(--indent, 0px) + 1px); top: 7px;
+  position: absolute; left: calc(var(--indent, 0px) + 1px); top: calc(50% - 11px);
   display: grid; place-items: center; width: 15px; height: 22px;
   border: 0; border-radius: 4px; background: transparent; color: var(--text-3);
   font-size: 9px; line-height: 1; padding: 0;
@@ -214,39 +172,104 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 .qm-tree-tri[aria-expanded="false"] { transform: rotate(-90deg); }
 .qm-tree-tri:not(.spacer):hover { background: var(--chip); color: var(--text); }
+/* 目录行：单行 27px。标题是主体，尾区只放字数或子项数，悬停时让位给「⋯」。 */
 .qm-doc {
-  display: block; width: 100%; text-align: left; border: 1px solid transparent; background: transparent;
-  padding: 8px 34px 8px 20px; border-radius: 7px; color: var(--text);
-  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 27px;
+  text-align: left; border: 1px solid transparent; background: transparent;
+  padding: 0 12px 0 18px; border-radius: 6px; color: var(--text);
+  transition: background var(--dur) var(--ease);
 }
 /* 悬停由行驱动：指针移到「⋯」时按钮已覆盖正文区，若仍用 .qm-doc:hover 背景会闪断。 */
 .qm-doc-row:hover .qm-doc:not(.active) { background: var(--surface-2); }
-.qm-doc.active { background: var(--surface); border-color: var(--line); box-shadow: var(--shadow); }
+/* 选中只用底色与字重：去掉蓝字与左条，避免「浅底 + 强调色文字 + 竖条」的默认组合 */
+.qm-doc.active { background: var(--accent-soft); }
+.qm-doc.active .qm-doc-title { color: var(--text); font-weight: 600; }
 .qm-doc-more {
-  position: absolute; top: 6px; right: 6px;
-  display: grid; place-items: center; width: 26px; height: 26px;
+  position: absolute; top: 50%; right: 2px; transform: translateY(-50%);
+  display: grid; place-items: center; width: 22px; height: 22px;
   border: 0; background: transparent; color: var(--text-3);
-  font-size: 15px; line-height: 1; padding: 0; border-radius: var(--radius-sm);
+  font-size: 14px; line-height: 1; padding: 0; border-radius: var(--radius-sm);
   opacity: 0;
-  transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
+  transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .qm-doc-row:hover .qm-doc-more,
 .qm-doc-more:focus-visible { opacity: 1; }
-.qm-doc-more:hover { background: var(--surface-2); color: var(--text); }
+/* 选中行本身已是浅底，再给「⋯」加悬停底色会出现一块白斑，只改文字色 */
+.qm-doc-more:hover { color: var(--text); }
 .qm-doc-title {
-  display: block; font-size: 12.5px; font-weight: 600; letter-spacing: -0.01em;
+  flex: 1; min-width: 0; display: block;
+  font-size: 12.5px; font-weight: 400; color: var(--text-2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.qm-doc-excerpt {
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  margin-top: 2px; color: var(--text-3); font-size: 11.5px; line-height: 1.5;
+/* 类型图标：12px、略高于文字但保持次要，让标题成为主体而非「图标列表」 */
+.qm-doc-kind { display: inline-flex; align-items: center; margin-right: 6px; color: var(--text-3); opacity: 0.7; vertical-align: -2px; }
+.qm-doc-kind svg { width: 12px; height: 12px; }
+/* 尾区：只放一段短信息（文档字数 / 分组子项数）；悬停时整体淡出，把行尾让给「⋯」。
+   时间不进侧栏——它比字数长，与「⋯」同处行尾必然互相压字，改只在正文头显示。 */
+.qm-doc-tail {
+  flex: none; font-size: 11px; color: var(--text-3);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: opacity var(--dur) var(--ease);
 }
-.qm-doc.active .qm-doc-excerpt { color: var(--text-2); }
-.qm-doc-meta {
-  display: flex; align-items: center; gap: 4px; margin-top: 4px;
-  font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums;
+.qm-doc-row:hover .qm-doc-tail { opacity: 0; }
+/* 分组：分节标签——无图标、小号、加宽字距，上下留白拉开节奏，与文档行不同构 */
+/* 分节留白刻意上下不对称：上方 10px 把分组与上一组内容分开，下方 4px 让它与自己的子项成组。
+   若上下等距（或下方为 0），分组会浮在两段之间、或与首个条目粘成一行。 */
+.qm-doc-row.is-group { margin-top: 10px; margin-bottom: 4px; }
+.qm-docs > .qm-doc-row.is-group:first-child { margin-top: 2px; }
+.qm-doc.is-group { min-height: 22px; gap: 4px; }
+.qm-doc.is-group .qm-doc-kind { display: none; }
+.qm-doc.is-group .qm-doc-title {
+  font-size: 10.5px; font-weight: 650; letter-spacing: 0.06em; color: var(--text-3);
 }
-.qm-doc-meta .sep { opacity: 0.55; }
+.qm-doc.is-group.active .qm-doc-title { color: var(--text); }
+.qm-doc.is-group .qm-doc-tail { font-size: 10px; }
+
+/* 知识库列表页：工作台的前置一层，卡片展示文档数与最近更新 */
+.qm-libs { flex: 1; min-width: 0; overflow: auto; }
+.qm-libs-inner { max-width: 960px; margin: 0 auto; padding: var(--space-8) var(--space-6) 80px; }
+.qm-libs-head { display: flex; align-items: center; gap: var(--space-3); }
+.qm-libs-head h1 { flex: 1; min-width: 0; margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+.qm-libs-count { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.qm-libs-sub { margin: var(--space-2) 0 var(--space-6); font-size: 12px; color: var(--text-3); line-height: 1.7; }
+.qm-lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: var(--space-3); }
+.qm-lib-card {
+  position: relative; display: flex; align-items: stretch;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.qm-lib-card:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
+.qm-lib-open {
+  display: flex; align-items: flex-start; gap: var(--space-3); flex: 1; min-width: 0;
+  padding: var(--space-4); border: 0; border-radius: inherit; background: transparent; text-align: left;
+}
+.qm-lib-mark {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 7px; background: var(--accent-soft); color: var(--accent);
+  font-size: 12px; font-weight: 650;
+}
+.qm-lib-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.qm-lib-name {
+  font-size: 13.5px; font-weight: 600; letter-spacing: -0.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.qm-lib-meta { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.qm-lib-meta .sep { margin: 0 2px; opacity: 0.55; }
+.qm-lib-more {
+  position: absolute; top: 8px; right: 8px;
+  display: grid; place-items: center; width: 22px; height: 22px;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-3);
+  font-size: 14px; line-height: 1; padding: 0; opacity: 0;
+  transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.qm-lib-card:hover .qm-lib-more,
+.qm-lib-more:focus-visible { opacity: 1; }
+.qm-lib-more:hover { color: var(--text); background: var(--surface-2); }
+.qm-lib-tag {
+  position: absolute; top: 10px; right: 10px; padding: 0 6px;
+  border: 1px solid var(--line); border-radius: var(--radius-pill);
+  font-size: 10px; color: var(--text-3);
+}
 
 /* 中栏 */
 .qm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); }
@@ -459,16 +482,17 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-main > .qm-empty { margin: auto; }
 
 @media (max-width: 1280px) {
-  .qm-list-col { width: 288px; }
+  .qm-list-col { width: 248px; }
   .qm-right { width: 264px; }
 }
 @media (max-width: 1080px) {
-  .qm-list-col { width: 264px; }
+  .qm-list-col { width: 232px; }
   .qm-canvas { padding: var(--space-5) var(--space-5) 70px; }
   .qm-doc-head { padding: var(--space-4) var(--space-5) var(--space-2); }
 }
 @media (max-width: 760px) {
-  .qm-list-col { width: 224px; }
+  .qm-list-col { width: 208px; }
   .qm-canvas { padding: var(--space-5) var(--space-4) 60px; }
+  .qm-libs-inner { padding: var(--space-6) var(--space-4) 60px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

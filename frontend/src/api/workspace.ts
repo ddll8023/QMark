@@ -19,14 +19,16 @@ export interface CategoryUpdatePayload {
 }
 
 export interface DocumentListQuery {
-  /** 按分类筛选；null 表示不按分类筛选，包含系统暂存箱在内的全部文档。 */
-  categoryId?: number | null
+  /** 目标知识库标识；列表页选定知识库后必然有值。 */
+  categoryId: number
 }
 
 export interface DocumentCreatePayload {
   category_id: number | null
   parent_id?: number | null
   sort_order?: number
+  /** 为真时创建目录分组：后端强制正文为空且不派生摘要。 */
+  is_group?: boolean
   title: string
   content: string
 }
@@ -38,6 +40,15 @@ export interface DocumentUpdatePayload {
   category_id?: number | null
   parent_id?: number | null
   sort_order?: number
+}
+
+export interface DocumentReorderPayload {
+  /** 被拖动或被移动的文档标识。 */
+  id: number
+  /** 目标父级；null 表示根层。 */
+  parent_id: number | null
+  /** 目标父级的完整同级顺序（含 id 自身），后端按此重写 sort_order。 */
+  ordered_ids: number[]
 }
 
 /* 分类 */
@@ -61,7 +72,7 @@ export function deleteCategory(id: number, signal?: AbortSignal): Promise<null> 
 /* 文档 */
 
 export function fetchDocuments(
-  { categoryId = null }: DocumentListQuery = {},
+  { categoryId }: DocumentListQuery,
   signal?: AbortSignal,
 ): Promise<DocumentSummary[]> {
   return post<DocumentSummary[]>('/documents/list', { category_id: categoryId }, { signal })
@@ -87,6 +98,10 @@ export function updateDocument(
 
 export function deleteDocument(id: number, signal?: AbortSignal): Promise<null> {
   return post<null>('/documents/delete', { id }, { signal })
+}
+
+export function reorderDocument(payload: DocumentReorderPayload, signal?: AbortSignal): Promise<null> {
+  return post<null>('/documents/reorder', payload, { signal })
 }
 
 export function restoreDocument(id: number, signal?: AbortSignal): Promise<DocumentDetail> {

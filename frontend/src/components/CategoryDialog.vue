@@ -59,7 +59,7 @@ function submit(): void {
         @submit.prevent="submit"
         @keydown.esc.stop="emit('close')"
       >
-        <h2 id="qm-cat-dialog-title">{{ props.category.id === null ? '新建分类' : '编辑分类' }}</h2>
+        <h2 id="qm-cat-dialog-title">{{ props.category.id === null ? '新建知识库' : '编辑知识库' }}</h2>
         <label class="qm-field">
           <span class="qm-field-label">名称</span>
           <input
@@ -67,8 +67,8 @@ function submit(): void {
             v-model="nameValue"
             class="qm-input"
             maxlength="100"
-            placeholder="分类名称"
-            aria-label="分类名称"
+            placeholder="知识库名称"
+            aria-label="知识库名称"
           />
         </label>
         <p v-if="props.error" class="qm-field-error" role="alert">{{ props.error }}</p>
@@ -79,7 +79,7 @@ function submit(): void {
             class="qm-btn danger"
             :disabled="props.saving"
             @click="emit('delete')"
-          >删除分类</button>
+          >删除知识库</button>
           <span class="qm-spacer"></span>
           <button type="button" class="qm-btn" @click="emit('close')">取消</button>
           <button type="submit" class="qm-btn primary" :disabled="props.saving || !nameValue.trim()">

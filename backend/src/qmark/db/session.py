@@ -67,3 +67,7 @@ def _ensure_document_columns() -> None:
             connection.execute(
                 text("ALTER TABLE documents ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0")
             )
+        if "is_group" not in columns:
+            connection.execute(
+                text("ALTER TABLE documents ADD COLUMN is_group BOOLEAN NOT NULL DEFAULT 0")
+            )

@@ -1,4 +1,4 @@
-"""文档接口：列表与 CRUD、回收站、批量导入；全部 POST，导入走 multipart 多文件。"""
+"""文档接口：列表与 CRUD、拖拽排序、回收站、批量导入；全部 POST，导入走 multipart 多文件。"""
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 from sqlalchemy.orm import Session
@@ -11,6 +11,7 @@ from qmark.modules.documents.schemas import (
     DocumentFilterRequest,
     DocumentIdRequest,
     DocumentIdsRequest,
+    DocumentReorderRequest,
     DocumentUpdateRequest,
 )
 
@@ -47,6 +48,15 @@ def update_document(
 ) -> dict[str, object]:
     """更新文档内容、标题、分类或目录位置（parent_id 与 sort_order）。"""
     return success(service.document_to_out(service.update_document(session, payload)).model_dump())
+
+
+@router.post("/reorder", summary="拖拽排序")
+def reorder_document(
+    payload: DocumentReorderRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """把文档挂到目标父级并按给定顺序重写同级 sort_order；目录已变化时拒绝。"""
+    service.reorder_document(session, payload.id, payload.parent_id, payload.ordered_ids)
+    return success()
 
 
 @router.post("/delete", summary="移入回收站")

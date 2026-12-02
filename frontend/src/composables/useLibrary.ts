@@ -1,4 +1,4 @@
-/** 知识库视图状态：分类与文档加载、目录树构建与层级移动、正文草稿与导入；文档请求持有序号以隔离竞态。 */
+/** 知识库视图状态：分类与文档加载、目录树构建、层级移动与拖拽重排、正文草稿与导入；文档请求持有序号以隔离竞态。 */
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 import { isAppError, messageOf } from '../api/client'
@@ -129,18 +129,18 @@ export function useLibrary() {
     }
   }
 
-  /** 删除分类；其下文档移入暂存箱，若删除的是当前分类则退回全部文档视图。 */
+  /** 删除分类；其下文档移入暂存箱，若删除的是当前知识库则退回列表页（由视图读 null 判断）。 */
   async function deleteCategory(id: number): Promise<boolean> {
     error.value = null
     try {
       await api.deleteCategory(id)
       await loadCategories()
       if (currentCategoryId.value === id) {
+        currentCategoryId.value = null
+        documents.value = []
         currentDocument.value = null
         draft.value = ''
         title.value = ''
-        await loadDocuments(null)
-        if (documents.value.length) await selectDocument(documents.value[0].id)
       }
       return true
     } catch (exc) {
@@ -172,7 +172,7 @@ export function useLibrary() {
           updated_at: data.updated_at,
         }
       }
-      await loadDocuments(currentCategoryId.value)
+      if (currentCategoryId.value !== null) await loadDocuments(currentCategoryId.value)
       return data
     } catch (exc) {
       error.value = messageOf(exc, '保存失败')
@@ -185,7 +185,7 @@ export function useLibrary() {
     error.value = null
     try {
       await api.deleteDocument(id)
-      await loadDocuments(currentCategoryId.value)
+      if (currentCategoryId.value !== null) await loadDocuments(currentCategoryId.value)
       if (currentDocument.value?.id === id) {
         currentDocument.value = null
         draft.value = ''
@@ -203,7 +203,7 @@ export function useLibrary() {
     error.value = null
     try {
       await api.restoreDocument(id)
-      await loadDocuments(currentCategoryId.value)
+      if (currentCategoryId.value !== null) await loadDocuments(currentCategoryId.value)
       return true
     } catch (exc) {
       error.value = messageOf(exc, '恢复失败')
@@ -211,8 +211,8 @@ export function useLibrary() {
     }
   }
 
-  /** 拉取列表：categoryId 为 null 表示不按分类筛选，暂存箱是真实分类按其 id 筛选。 */
-  async function loadDocuments(categoryId: number | null = null): Promise<void> {
+  /** 拉取列表：categoryId 为已打开的知识库标识，列表页不调用。 */
+  async function loadDocuments(categoryId: number): Promise<void> {
     const token = ++docToken
     status.value = 'loading'
     error.value = null
@@ -295,7 +295,7 @@ export function useLibrary() {
         title: '未命名文档',
         content: '',
       })
-      await loadDocuments(currentCategoryId.value)
+      if (currentCategoryId.value !== null) await loadDocuments(currentCategoryId.value)
       await selectDocument(data.id)
       return data
     } catch (exc) {
@@ -303,6 +303,35 @@ export function useLibrary() {
       return null
     } finally {
       saving.value = false
+    }
+  }
+
+  /** 新建目录分组：与文档同表同层，但没有正文，因此不选中、不进编辑器。 */
+  async function createGroup(parentId: number | null): Promise<DocumentDetail | null> {
+    const scope = currentCategoryId.value
+    if (scope === null) return null
+    error.value = null
+    try {
+      const siblings = documents.value.filter((item) => item.parent_id === parentId).length
+      const data = await api.createDocument({
+        category_id: scope,
+        parent_id: parentId,
+        sort_order: siblings,
+        is_group: true,
+        title: '新建分组',
+        content: '',
+      })
+      // 后端旧版本会忽略 is_group 并落成普通空文档，这里显式失败而不是留下一个看不出差别的空行。
+      if (!data.is_group) {
+        await loadDocuments(scope)
+        error.value = '分组未写入：服务端版本过旧，请重启后重试'
+        return null
+      }
+      await loadDocuments(scope)
+      return data
+    } catch (exc) {
+      error.value = messageOf(exc, '新建分组失败')
+      return null
     }
   }
 
@@ -320,7 +349,7 @@ export function useLibrary() {
         title: '未命名文档',
         content: '',
       })
-      await loadDocuments(currentCategoryId.value)
+      if (currentCategoryId.value !== null) await loadDocuments(currentCategoryId.value)
       await selectDocument(data.id)
       return data
     } catch (exc) {
@@ -346,7 +375,27 @@ export function useLibrary() {
     error.value = null
     try {
       await api.updateDocument({ id, parent_id: parentId, sort_order: target.sort_order + 1 })
-      await loadDocuments(currentCategoryId.value)
+      if (currentCategoryId.value !== null) await loadDocuments(currentCategoryId.value)
+      return true
+    } catch (exc) {
+      error.value = messageOf(exc, '移动失败')
+      return false
+    }
+  }
+
+  /**
+   * 拖拽排序：一次提交「目标父级 + 完整同级顺序」，由后端在一个事务里重写 sort_order。
+   * 失败只提示错误并保留原顺序，不做乐观更新——目录顺序错乱比慢一拍更糟。
+   */
+  async function reorderDocument(
+    id: number,
+    parentId: number | null,
+    orderedIds: number[],
+  ): Promise<boolean> {
+    error.value = null
+    try {
+      await api.reorderDocument({ id, parent_id: parentId, ordered_ids: orderedIds })
+      if (currentCategoryId.value !== null) await loadDocuments(currentCategoryId.value)
       return true
     } catch (exc) {
       error.value = messageOf(exc, '移动失败')
@@ -366,7 +415,7 @@ export function useLibrary() {
     try {
       await api.updateDocument({ id: current.id, sort_order: neighbor.sort_order })
       await api.updateDocument({ id: neighbor.id, sort_order: current.sort_order })
-      await loadDocuments(currentCategoryId.value)
+      if (currentCategoryId.value !== null) await loadDocuments(currentCategoryId.value)
       return true
     } catch (exc) {
       error.value = messageOf(exc, '排序失败')
@@ -392,7 +441,7 @@ export function useLibrary() {
         skipped: [...ignored, ...data.skipped],
         failed: data.failed,
       }
-      await loadDocuments(currentCategoryId.value)
+      if (currentCategoryId.value !== null) await loadDocuments(currentCategoryId.value)
       const first = result.imported[0]
       if (first) await selectDocument(first.id)
       return result
@@ -438,8 +487,10 @@ export function useLibrary() {
     deleteDocument,
     restoreDocument,
     createNewDocument,
+    createGroup,
     createChildDocument,
     moveDocument,
+    reorderDocument,
     shiftDocument,
     importFiles,
   }

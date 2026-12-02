@@ -1,17 +1,17 @@
-<!-- 知识库视图：分类栏、目录树栏、正文与大纲四段布局，切换文档前拦截未保存改动。 -->
+<!-- 知识库视图：知识库列表页与目录工作台两态；选定知识库后进入「目录 + 正文 + 大纲」，切换文档前拦截未保存改动。 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import CategoryDialog from '../components/CategoryDialog.vue'
 import type { CategoryDraft } from '../components/CategoryDialog.vue'
-import CategoryPanel from '../components/CategoryPanel.vue'
 import ContextMenu from '../components/ContextMenu.vue'
 import type { ContextMenuItem } from '../components/ContextMenu.vue'
 import DocumentDialog from '../components/DocumentDialog.vue'
-import type { DocumentMetaDraft, DocumentMoveDraft } from '../components/DocumentDialog.vue'
+import type { DocumentDialogTarget, DocumentMetaDraft, DocumentMoveDraft } from '../components/DocumentDialog.vue'
 import DocumentEditor from '../components/DocumentEditor.vue'
 import DocumentList from '../components/DocumentList.vue'
+import LibraryListView from '../components/LibraryListView.vue'
 import OutlinePanel from '../components/OutlinePanel.vue'
-import type { Category, DocumentSummary, ImportResult } from '../api/types'
+import type { Category, ImportResult } from '../api/types'
 import { requestConfirm } from '../composables/useConfirm'
 import { useFileDrop } from '../composables/useFileDrop'
 import { pushToast } from '../composables/useToast'
@@ -43,6 +43,12 @@ const folderInput = ref<HTMLInputElement | null>(null)
 /** 导入来源：单次多选文件，或整个笔记目录。 */
 type ImportSource = 'files' | 'folder'
 
+/** 已打开的知识库标识跨刷新保留；列表页与工作台由它是否为空区分。 */
+const OPEN_KEY = 'qmark.openCategory'
+
+/** currentCategoryId 为 null 即处于知识库列表页。 */
+const viewing = computed<boolean>(() => currentCategoryId.value !== null)
+
 type MenuKind = 'document' | 'category' | 'create'
 
 /** 右键菜单状态：kind 决定菜单项，doc / category 分别承载被操作对象。 */
@@ -51,14 +57,16 @@ const menuState = reactive({
   x: 0,
   y: 0,
   kind: null as MenuKind | null,
-  doc: null as DocumentSummary | null,
+  doc: null as DocumentDialogTarget | null,
   category: null as Category | null,
 })
 
 const menuItems = computed<ContextMenuItem[]>(() => {
   if (menuState.kind === 'document') {
+    const isGroup = menuState.doc?.is_group === true
     return [
       { key: 'edit', label: '编辑…' },
+      { key: 'new-group', label: '新建子分组' },
       { key: 'new-child', label: '新建子文档' },
       { key: 'move-sibling', label: '移动到同级…' },
       { key: 'move-child', label: '移动到子级…' },
@@ -66,19 +74,20 @@ const menuItems = computed<ContextMenuItem[]>(() => {
       { key: 'move-up', label: '上移' },
       { key: 'move-down', label: '下移' },
       { separator: true },
-      { key: 'delete', label: '删除', danger: true },
+      { key: 'delete', label: isGroup ? '删除分组' : '删除', danger: true },
     ]
   }
   if (menuState.kind === 'category') {
     return [
       { key: 'edit', label: '编辑…' },
       { separator: true },
-      { key: 'delete', label: '删除分类', danger: true },
+      { key: 'delete', label: '删除知识库', danger: true },
     ]
   }
   if (menuState.kind === 'create') {
     return [
       { key: 'create-document', label: '新建文档' },
+      { key: 'create-group', label: '新建分组' },
       { separator: true },
       { key: 'import-files', label: '导入 Markdown…' },
       { key: 'import-folder', label: '导入文件夹…' },
@@ -87,43 +96,65 @@ const menuItems = computed<ContextMenuItem[]>(() => {
   return []
 })
 
-const docDialog = ref<DocumentSummary | null>(null)
+const docDialog = ref<DocumentDialogTarget | null>(null)
 const moveMode = ref(false)
 const categoryDialog = ref<CategoryDraft | null>(null)
 const dialogSaving = ref(false)
 const docDialogError = ref<string | null>(null)
 const categoryDialogError = ref<string | null>(null)
 
-// 窄屏只做自动收起，展开交给用户操作，避免拖动窗口时面板反复开合。分类保持在 900px 以上常驻，
-// 保证「分类 / 列表 / 正文」三栏在常见笔记本宽度下同时可见。
-const CAT_COLLAPSE_AT = 900
+// 大纲在 < 1280px 默认收起；列表页不使用大纲状态。
 const OUTLINE_HIDE_AT = 1280
-const catCollapsed = ref(window.innerWidth < CAT_COLLAPSE_AT)
 const outlineOpen = ref(window.innerWidth >= OUTLINE_HIDE_AT)
 
 const listScope = computed<string>(() => {
-  if (currentCategoryId.value === null) return '全部文档'
-  return categories.value.find((item) => item.id === currentCategoryId.value)?.name || '暂存箱'
+  if (currentCategoryId.value === null) return '知识库'
+  return categories.value.find((item) => item.id === currentCategoryId.value)?.name || '知识库'
 })
 
-/** 空态按范围改措辞：「该分类下」不适用于「全部文档」范围。 */
-const listEmptyHint = computed<string>(() => {
-  if (currentCategoryId.value === null) return '还没有文档，可将 .md 文件拖入导入'
-  return '该分类下暂无文档，可将 .md 文件拖入导入'
-})
+const listEmptyHint = computed<string>(() =>
+  currentCategoryId.value === null
+    ? '还没有文档，可将 .md 文件拖入导入'
+    : '该知识库下暂无文档，可将 .md 文件拖入导入',
+)
 
 const saveLabel = computed<string>(() => {
   if (saving.value) return '保存中…'
   return dirty.value ? '有未保存修改' : '已保存'
 })
 
+function rememberCategory(id: number): void {
+  try {
+    localStorage.setItem(OPEN_KEY, String(id))
+  } catch {
+    // 存储不可用时只影响下次启动的落点
+  }
+}
+
+function forgetCategory(): void {
+  try {
+    localStorage.removeItem(OPEN_KEY)
+  } catch {
+    // 同上
+  }
+}
+
+/** 首屏：拉分类后回到上次打开的知识库；失效或未记录时停在列表页。 */
 async function loadInitial(): Promise<void> {
   await lib.loadCategories()
-  await lib.loadDocuments()
+  let saved: number | null = null
+  try {
+    const raw = Number(localStorage.getItem(OPEN_KEY))
+    saved = Number.isFinite(raw) && raw > 0 ? raw : null
+  } catch {
+    saved = null
+  }
+  if (saved === null || !categories.value.some((item) => item.id === saved)) return
+  await lib.loadDocuments(saved)
   if (documents.value.length) await lib.selectDocument(documents.value[0].id)
 }
 
-/** 切换文档或分类前，若存在未保存改动则先询问。 */
+/** 切换文档或知识库前，若存在未保存改动则先询问。 */
 async function guardDiscard(): Promise<boolean> {
   if (!dirty.value) return true
   return requestConfirm({
@@ -140,18 +171,29 @@ async function pickDocument(id: number): Promise<void> {
   await lib.selectDocument(id)
 }
 
-/** 换范围或分类时清空正文区，避免旧文档残留在新列表下。 */
+/** 换知识库或回到列表页时清空正文区，避免旧文档残留在新目录下。 */
 function clearEditor(): void {
   currentDocument.value = null
   draft.value = ''
   title.value = ''
 }
 
-async function pickCategory(id: number | null): Promise<void> {
+/** 进入某个知识库：加载其目录并选中首篇文档。 */
+async function openCategory(id: number): Promise<void> {
   if (!(await guardDiscard())) return
   clearEditor()
+  rememberCategory(id)
   await lib.loadDocuments(id)
   if (documents.value.length) await lib.selectDocument(documents.value[0].id)
+}
+
+/** 回到知识库列表页：清空目录与正文，列表页不保留打开状态。 */
+async function goBackToList(): Promise<void> {
+  if (!(await guardDiscard())) return
+  forgetCategory()
+  clearEditor()
+  documents.value = []
+  currentCategoryId.value = null
 }
 
 async function save(): Promise<void> {
@@ -159,29 +201,31 @@ async function save(): Promise<void> {
   if (ok) pushToast({ message: '已保存', duration: 2200 })
 }
 
-/** 删除分类：其下文档移入暂存箱；若删的是当前分类且正文有改动，需再确认放弃。 */
+/** 删除知识库：其下文档移入暂存箱；删除当前知识库时由 store 置空范围，视图退回列表页。 */
 async function removeCategory(id: number): Promise<boolean> {
   const target = categories.value.find((item) => item.id === id)
   const confirmed = await requestConfirm({
-    title: `删除分类「${target?.name || ''}」？`,
-    description: '该分类下的文档会移入暂存箱，文档本身不删除；分类无法恢复。',
-    confirmLabel: '删除分类',
+    title: `删除知识库「${target?.name || ''}」？`,
+    description: '该知识库下的文档会移入暂存箱，文档本身不删除；知识库无法恢复。',
+    confirmLabel: '删除知识库',
     danger: true,
   })
   if (!confirmed) return false
   if (currentCategoryId.value === id && dirty.value) {
     const discard = await requestConfirm({
       title: '同时放弃未保存的修改？',
-      description: `「${title.value}」的改动会随视图切回「全部文档」而丢失。`,
+      description: `「${title.value}」的改动会随视图退回列表页而丢失。`,
       confirmLabel: '放弃修改',
       danger: true,
     })
     if (!discard) return false
   }
-  return lib.deleteCategory(id)
+  const ok = await lib.deleteCategory(id)
+  if (ok) forgetCategory()
+  return ok
 }
 
-function openDocumentMenu(doc: DocumentSummary, event: MouseEvent): void {
+function openDocumentMenu(doc: DocumentDialogTarget, event: MouseEvent): void {
   menuState.open = true
   menuState.kind = 'document'
   menuState.doc = doc
@@ -223,6 +267,7 @@ function onMenuSelect(key: string): void {
   closeMenu()
   if (kind === 'create') {
     if (key === 'create-document') createDocument()
+    else if (key === 'create-group') createGroup(null)
     else if (key === 'import-files') triggerImport('files')
     else if (key === 'import-folder') triggerImport('folder')
     return
@@ -230,6 +275,10 @@ function onMenuSelect(key: string): void {
   if (key === 'edit') {
     if (kind === 'document' && doc) openDocumentDialog(doc)
     else if (kind === 'category' && category) openCategoryDialog(category)
+    return
+  }
+  if (key === 'new-group') {
+    if (kind === 'document' && doc) createGroup(doc.id)
     return
   }
   if (key === 'new-child') {
@@ -250,13 +299,13 @@ function onMenuSelect(key: string): void {
   }
 }
 
-function openDocumentDialog(doc: DocumentSummary): void {
+function openDocumentDialog(doc: DocumentDialogTarget): void {
   docDialogError.value = null
   moveMode.value = false
   docDialog.value = doc
 }
 
-function openMoveDialog(doc: DocumentSummary, position: 'sibling' | 'child'): void {
+function openMoveDialog(doc: DocumentDialogTarget, position: 'sibling' | 'child'): void {
   docDialogError.value = null
   moveMode.value = true
   docDialog.value = doc
@@ -268,9 +317,22 @@ async function createChild(parentId: number): Promise<void> {
   if (created) mode.value = 'edit'
 }
 
+/** 新建分组后直接打开属性弹窗改名，避免留下一个「新建分组」占位。 */
+async function createGroup(parentId: number | null): Promise<void> {
+  if (!(await guardDiscard())) return
+  const created = await lib.createGroup(parentId)
+  if (!created) return
+  openDocumentDialog(created)
+}
+
 async function shiftDocument(id: number, direction: -1 | 1): Promise<void> {
   if (!(await guardDiscard())) return
   await lib.shiftDocument(id, direction)
+}
+
+/** 拖拽排序：一次提交目标父级与完整同级顺序，后端事务内重写 sort_order。 */
+async function handleReorder(payload: { id: number; parentId: number | null; orderedIds: number[] }): Promise<void> {
+  await lib.reorderDocument(payload.id, payload.parentId, payload.orderedIds)
 }
 
 function openCategoryDialog(category: Category): void {
@@ -304,7 +366,7 @@ async function deleteCategoryFromDialog(): Promise<void> {
   await removeCategory(target.id)
 }
 
-/** 保存文档属性：标题、分类与上级文档一次提交，移出当前分类时清空正文区。 */
+/** 保存文档属性：标题、分类与上级文档一次提交，移出当前目录时清空正文区。 */
 async function submitDocumentDialog(payload: DocumentMetaDraft): Promise<void> {
   const target = docDialog.value
   if (!target) return
@@ -313,7 +375,7 @@ async function submitDocumentDialog(payload: DocumentMetaDraft): Promise<void> {
   if (leavingScope && isCurrent && dirty.value) {
     const discard = await requestConfirm({
       title: '放弃未保存的修改？',
-      description: '文档移动后会离开当前分类，编辑器里未保存的改动将丢失。',
+      description: '文档移动后会离开当前知识库，编辑器里未保存的改动将丢失。',
       confirmLabel: '放弃修改',
       danger: true,
     })
@@ -335,7 +397,7 @@ async function submitDocumentDialog(payload: DocumentMetaDraft): Promise<void> {
     title.value = data.title
   }
   docDialog.value = null
-  pushToast({ message: '文档已更新', duration: 1800 })
+  pushToast({ message: target.is_group ? '分组已更新' : '文档已更新', duration: 1800 })
 }
 
 /** 移动文档：目标与位置由弹窗选定，成功后重拉目录。 */
@@ -360,11 +422,15 @@ async function submitMoveDialog({ targetId, position }: DocumentMoveDraft): Prom
     return
   }
   docDialog.value = null
-  pushToast({ message: '文档已移动', duration: 1800 })
+  pushToast({ message: '已移动', duration: 1800 })
 }
 
-/** 软删除文档：可撤销，因此不弹确认；当前文档有未保存改动时先确认放弃。 */
-async function removeDocument(doc: DocumentSummary): Promise<void> {
+/**
+ * 删除文档或分组：一律先确认，确认后仍是软删并保留轻提示「撤销」。
+ * 带子项的删除有额外代价——子节点会上提到上一级，撤销只恢复该节点本身、不会放回它们，
+ * 文案里必须写明，避免用户把「撤销」理解成完整回滚。
+ */
+async function removeDocument(doc: DocumentDialogTarget): Promise<void> {
   const isCurrent = currentDocument.value?.id === doc.id
   if (isCurrent && dirty.value) {
     const discard = await requestConfirm({
@@ -375,11 +441,26 @@ async function removeDocument(doc: DocumentSummary): Promise<void> {
     })
     if (!discard) return
   }
+  const childCount = documents.value.find((item) => item.id === doc.id)?.child_count ?? 0
+  const parts: string[] = []
+  if (childCount > 0) {
+    parts.push(`其中 ${childCount} 个项目会上提到上一级，撤销只恢复${doc.is_group ? '分组' : '文档'}本身，不会放回它们。`)
+  } else {
+    parts.push(doc.is_group ? '分组会被删掉，分组本身不承载正文。' : '文档会移入回收站。')
+  }
+  if (childCount === 0) parts.push('确认后仍可从轻提示撤销。')
+  const confirmed = await requestConfirm({
+    title: doc.is_group ? `删除分组「${doc.title}」？` : `删除「${doc.title}」？`,
+    description: parts.join(''),
+    confirmLabel: doc.is_group ? '删除分组' : '删除',
+    danger: true,
+  })
+  if (!confirmed) return
   const ok = await lib.deleteDocument(doc.id)
   if (!ok) return
   docDialog.value = null
   pushToast({
-    message: `已移入回收站「${doc.title}」`,
+    message: doc.is_group ? `已删除分组「${doc.title}」` : `已移入回收站「${doc.title}」`,
     actionLabel: '撤销',
     duration: 6000,
     onAction: () => {
@@ -446,7 +527,7 @@ async function onFileChange(event: Event, source: ImportSource): Promise<void> {
   await runImport(files)
 }
 
-// 落点限定在文档区（列表 + 正文 + 大纲），分类栏不参与拖放。
+// 落点限定在文档区（目录 + 正文 + 大纲），列表页不参与拖放。
 const docsArea = ref<HTMLElement | null>(null)
 const { dragging: dropActive } = useFileDrop({
   target: docsArea,
@@ -482,11 +563,9 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
   event.returnValue = ''
 }
 
-/** 窗口变窄时收起侧栏与大纲；变宽不自动展开，尊重用户的显式开关。 */
+/** 窗口变窄时收起大纲；变宽不自动展开，尊重用户的显式开关。 */
 function onResize(): void {
-  const width = window.innerWidth
-  if (width < CAT_COLLAPSE_AT) catCollapsed.value = true
-  if (width < OUTLINE_HIDE_AT) outlineOpen.value = false
+  if (window.innerWidth < OUTLINE_HIDE_AT) outlineOpen.value = false
 }
 
 onMounted(() => {
@@ -507,27 +586,30 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="qm-workspace">
-    <CategoryPanel
+    <!-- 列表页：先选知识库；进入后由 currentCategoryId 决定渲染工作台。 -->
+    <LibraryListView
+      v-if="!viewing"
       :categories="categories"
-      :current-category-id="currentCategoryId"
-      :collapsed="catCollapsed"
-      @select-category="pickCategory"
-      @toggle-collapse="catCollapsed = !catCollapsed"
-      @create-category="openCreateCategory"
+      :busy="importing"
+      @open="openCategory"
+      @create="openCreateCategory"
       @context-menu="(payload) => openCategoryMenu(payload.category, payload.event)"
     />
 
-    <!-- 文档区：列表、正文与大纲同一容器，拖拽遮罩只覆盖这里，分类导航不受影响。 -->
-    <div ref="docsArea" class="qm-docs-area">
+    <!-- 工作台：目录、正文与大纲同一容器，拖拽遮罩只覆盖这里。 -->
+    <div v-else ref="docsArea" class="qm-docs-area">
       <DocumentList
         :tree="tree"
         :current-document-id="currentDocument?.id ?? null"
         :category-name="listScope"
         :empty-hint="listEmptyHint"
         :busy="importing"
+        backable
         @select-document="pickDocument"
         @create-menu="openCreateMenu"
         @context-menu="(payload) => openDocumentMenu(payload.doc, payload.event)"
+        @reorder="handleReorder"
+        @back="goBackToList"
       />
 
       <main class="qm-main">
@@ -545,7 +627,7 @@ onBeforeUnmount(() => {
           <input ref="folderInput" type="file" multiple class="qm-sr-only" aria-label="选择笔记文件夹" @change="onFileChange($event, 'folder')" />
         </div>
 
-        <!-- 文档头只在编辑态出现：预览以正文为主，标题已在左侧列表可见。 -->
+        <!-- 文档头只在编辑态出现：预览以正文为主，标题已在左侧目录可见。 -->
         <div v-if="currentDocument && mode === 'edit'" class="qm-doc-head">
           <input v-model="title" class="qm-doc-title-input" aria-label="文档标题" spellcheck="false" />
           <p class="qm-doc-meta">

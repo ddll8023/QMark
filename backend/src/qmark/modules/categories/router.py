@@ -18,8 +18,22 @@ router = APIRouter(prefix="/categories", tags=["categories"])
 
 @router.post("/list", summary="分类列表")
 def list_categories(session: Session = Depends(get_db)) -> dict[str, object]:
-    """返回全部分类。"""
-    return success([CategoryOut.model_validate(item) for item in service.list_categories(session)])
+    """返回全部分类，附带文档数与最近更新时间，供知识库列表页展示卡片。"""
+    return success(
+        [
+            CategoryOut(
+                id=category.id,
+                name=category.name,
+                sort_order=category.sort_order,
+                is_system=category.is_system,
+                created_at=category.created_at,
+                updated_at=category.updated_at,
+                doc_count=doc_count,
+                last_updated_at=last_updated_at,
+            )
+            for category, doc_count, last_updated_at in service.list_category_stats(session)
+        ]
+    )
 
 
 @router.post("/create", summary="新建分类")

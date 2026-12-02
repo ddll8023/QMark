@@ -1,4 +1,4 @@
-"""文档业务用例：CRUD、批量导入、目录树层级、章节大纲同步与回收站。"""
+"""文档业务用例：CRUD、批量导入、目录树层级与同级重排、章节大纲同步与回收站。"""
 
 from collections import Counter
 from datetime import datetime, timezone
@@ -40,6 +40,7 @@ def _to_out(document: Document) -> DocumentOut:
         category_id=document.category_id,
         parent_id=document.parent_id,
         sort_order=document.sort_order,
+        is_group=document.is_group,
         title=document.title,
         content=document.content,
         excerpt=document.excerpt,
@@ -60,6 +61,7 @@ def _to_summary(document: Document, category_name: str | None, child_count: int)
         parent_id=document.parent_id,
         sort_order=document.sort_order,
         child_count=child_count,
+        is_group=document.is_group,
         title=document.title,
         excerpt=document.excerpt,
         word_count=document.word_count,
@@ -145,20 +147,29 @@ def get_document(session: Session, document_id: int) -> Document:
 
 
 def create_document(session: Session, payload: DocumentCreateRequest) -> Document:
-    """新建文档并同步大纲；parent_id 指定同分类的父文档。"""
+    """新建文档并同步大纲；parent_id 指定同分类的父文档。
+
+    分组（is_group）是导航容器：正文强制为空且不派生摘要与字数，
+    避免出现「0 字的文档却有摘要」这类不一致状态。
+    """
     with session.begin():
         category_id = _resolve_category(session, payload.category_id)
         parent_id = _validate_parent(session, category_id, payload.parent_id)
-        content, headings = outline.normalize(payload.content)
+        if payload.is_group:
+            content, headings = "", []
+        else:
+            content, headings = outline.normalize(payload.content)
         document = Document(
             category_id=category_id,
             parent_id=parent_id,
             sort_order=payload.sort_order,
+            is_group=payload.is_group,
             title=payload.title,
             content=content,
             headings_json=outline.to_json(headings),
         )
-        _apply_derived(document, content)
+        if not payload.is_group:
+            _apply_derived(document, content)
         session.add(document)
     return document
 
@@ -169,6 +180,8 @@ def update_document(session: Session, payload: DocumentUpdateRequest) -> Documen
         document = session.get(Document, payload.id)
         if document is None:
             raise NotFoundError("文档不存在")
+        if document.is_group and payload.content is not None:
+            raise DomainError("分组不承载正文")
         fields = payload.model_fields_set
         category_id = document.category_id
         if "category_id" in fields:
@@ -196,6 +209,48 @@ def _promote_children(session: Session, document_id: int, target_parent_id: int 
     session.execute(
         update(Document).where(Document.parent_id == document_id).values(parent_id=target_parent_id)
     )
+
+
+def reorder_document(
+    session: Session,
+    document_id: int,
+    parent_id: int | None,
+    ordered_ids: list[int],
+) -> None:
+    """把文档挂到目标父级下，并按 ordered_ids 重写同级 sort_order。
+
+    一次事务内完成「改父级 + 整段重排」，避免前端循环调用 update 时出现
+    写了一半的中间态。ordered_ids 必须与目标父级当前的全部子项集合一致，
+    否则说明目录已被其他操作改动，直接拒绝让前端刷新，而不是按残缺顺序落库。
+    """
+    with session.begin():
+        document = session.get(Document, document_id)
+        if document is None:
+            raise NotFoundError("文档不存在")
+        category_id = document.category_id
+        if category_id is None:
+            raise DomainError("文档缺少知识库归属")
+        target_parent = _validate_parent(session, category_id, parent_id, document.id)
+        if document.parent_id != target_parent:
+            document.parent_id = target_parent
+            # 改父级后立即落库，下面的同级查询才能把本文档算进去。
+            session.flush()
+        condition = (
+            Document.parent_id.is_(None) if target_parent is None else Document.parent_id == target_parent
+        )
+        siblings = session.scalars(
+            select(Document).where(
+                Document.category_id == category_id,
+                Document.deleted_at.is_(None),
+                condition,
+            )
+        ).all()
+        expected = {item.id for item in siblings}
+        if expected != set(ordered_ids) or len(ordered_ids) != len(expected):
+            raise DomainError("目录已变化，请刷新后重试")
+        by_id = {item.id: item for item in siblings}
+        for index, item_id in enumerate(ordered_ids):
+            by_id[item_id].sort_order = index
 
 
 def delete_document(session: Session, document_id: int) -> None:

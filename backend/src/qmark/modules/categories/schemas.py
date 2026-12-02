@@ -27,7 +27,7 @@ class CategoryIdRequest(BaseModel):
 
 
 class CategoryOut(BaseModel):
-    """分类响应模型。"""
+    """分类响应模型；doc_count 与 last_updated_at 为列表页展示用的聚合值。"""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -37,3 +37,7 @@ class CategoryOut(BaseModel):
     is_system: bool
     created_at: datetime
     updated_at: datetime
+    # 未删除的文档数（不含分组节点），首页卡片与列表页共用。
+    doc_count: int = 0
+    # 该分类下文档的最近更新时间；空分类为 None。
+    last_updated_at: datetime | None = None

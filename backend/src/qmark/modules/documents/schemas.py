@@ -18,11 +18,12 @@ class HeadingOut(BaseModel):
 
 
 class DocumentCreateRequest(BaseModel):
-    """新建文档请求，parent_id 指定同分类的父文档。"""
+    """新建文档请求，parent_id 指定同分类的父文档；is_group 为真时创建目录分组。"""
 
     category_id: int | None = None
     parent_id: int | None = None
     sort_order: int = 0
+    is_group: bool = False
     title: str = Field(min_length=1, max_length=200)
     content: str = ""
 
@@ -42,6 +43,15 @@ class DocumentIdRequest(BaseModel):
     """按标识定位文档。"""
 
     id: int
+
+
+class DocumentReorderRequest(BaseModel):
+    """拖拽排序请求：把 id 挂到 parent_id 下，并按 ordered_ids 的顺序重写同级 sort_order。"""
+
+    id: int
+    parent_id: int | None = None
+    # 目标父级的完整同级顺序（含被移动文档自身），由前端按当前树顺序算出。
+    ordered_ids: list[int] = Field(min_length=1)
 
 
 class DocumentIdsRequest(BaseModel):
@@ -68,6 +78,7 @@ class DocumentSummary(BaseModel):
     parent_id: int | None
     sort_order: int
     child_count: int
+    is_group: bool
     title: str
     excerpt: str
     word_count: int
@@ -108,6 +119,7 @@ class DocumentOut(BaseModel):
     category_id: int
     parent_id: int | None
     sort_order: int
+    is_group: bool
     title: str
     content: str
     excerpt: str

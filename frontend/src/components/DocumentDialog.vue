@@ -1,5 +1,14 @@
 <!-- 文档属性弹窗：编辑标题、分类与上级文档，或以移动模式选择目标文档与层级位置；左下为删除入口。 -->
 <script lang="ts">
+/** 弹窗只依赖这几个字段，DocumentSummary 与 DocumentDetail 都满足。 */
+export interface DocumentDialogTarget {
+  id: number
+  title: string
+  category_id: number
+  parent_id: number | null
+  is_group: boolean
+}
+
 /** 提交给父级的字段：标题已 trim，分类必选（系统暂存箱可作为归属）。 */
 export interface DocumentMetaDraft {
   title: string
@@ -20,7 +29,7 @@ import type { Category, DocumentSummary } from '../api/types'
 
 const props = withDefaults(
   defineProps<{
-    document?: DocumentSummary | null
+    document?: DocumentDialogTarget | null
     categories?: Category[]
     /** 同范围的文档，作为移动目标与上级文档的候选项。 */
     candidates?: DocumentSummary[]
@@ -93,7 +102,7 @@ function submit(): void {
         @submit.prevent="submit"
         @keydown.esc.stop="emit('close')"
       >
-        <h2 id="qm-doc-dialog-title">{{ props.moveMode ? '移动文档' : '文档属性' }}</h2>
+        <h2 id="qm-doc-dialog-title">{{ props.moveMode ? '移动' : props.document.is_group ? '分组属性' : '文档属性' }}</h2>
         <template v-if="props.moveMode">
           <p class="qm-field-hint">将「{{ props.document.title }}」移到目标文档的位置。</p>
           <label class="qm-field">
@@ -119,8 +128,8 @@ function submit(): void {
             <input ref="titleRef" v-model="titleValue" class="qm-input" maxlength="200" aria-label="文档标题" />
           </label>
           <label class="qm-field">
-            <span class="qm-field-label">分类</span>
-            <select v-model="categoryValue" class="qm-input" aria-label="所属分类">
+            <span class="qm-field-label">知识库</span>
+            <select v-model="categoryValue" class="qm-input" aria-label="所属知识库">
               <option v-for="item in props.categories" :key="item.id" :value="item.id">{{ item.name }}</option>
             </select>
           </label>
@@ -138,7 +147,7 @@ function submit(): void {
         </template>
         <p v-if="props.error" class="qm-field-error" role="alert">{{ props.error }}</p>
         <div class="qm-dialog-actions">
-          <button v-if="!props.moveMode" type="button" class="qm-btn danger" :disabled="props.saving" @click="emit('delete')">删除文档</button>
+          <button v-if="!props.moveMode" type="button" class="qm-btn danger" :disabled="props.saving" @click="emit('delete')">{{ props.document.is_group ? '删除分组' : '删除文档' }}</button>
           <span class="qm-spacer"></span>
           <button type="button" class="qm-btn" @click="emit('close')">取消</button>
           <button

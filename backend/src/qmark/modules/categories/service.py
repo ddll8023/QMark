@@ -1,6 +1,8 @@
-"""分类业务用例：CRUD 与系统暂存箱；删分类时其下文档移入暂存箱。"""
+"""分类业务用例：CRUD、系统暂存箱与列表页聚合；删分类时其下文档移入暂存箱。"""
 
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import and_, case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -11,9 +13,24 @@ from qmark.modules.categories.schemas import CategoryCreateRequest, CategoryUpda
 INBOX_NAME = "暂存箱"
 
 
-def list_categories(session: Session) -> list[Category]:
-    """按排序权重与标识返回全部分类，含系统暂存箱。"""
-    return list(session.scalars(select(Category).order_by(Category.sort_order, Category.id)).all())
+def list_category_stats(session: Session) -> list[tuple[Category, int, datetime | None]]:
+    """返回分类及其文档数与最近更新时间，供知识库列表页一次取全。
+
+    只统计未删除的真实文档：分组是导航容器，计入会让卡片数字虚高；
+    最近更新时间同样只看文档，重命名分组不该把知识库顶到「最近更新」。
+    """
+    from qmark.modules.documents.models import Document
+
+    is_doc = and_(Document.id.is_not(None), Document.is_group.is_(False))
+    doc_count = func.coalesce(func.sum(case((is_doc, 1), else_=0)), 0)
+    last_updated = func.max(case((is_doc, Document.updated_at), else_=None))
+    rows = session.execute(
+        select(Category, doc_count, last_updated)
+        .outerjoin(Document, and_(Document.category_id == Category.id, Document.deleted_at.is_(None)))
+        .group_by(Category.id)
+        .order_by(Category.sort_order, Category.id)
+    ).all()
+    return [(category, int(count or 0), last) for category, count, last in rows]
 
 
 def ensure_inbox(session: Session) -> Category:

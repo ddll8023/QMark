@@ -7,7 +7,7 @@ export interface Heading {
   title: string
 }
 
-/** 分类。 */
+/** 分类（知识库）。 */
 export interface Category {
   id: number
   name: string
@@ -16,6 +16,10 @@ export interface Category {
   is_system: boolean
   created_at: string
   updated_at: string
+  /** 未删除文档数，不含分组节点；列表页卡片展示。 */
+  doc_count: number
+  /** 该分类下文档的最近更新；空分类为 null。 */
+  last_updated_at: string | null
 }
 
 /** 文档列表项：只含展示所需字段，不含正文与大纲数组。 */
@@ -26,6 +30,8 @@ export interface DocumentSummary {
   /** 父文档标识；null 表示根层。 */
   parent_id: number | null
   sort_order: number
+  /** 目录分组节点：无正文，只用于再分一层。 */
+  is_group: boolean
   /** 未删除的直接子节点数，用于目录树的展开三角。 */
   child_count: number
   title: string
@@ -43,6 +49,7 @@ export interface DocumentDetail {
   category_id: number
   parent_id: number | null
   sort_order: number
+  is_group: boolean
   title: string
   content: string
   excerpt: string
