@@ -1,6 +1,6 @@
 <!-- 题目弹窗：JSON 粘贴区与表单同页（粘贴后解析回填字段），关联由独立面板添加；保存走同一套后端校验。 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Category, QuestionDetail, QuestionType } from '../api/types'
 import type { QuestionLinkInput, QuestionPayload } from '../api/questions'
 import QmButton from './QmButton.vue'
@@ -54,6 +54,7 @@ const jsonOpen = ref(false)
 /** 解析成功后的回填提示，与错误提示分开，避免成功态被判成失败。 */
 const jsonNotice = ref('')
 const stemRef = ref<HTMLTextAreaElement | null>(null)
+const rawRef = ref<HTMLTextAreaElement | null>(null)
 
 /* 关联选择：弹窗内不再堆三级下拉，改为打开独立面板一次完成「库 → 文档 → 小节」 */
 const pickerOpen = ref(false)
@@ -211,7 +212,7 @@ function parseOptions(input: unknown): { key: string; content: string }[] {
  * 解析粘贴的 JSON 并回填表单字段，保存仍走 submit——JSON 只是录入方式，不是独立提交路径。
  * 这里拦的是明显不完整的输入，选项与答案的严格校验以后端为准。
  */
-function parseJson(): void {
+async function parseJson(): Promise<void> {
   localError.value = null
   jsonNotice.value = ''
   const text = raw.value.trim()
@@ -263,7 +264,18 @@ function parseJson(): void {
   answer.value = nextAnswer
   analysis.value = typeof record.analysis === 'string' ? record.analysis : ''
   jsonNotice.value = nextType === 'single_choice' ? `已填入 ${nextOptions.length} 个选项` : '已填入主观题，无选项'
+  // 回填即完成粘贴阶段：收起粘贴区并把焦点交回题干，用户直接核对结果
+  jsonOpen.value = false
+  await nextTick()
   stemRef.value?.focus()
+}
+
+/** 展开后立即把焦点交给输入框：点击展开即可直接粘贴，不必再点一次输入框。 */
+async function toggleJson(): Promise<void> {
+  jsonOpen.value = !jsonOpen.value
+  if (!jsonOpen.value) return
+  await nextTick()
+  rawRef.value?.focus()
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -304,18 +316,20 @@ function submittableLinks(): QuestionLinkInput[] {
         <div class="qm-qdialog-body">
           <!-- JSON 只是录入方式：解析后回填下方字段，保存仍走同一个 submit 与同一个端点 -->
           <section class="qm-qjson-panel" :class="{ open: jsonOpen }">
-            <button type="button" class="qm-qjson-head" :aria-expanded="jsonOpen" @click="jsonOpen = !jsonOpen">
+            <button type="button" class="qm-qjson-head" :aria-expanded="jsonOpen" @click="toggleJson">
               <svg class="qm-qjson-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m9 5 7 7-7 7" />
               </svg>
               <span class="qm-qjson-title">从 JSON 粘贴</span>
-              <span class="qm-qjson-sub">解析后回填下方表单，保存仍走同一套校验</span>
+              <!-- 回执放在头部：解析后粘贴区收起，成功提示仍然可见 -->
+              <span class="qm-qjson-sub" :class="{ ok: jsonNotice }">{{ jsonNotice || '解析后回填下方表单，保存仍走同一套校验' }}</span>
             </button>
             <div v-if="jsonOpen" class="qm-qjson-body">
               <textarea
+                ref="rawRef"
                 v-model="raw"
                 class="qm-input qm-qjson"
-                rows="10"
+                rows="6"
                 spellcheck="false"
                 :placeholder="JSON_TEMPLATE"
                 @keydown.enter.meta.prevent="parseJson"
@@ -323,7 +337,6 @@ function submittableLinks(): QuestionLinkInput[] {
               ></textarea>
               <div class="qm-qjson-actions">
                 <button type="button" class="qm-mini" @click="parseJson">解析并填入表单</button>
-                <span v-if="jsonNotice" class="qm-qjson-note">{{ jsonNotice }}</span>
               </div>
             </div>
           </section>
@@ -389,7 +402,8 @@ function submittableLinks(): QuestionLinkInput[] {
           </div>
         </div>
 
-        <p v-if="localError || error" class="qm-qerror" role="alert">{{ localError || error }}</p>
+        <!-- 提示行常驻占位：错误出现与消失不改变弹窗高度，底部按钮位置恒定 -->
+        <p class="qm-qerror" role="alert">{{ localError || error }}</p>
 
         <div class="qm-qdialog-foot">
           <QmButton size="md" @click="emit('close')">取消</QmButton>

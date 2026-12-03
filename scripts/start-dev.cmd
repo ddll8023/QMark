@@ -66,6 +66,11 @@ if /i not "%MODE%"=="backend" (
   )
 )
 
+rem 本地开发默认连随仓库的 SQLite（相对 backend/，即 backend/data/qmark.db）；
+rem 外部已设置则不覆盖，需要连服务端 MySQL 时先在当前控制台 set QMARK_DATABASE_URL。
+if not defined QMARK_DATABASE_URL set "QMARK_DATABASE_URL=sqlite:///./data/qmark.db"
+if not defined QMARK_COOKIE_SECURE set "QMARK_COOKIE_SECURE=false"
+
 rem /B 让子进程共享当前控制台，Ctrl+C 与关窗一并终止全部服务。
 if /i not "%MODE%"=="frontend" (
   pushd "%BACKEND%" || goto :finish

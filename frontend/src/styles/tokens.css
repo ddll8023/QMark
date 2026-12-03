@@ -87,33 +87,26 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   outline-offset: 2px;
 }
 
-/* 滚动条：列表、正文、编辑文本域、大纲与代码块统一为原生轻档——12px 热区、8px 视觉宽（2px 透明边
-   取 padding-box 裁切、圆角 4px）、轨道透明；滑块常显低对比，容器与滑块 hover 时加深。
-   桌面非 overlay 滚动条下不做"默认透明"，否则滚动进度不可见。色值全部走 --sb-thumb。
-   注：滚动条伪元素的 transition 在部分内核不生效，实际多为瞬切，不影响可读性。 */
-.qm-docs::-webkit-scrollbar, .qm-canvas::-webkit-scrollbar, .qm-editor::-webkit-scrollbar,
-.qm-pane::-webkit-scrollbar, .qm-preview pre::-webkit-scrollbar { width: 12px; height: 12px; }
-.qm-docs::-webkit-scrollbar-track, .qm-canvas::-webkit-scrollbar-track, .qm-editor::-webkit-scrollbar-track,
-.qm-pane::-webkit-scrollbar-track, .qm-preview pre::-webkit-scrollbar-track { background: transparent; }
-.qm-docs::-webkit-scrollbar-thumb, .qm-canvas::-webkit-scrollbar-thumb, .qm-editor::-webkit-scrollbar-thumb,
-.qm-pane::-webkit-scrollbar-thumb, .qm-preview pre::-webkit-scrollbar-thumb {
+/* 滚动条：全局统一为原生轻档——12px 热区、8px 视觉宽（2px 透明边取 padding-box 裁切、
+   圆角 4px）、轨道透明；滑块常显低对比，悬停加深。桌面非 overlay 滚动条下不做"默认透明"，
+   否则滚动进度不可见。色值全部走 --sb-thumb。
+   用 * 全局覆盖而不枚举容器：任何新增滚动区（弹窗正文、下拉、菜单、文本域…）自动继承，
+   不会再出现一半自定义、一半系统原生的混用。 */
+*::-webkit-scrollbar { width: 12px; height: 12px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-corner { background: transparent; }
+*::-webkit-scrollbar-thumb {
   background-color: var(--sb-thumb); border: 2px solid transparent; background-clip: padding-box;
   border-radius: 4px; transition: background-color var(--dur) var(--ease);
 }
-.qm-docs:hover::-webkit-scrollbar-thumb, .qm-canvas:hover::-webkit-scrollbar-thumb,
-.qm-editor:hover::-webkit-scrollbar-thumb, .qm-pane:hover::-webkit-scrollbar-thumb,
-.qm-preview pre:hover::-webkit-scrollbar-thumb { background-color: var(--sb-thumb-hover); }
-.qm-docs::-webkit-scrollbar-thumb:hover, .qm-canvas::-webkit-scrollbar-thumb:hover,
-.qm-editor::-webkit-scrollbar-thumb:hover, .qm-pane::-webkit-scrollbar-thumb:hover,
-.qm-preview pre::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
+/* 只认滑块自身悬停：全局通配下「容器 hover」会把 body 等祖先都算作悬停，滑块会一直处于加深态 */
+*::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
+
 /* 列表与面板内容频繁增删：滚动条出现时不再挤动整列文字。正文区不设，避免与文本域内条叠加占宽。 */
 .qm-docs, .qm-pane { scrollbar-gutter: stable; }
 /* 标准属性会覆盖上面的伪元素规则（Chrome 121+），必须隔离。 */
 @supports not selector(::-webkit-scrollbar) {
-  .qm-docs, .qm-canvas, .qm-editor, .qm-pane, .qm-preview pre {
-    scrollbar-width: thin;
-    scrollbar-color: var(--sb-thumb) transparent;
-  }
+  * { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; }
 }
 
 /* 应用骨架：顶部栏承载模块切换，工作区在其下铺满窗口 */
@@ -420,7 +413,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-mode { border: 0; background: transparent; padding: 3px 0; color: var(--text-3); border-bottom: 2px solid transparent; font-size: 12.5px; }
 .qm-mode.active { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 .qm-canvas { flex: 1; overflow: auto; padding: var(--space-6) var(--space-6) 80px; }
+/* 编辑态由文本域自己滚（见 DocumentEditor 的 canvas.scrollTop 归零），画布不再叠一层：
+   画布右内边距交给文本域承担，滚动条因此贴到画布右缘，与预览态同一条线，切换模式不再横向跳动 */
+.qm-canvas.is-edit { overflow: hidden; padding: var(--space-6) 0 0; }
 .qm-editor { width: 100%; min-height: 100%; border: 0; outline: 0; resize: none; background: transparent; color: var(--text); font-family: var(--mono); font-size: 12.5px; line-height: 1.85; }
+/* 底部 40px 供写到最后一行时仍有呼吸空间；左右内边距与画布原有 24px 视觉对齐 */
+.qm-canvas.is-edit .qm-editor { padding: 0 var(--space-6) 40px; }
 .qm-editor::placeholder { color: var(--text-3); }
 /* 预览就地编辑：原位替换的文本域，字体/字号/行高/边距由脚本从原块拷贝，
    这里只剥掉控件外观——无边框、无底色、无左线，视觉上仍是同一段正文。 */
@@ -535,9 +533,10 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-doc-title-input:focus { background: var(--surface-2); border-color: var(--line-strong); outline: 0; }
 .qm-doc-meta { display: flex; gap: var(--space-3); margin: var(--space-2) 0 0 0; font-size: 11.5px; color: var(--text-3); }
 
-/* 弹出菜单 */
+/* 弹出菜单：项数多时在视口内滚动，不再整块溢出屏幕 */
 .qm-menu {
   position: fixed; z-index: 90; min-width: 168px; padding: 4px;
+  max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain;
   background: var(--surface); border: 1px solid var(--line-strong);
   border-radius: var(--radius-md); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 1px 2px rgba(0, 0, 0, 0.06);
 }
@@ -554,23 +553,34 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 /* 确认对话框 */
 .qm-scrim {
   position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.28);
-  display: flex; align-items: center; justify-content: center;
+  display: flex; align-items: flex-start; justify-content: center;
+  /* 四周等距 + 可滚动；浮层自身用 margin-block:auto 居中，内容放不下时自动退化为贴顶滚动，
+     避免「居中 + 溢出」把标题裁到视口上方 */
+  padding: var(--space-6);
+  overflow-y: auto; overscroll-behavior: contain;
 }
 /* 确认框可能叠在属性弹窗之上（如弹窗内提交时的放弃确认），层级高于普通弹窗。 */
 .qm-scrim-confirm { z-index: 110; }
 .qm-dialog {
-  width: 388px; max-width: calc(100vw - 40px); background: var(--surface);
-  border-radius: 14px; padding: var(--space-5);
+  width: 388px; max-width: calc(100vw - 40px); max-height: min(640px, calc(100dvh - 48px));
+  margin-block: auto;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); border-radius: 14px;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
 }
-.qm-dialog h2 { margin: 0 0 var(--space-2); font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+/* 三段式骨架：标题与操作区固定，只有正文滚动，高度上限由视口可用高度推导 */
+.qm-dialog-head { flex: none; padding: var(--space-5) var(--space-5) 0; }
+.qm-dialog-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; padding: var(--space-2) var(--space-5) 0; }
+.qm-dialog h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
 .qm-dialog p { margin: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.65; }
 .qm-dialog-detail {
   margin-top: var(--space-3) !important; padding: var(--space-2) var(--space-3);
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius);
   color: var(--text) !important; word-break: break-all;
 }
-.qm-dialog-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-5); }
+.qm-dialog-actions { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: var(--space-5); }
+/* 校验提示行常驻占位：错误出现与消失不再推动按钮区，弹窗高度保持稳定 */
+.qm-dialog .qm-dialog-msg { margin: var(--space-1) 0 0; min-height: 17px; font-size: 11.5px; line-height: 1.45; color: var(--danger); }
 .qm-field { display: block; margin-top: var(--space-4); }
 .qm-field-label { display: block; margin-bottom: 4px; font-size: 11.5px; color: var(--text-3); }
 .qm-input {
@@ -608,9 +618,8 @@ select.qm-input { cursor: pointer; }
   animation: qm-fade-in 140ms var(--ease);
 }
 @keyframes qm-fade-in { from { opacity: 0; } to { opacity: 1; } }
-/* 列表独立滚动：菜单总高受 select.md 的 232px 上限约束，搜索框常驻在列表之上 */
-.qm-select-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; max-height: 222px; }
-.qm-select-menu.has-search .qm-select-list { max-height: 182px; }
+/* 列表独立滚动：菜单高度上限由触发点可用空间推导（见 QmSelect.measure），搜索框常驻在列表之上 */
+.qm-select-list { margin: 0; padding: 0; list-style: none; flex: 1; min-height: 0; overflow-y: auto; }
 .qm-select-search { flex: none; height: 32px; margin-bottom: 5px; }
 .qm-select-empty { margin: 0; padding: 12px 8px; text-align: center; font-size: 11.5px; color: var(--text-3); }
 .qm-select-option {
@@ -622,9 +631,11 @@ select.qm-input { cursor: pointer; }
 .qm-select-option-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-select-check { flex: none; width: 13px; height: 13px; }
 
-/* 小标题选择面板：层级数据量大且需检索，用居中面板取代 185px 触发器下的 Popover */
+/* 小标题选择面板：层级数据量大且需检索，用居中面板取代 185px 触发器下的 Popover。
+   margin-block:auto 让它在视口内居中，但内容高于可用空间时自动退化为贴顶并可滚动。 */
 .qm-picker {
-  width: 560px; max-width: calc(100vw - 48px); max-height: min(620px, 84vh);
+  width: 560px; max-width: calc(100vw - 48px); max-height: min(620px, 84dvh);
+  margin-block: auto;
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--surface); border-radius: 14px;
   box-shadow: 0 16px 44px rgba(0, 0, 0, 0.24);
@@ -643,9 +654,10 @@ select.qm-input { cursor: pointer; }
 .qm-picker-empty { margin: 0; padding: var(--space-5) 0; text-align: center; font-size: 11.5px; color: var(--text-3); }
 
 /* 关联位置选择器：三栏并排，把「库 → 文档 → 小节」一次呈现，避免三级下拉串行收窄 */
-.qm-rp-scrim { z-index: 108; padding: 24px; }
+.qm-rp-scrim { z-index: 108; }
 .qm-rp {
-  width: 760px; max-width: calc(100vw - 40px); height: min(620px, calc(100vh - 48px));
+  width: 760px; max-width: calc(100vw - 40px); height: min(620px, calc(100dvh - 48px));
+  margin-block: auto;
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--surface); border-radius: 14px;
   box-shadow: 0 16px 44px rgba(0, 0, 0, 0.24);
@@ -726,19 +738,22 @@ select.qm-input { cursor: pointer; }
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 101;
   width: 352px; max-width: 92vw; display: flex; flex-direction: column;
   background: var(--surface); border-left: 1px solid var(--line);
+  /* 贴底容器让出 Home Indicator：列表滚到底时最后一项不被系统手势条盖住 */
+  padding-bottom: env(safe-area-inset-bottom);
   box-shadow: -18px 0 48px rgba(0, 0, 0, 0.16);
   animation: qm-drawer-in 200ms var(--ease);
 }
 @keyframes qm-drawer-in { from { opacity: 0.6; transform: translateX(24px); } to { opacity: 1; transform: none; } }
-.qm-drawer-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-2); }
+.qm-drawer-head { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-4) var(--space-2); }
 .qm-drawer-head h2 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: -0.01em; }
 .qm-drawer-count { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .qm-drawer-sub {
+  flex: none;
   margin: 0; padding: 0 var(--space-4) var(--space-3);
   font-size: 11.5px; color: var(--text-3); line-height: 1.65;
   border-bottom: 1px solid var(--line);
 }
-.qm-drawer-error { margin: 0; padding: var(--space-2) var(--space-4); font-size: 11.5px; color: var(--danger); }
+.qm-drawer-error { flex: none; margin: 0; padding: var(--space-2) var(--space-4); font-size: 11.5px; color: var(--danger); }
 .qm-trash-list { flex: 1; overflow: auto; padding: var(--space-2); scrollbar-gutter: stable; }
 .qm-trash-item { display: flex; align-items: center; gap: var(--space-2); padding: 9px var(--space-2); border-radius: var(--radius); }
 .qm-trash-item:hover { background: var(--surface-2); }
@@ -822,7 +837,7 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-main > .qm-empty { margin: auto; }
 
 /* 题库：双栏——左列三级筛选与题目列表，右侧作答区；判对依赖 --ok / --ok-soft */
-.qm-qb { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 328px minmax(0, 1fr); }
+.qm-qb { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
 .qm-qb-list { min-height: 0; display: flex; flex-direction: column; background: var(--sidebar-bg); border-right: 1px solid var(--line); }
 .qm-qb-head { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: 14px 12px 10px 16px; }
 .qm-qb-head h1 { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -830,11 +845,11 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qb-filters { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 12px 10px; }
 .qm-qb-select .qm-select-trigger { min-height: 28px; padding: 4px 8px; font-size: 12px; }
 .qm-qb-select .qm-select-caret { width: 11px; height: 11px; }
-.qm-qb-filters .qm-qb-select:first-child { grid-column: 1 / -1; }
+/* 题型整行，其余按两列自动流：知识库 + 文档、小标题 + 搜索 */
 .qm-qb-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
 .qm-qb-chip { height: 22px; padding: 0 9px; border: 0; border-radius: var(--radius-pill); background: var(--chip); color: var(--text-2); font-size: 11.5px; }
 .qm-qb-chip.active { background: var(--text); color: var(--surface); }
-.qm-qb-search { grid-column: 1 / -1; min-height: 28px; font-size: 12px; }
+.qm-qb-search { min-height: 28px; font-size: 12px; }
 .qm-qb-items { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 8px; scrollbar-gutter: stable; }
 .qm-qb-item { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; padding: 9px 10px 10px; border-radius: var(--radius); border: 1px solid transparent; }
 .qm-qb-item:hover { background: var(--surface); }
@@ -856,16 +871,22 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qb-foot { flex: none; margin: 0; padding: 7px 16px; border-top: 1px solid var(--line); font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 .qm-qb-reader { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
-.qm-qb-reader-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 20px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--text-3); }
+/* 阅读列：题头、正文、底栏的内容统一收进 720 版心并居中，操作不再跨整屏分布 */
+.qm-qb-col { width: min(720px, 100%); margin: 0 auto; }
+.qm-qb-reader-head { flex: none; padding: 10px 24px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--text-3); }
+.qm-qb-reader-head .qm-qb-col { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .qm-qb-meta-item { display: inline-flex; align-items: center; min-width: 0; }
 .qm-qb-link { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 0; }
 .qm-qb-link:disabled { color: var(--text-3); text-decoration: line-through; cursor: default; }
 .qm-qb-spacer { flex: 1; }
-.qm-qb-reader-body { flex: 1; min-height: 0; overflow: auto; padding: 26px 32px 8px; }
-.qm-qb-reader-body > * { max-width: 680px; }
+.qm-qb-reader-body { flex: 1; min-height: 0; overflow: auto; padding: 26px 24px 8px; }
 .qm-qb-archived-note { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); padding: 8px 12px; border-radius: var(--radius); background: rgba(215, 0, 21, 0.06); color: var(--danger); font-size: 12px; line-height: 1.6; }
 
-.qm-qb-archived-note .qm-mini { margin-left: auto; flex: none; color: var(--danger); }
+.qm-qb-archived-note .qm-mini { flex: none; }
+/* 两个动作靠右成组：只有第一个吃掉左侧余量，避免按钮被平摊到中间 */
+.qm-qb-archived-note .qm-mini:first-of-type { margin-left: auto; }
+/* 删除是危险动作，常驻危险色；恢复原文字段仍是普通次级动作 */
+.qm-qb-archived-note .qm-mini.danger { color: var(--danger); }
 .qm-qb-stem { font-size: 15px; line-height: 1.72; letter-spacing: -0.005em; margin-bottom: var(--space-4); }
 .qm-qb-stem p { margin: 0 0 10px; }
 .qm-qb-stem p:last-child { margin-bottom: 0; }
@@ -897,7 +918,8 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qb-reveal { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; max-width: 680px; padding: 22px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius); background: transparent; color: var(--text-3); font-size: 12px; transition: border-color var(--dur) var(--ease), color var(--dur) var(--ease); }
 .qm-qb-reveal strong { color: var(--text-2); font-size: 12.5px; font-weight: 600; }
 .qm-qb-reveal:hover { border-color: var(--accent); color: var(--accent); }
-.qm-qb-reader-foot { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: 9px 20px; border-top: 1px solid var(--line); }
+.qm-qb-reader-foot { flex: none; padding: 9px 24px; border-top: 1px solid var(--line); }
+.qm-qb-reader-foot .qm-qb-col { display: flex; align-items: center; gap: var(--space-2); }
 .qm-qb-counter { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 /* 右栏页签：大纲与题目共用一列，页签取代大纲自带的表头 */
@@ -914,8 +936,19 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qpanel-chip.active { background: var(--text); color: var(--surface); }
 .qm-qpanel-chip:disabled { opacity: 0.45; cursor: not-allowed; }
 .qm-qpanel-list { flex: 1; overflow: auto; padding: 4px 8px 8px; }
-.qm-qpanel-item { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 8px; border-radius: var(--radius-sm); border: 1px solid transparent; }
+.qm-qpanel-item { display: flex; align-items: stretch; gap: 2px; border-radius: var(--radius-sm); border: 1px solid transparent; }
 .qm-qpanel-item:hover { background: var(--surface-2); border-color: var(--line); }
+.qm-qpanel-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 0; background: transparent; text-align: left; border-radius: var(--radius-sm); }
+/* 跳题库是次级入口：常驻低透明度，hover 或键盘聚焦才提亮，也避免触屏下完全不可见 */
+.qm-qpanel-jump-host { flex: none; display: flex; align-items: flex-start; }
+.qm-qpanel-jump {
+  display: grid; place-items: center; width: 22px; height: 22px; margin: 7px 5px 0 0;
+  border: 0; border-radius: 5px; background: transparent; color: var(--text-3); opacity: 0.45;
+  transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.qm-qpanel-jump svg { width: 11px; height: 11px; }
+.qm-qpanel-item:hover .qm-qpanel-jump, .qm-qpanel-jump:focus-visible { opacity: 1; }
+.qm-qpanel-jump:hover { background: var(--chip); color: var(--text); }
 .qm-qpanel-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .qm-qpanel-sec { font-size: 10.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-qpanel-stem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.5; color: var(--text); }
@@ -924,18 +957,35 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qpanel-foot { flex: none; padding: 8px 12px; border-top: 1px solid var(--line); }
 .qm-qpanel-foot .qm-btn { width: 100%; justify-content: center; }
 
-/* 题目弹窗：JSON 粘贴区置顶 + 表单，关联由独立面板添加 */
-.qm-qdialog { width: 620px; max-width: calc(100vw - 40px); max-height: calc(100vh - 72px); display: flex; flex-direction: column; background: var(--surface); border-radius: 14px; box-shadow: 0 16px 44px rgba(0, 0, 0, 0.24); }
+/* 题目弹窗：JSON 粘贴区置顶 + 表单，关联由独立面板添加。
+   外框高度固定，不与内容联动：展开/收起粘贴区只改变正文的滚动量，弹窗本身不跳；
+   720px 取自表单满配时的自然高度，矮视口退到视口可用高度。 */
+.qm-qdialog { width: 620px; max-width: calc(100vw - 40px); height: min(720px, calc(100dvh - 72px)); margin-block: auto; display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border-radius: 14px; box-shadow: 0 16px 44px rgba(0, 0, 0, 0.24); }
 .qm-qdialog-head { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: 14px var(--space-5) 12px; border-bottom: 1px solid var(--line); }
 .qm-qdialog-head h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
-.qm-qdialog-body { flex: 1; min-height: 0; overflow: auto; padding: 4px var(--space-5) var(--space-4); }
+.qm-qdialog-body { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; padding: 4px var(--space-5) var(--space-4); }
 .qm-qdialog-foot { flex: none; display: flex; justify-content: flex-end; gap: var(--space-2); padding: 12px var(--space-5); border-top: 1px solid var(--line); background: var(--surface-2); }
+/* 题目预览弹窗：与编辑弹窗同族、高度略矮；打开即固定尺寸，加载完成不跳高度 */
+.qm-qview { height: min(680px, calc(100dvh - 72px)); }
+.qm-qview-state { margin: 0; padding: var(--space-6) 0; text-align: center; font-size: 12px; color: var(--text-3); }
+.qm-qview-state.error { color: var(--danger); }
+/* 只读内容复用题库阅读器的排版，只补头部与内边距 */
+.qm-qprev-head {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding-bottom: var(--space-3); border-bottom: 1px solid var(--line);
+  font-size: 11.5px; color: var(--text-3);
+}
+.qm-qprev-link { min-width: 0; max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-qprev-link.gone { text-decoration: line-through; }
+.qm-qprev-body { padding-top: var(--space-4); }
 /* minmax(0,1fr)：1fr 的最小值默认是 auto，长选项名会把列撑破弹窗宽度。 */
 .qm-qrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .qm-qrow-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; }
 .qm-qdialog .qm-field { margin-top: var(--space-3); }
 .qm-qtext { line-height: 1.7; resize: vertical; }
-.qm-qjson { font-family: var(--mono); font-size: 11.5px; line-height: 1.65; resize: vertical; }
+/* JSON 粘贴区：高度锁定在 8~9 行，长文本在框内滚动；展开时不再把下方表单整体顶出可视区，
+   也不允许拖拽改高（拖高会与正文滚动叠加成双重滚动条，且尺寸由内容驱动，违反高度契约）。 */
+.qm-qjson { height: clamp(104px, 18dvh, 144px); font-family: var(--mono); font-size: 11.5px; line-height: 1.65; resize: none; overflow: auto; }
 /* JSON 粘贴区：作为录入入口置于表单之上，收起时只占一行 */
 .qm-qjson-panel { margin-top: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); overflow: hidden; }
 .qm-qjson-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; text-align: left; }
@@ -944,9 +994,10 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qjson-panel.open .qm-qjson-chev { transform: rotate(90deg); }
 .qm-qjson-title { flex: none; font-size: 12px; font-weight: 600; }
 .qm-qjson-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--text-3); }
+/* 解析成功后的回执沿用绿色的成功语义，与错误提示区分 */
+.qm-qjson-sub.ok { color: var(--ok); }
 .qm-qjson-body { padding: 0 10px 10px; }
 .qm-qjson-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.qm-qjson-note { font-size: 11px; color: var(--ok); }
 .qm-qoption { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 /* 输入框默认 width:100%，在 flex 行里会按比例挤压同行按钮，窄弹窗下「删除」被压成竖排；
    让输入框吃掉剩余宽度，按钮保持内容宽度且不换行。 */
@@ -959,7 +1010,7 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qchip button { border: 0; background: none; color: inherit; opacity: 0.7; font-size: 11px; }
 .qm-qchip button:hover { opacity: 1; }
 .qm-qhint { margin: var(--space-2) 0 0; font-size: 11px; color: var(--text-3); line-height: 1.65; }
-.qm-qerror { margin: 0; padding: 0 var(--space-5) var(--space-2); color: var(--danger); font-size: 11.5px; }
+.qm-qerror { flex: none; margin: 0; padding: 0 var(--space-5); min-height: 17px; color: var(--danger); font-size: 11.5px; line-height: 1.4; }
 
 @media (max-width: 1280px) {
   .qm-list-col { width: 248px; }
@@ -999,7 +1050,7 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
   .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); }
 }
 /* 登录与初始化：单卡居中，复用字段与控制类，不引入新色盘 */
-.qm-auth { min-height: 100vh; display: grid; place-items: center; background: var(--bg); padding: var(--space-6); }
+.qm-auth { min-height: 100dvh; display: grid; place-items: center; background: var(--bg); padding: var(--space-6); }
 .qm-auth-card {
   width: min(100%, 340px); background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--radius-md); box-shadow: var(--shadow);
@@ -1014,6 +1065,6 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
   /* 高度由 .qm-btn-md 的 34px 档决定，这里不再覆盖，避免两处尺寸打架 */
 }
 /* 状态探查期间的空白底：避免登录页闪一下又切回主界面 */
-.qm-auth-boot { min-height: 100vh; background: var(--bg); }
+.qm-auth-boot { min-height: 100dvh; background: var(--bg); }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

@@ -497,7 +497,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="canvasRef" class="qm-canvas" @scroll.passive="onScroll">
+  <div ref="canvasRef" class="qm-canvas" :class="{ 'is-edit': props.mode === 'edit' }" @scroll.passive="onScroll">
     <textarea
       v-if="props.mode === 'edit'"
       ref="textareaRef"

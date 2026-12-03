@@ -20,12 +20,13 @@
 | `backend/src/qmark/modules/questions/schemas.py` | 请求与响应模型；列表响应不含答案与解析 |
 | `backend/src/qmark/modules/questions/service.py` | 题目 CRUD、关联校验与全量替换、三级筛选、知识库删除时迁题、文档彻底删除时解绑、归档重算（`refresh_archive_for_*`） |
 | `backend/src/qmark/modules/questions/router.py` | `/list`、`/detail`、`/create`、`/update`、`/delete`，全部 POST；JSON 录入由前端解析后走 `/create`，无独立端点 |
-| `frontend/src/views/QuestionBankView.vue` | 双栏题库：知识库 / 文档 / 小标题三级下拉 + 题型 chips + 关键词防抖搜索；「归档」范围与正常题目互斥；右侧作答区，单选点选即判对错，主观题先展开参考答案 |
+| `frontend/src/views/QuestionBankView.vue` | 双栏题库：左栏 300px，三级下拉 + 题型 chips + 关键词搜索压到 3 行（知识库与文档、小标题与搜索各占一列，题型整行）；「归档 N」入口与正常题目互斥（带待清理计数），归档态收起筛选区、头部换「全部删除」、阅读区提示条可「去回收站恢复原文」；右侧作答区按 720 版心居中（`.qm-qb-col`），题头与底栏同列，单选点选即判对错，主观题先展开参考答案 |
 | `frontend/src/components/QmTreeSelect.vue` | 小标题选择器：居中面板（560px，带搜索与路径底栏）承载层级大纲；触发器显示完整路径，祖先次级色、末段主色。层级数据量大，未用 185px 触发器下的 Popover |
 | `frontend/src/components/QmRelationPicker.vue` | 关联位置选择面板：知识库 / 文档（可搜索）/ 小节三栏并排，点小节即回填；支持带入阅读侧初始值 |
-| `frontend/src/components/QuestionDialog.vue` | 新建 / 编辑弹窗：JSON 粘贴区置顶（折叠，解析后回填表单字段）、表单、关联用 chips 展示并由面板添加；题型为 `.qm-seg` 平铺 |
-| `frontend/src/components/QuestionPanel.vue` | 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；条目点击跳到题库，底部「＋ 新建题目」带当前文档与小节 |
-| `frontend/src/composables/useQuestionBank.ts` | 题库视图状态：三级筛选的级联清理与归档范围切换、列表请求序号、当前题详情、保存与删除 |
+| `frontend/src/components/QuestionDialog.vue` | 新建 / 编辑弹窗：JSON 粘贴区置顶（折叠，展开即聚焦输入框、解析成功后自动收起并在头部回执结果）、表单、关联用 chips 展示并由面板添加；题型为 `.qm-seg` 平铺 |
+| `frontend/src/components/QuestionPanel.vue` | 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；点条目就地打开预览弹窗（不切模块），条目右上角「↗」另开标签页到题库作答；底部「＋ 新建题目」带当前文档与小节 |
+| `frontend/src/components/QuestionPreviewDialog.vue`、`QuestionPreview.vue` | 阅读侧题目预览：620 宽三段弹窗、固定 `min(680px, calc(100dvh - 72px))`，打开即定尺寸，Esc 与遮罩关闭并把焦点还给触发条目；默认收起答案，点「先自己想一遍」才标出正确选项并展开解析（不判对、不记作答），「在题库打开」交接给题库页 |
+| `frontend/src/composables/useQuestionBank.ts` | 题库视图状态：三级筛选的级联清理与归档范围切换、`archiveCount` 入口计数（独立于当前列表）、列表请求序号、当前题详情、保存 / 单条删除 / `removeArchived` 批量清理 |
 | `frontend/src/api/questions.ts` | 五个端点的封装，`sectionAnchor` 的三态：`null` 不过滤、`''` 只看整篇、非空按锚点过滤 |
 | `frontend/src/utils/markdown.ts` | 共享 markdown-it + texmath 实例；正文用 `createMarkdown()` 追加块行号，题目用 `renderMarkdown()` 独立实例 |
 
@@ -52,6 +53,8 @@
 失效处理：锚点在最新大纲中不存在时，写入阶段直接拒绝（不会产生跳不过去的关联）。小节改名不影响关联——锚点是 UUID，与标题文字解耦；文档保存时 `sync_link_titles` 把新标题回写 `question_links.section_title`，阅读侧保存成功后自增 `questionToken` 让面板重拉。标题被删时关联保留旧快照，界面仍能看出曾对应哪一节，下次编辑该题由 `_normalize_links` 拒绝并要求重新选节。
 
 归档待删除：文档进出回收站会触发 `refresh_archive_for_documents` 重算——题目关联的文档全部在回收站时写 `archived_at`，移出默认列表并只在「归档」范围可见；文档恢复后清空归档。彻底删除文档先取受影响题目再解绑，若再无存活来源则保持归档。归档只改可见性，删除仍需用户确认。
+
+归档管理只做三件事：入口显示待清理数量（`archiveCount`，正常态也可见）、归档态「全部删除」（一次确认后串行删除、统一重拉，不做逐条刷新）、提示条「去回收站恢复原文」（emit `open-trash`，复用顶层抽屉）。归档题的关联文档都在回收站，三级筛选在其上恒为空，故归档态直接收起筛选区。
 
 ## 边界
 

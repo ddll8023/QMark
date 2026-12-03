@@ -36,9 +36,13 @@ watch(
   <Teleport to="body">
     <div v-if="confirmState.open" class="qm-scrim qm-scrim-confirm" @click.self="cancel">
       <div class="qm-dialog" role="dialog" aria-modal="true" aria-labelledby="qm-dialog-title">
-        <h2 id="qm-dialog-title">{{ confirmState.title }}</h2>
-        <p v-if="confirmState.description">{{ confirmState.description }}</p>
-        <p v-if="confirmState.detail" class="qm-dialog-detail">{{ confirmState.detail }}</p>
+        <div class="qm-dialog-head">
+          <h2 id="qm-dialog-title">{{ confirmState.title }}</h2>
+        </div>
+        <div class="qm-dialog-body">
+          <p v-if="confirmState.description">{{ confirmState.description }}</p>
+          <p v-if="confirmState.detail" class="qm-dialog-detail">{{ confirmState.detail }}</p>
+        </div>
         <div class="qm-dialog-actions">
           <QmButton ref="cancelRef" variant="secondary" size="md" @click="cancel">取消</QmButton>
           <QmButton :variant="confirmState.danger ? 'danger-solid' : 'primary'" size="md" @click="confirm">

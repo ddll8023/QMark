@@ -67,6 +67,11 @@ command -v npm >/dev/null 2>&1 || fail "未找到 npm，请先安装 Node.js"
 if [[ "$MODE" != "frontend" ]] && port_busy "$API_PORT"; then fail "端口 $API_PORT 已被占用"; fi
 if [[ "$MODE" != "backend" ]] && port_busy "$WEB_PORT"; then fail "端口 $WEB_PORT 已被占用"; fi
 
+# 本地开发默认连随仓库的 SQLite（相对 backend/，即 backend/data/qmark.db）；
+# 外部已设置则沿用，需要连服务端 MySQL 时先 export QMARK_DATABASE_URL。
+export QMARK_DATABASE_URL="${QMARK_DATABASE_URL:-sqlite:///./data/qmark.db}"
+export QMARK_COOKIE_SECURE="${QMARK_COOKIE_SECURE:-false}"
+
 if [[ "$MODE" != "frontend" ]]; then
   (
     cd "$BACKEND" || exit 1

@@ -60,19 +60,24 @@ function submit(): void {
         @submit.prevent="submit"
         @keydown.esc.stop="emit('close')"
       >
-        <h2 id="qm-cat-dialog-title">{{ props.category.id === null ? '新建知识库' : '编辑知识库' }}</h2>
-        <label class="qm-field">
-          <span class="qm-field-label">名称</span>
-          <input
-            ref="nameRef"
-            v-model="nameValue"
-            class="qm-input"
-            maxlength="100"
-            placeholder="知识库名称"
-            aria-label="知识库名称"
-          />
-        </label>
-        <p v-if="props.error" class="qm-field-error" role="alert">{{ props.error }}</p>
+        <div class="qm-dialog-head">
+          <h2 id="qm-cat-dialog-title">{{ props.category.id === null ? '新建知识库' : '编辑知识库' }}</h2>
+        </div>
+        <div class="qm-dialog-body">
+          <label class="qm-field">
+            <span class="qm-field-label">名称</span>
+            <input
+              ref="nameRef"
+              v-model="nameValue"
+              class="qm-input"
+              maxlength="100"
+              placeholder="知识库名称"
+              aria-label="知识库名称"
+            />
+          </label>
+          <!-- 提示行常驻占位：错误出现与消失不推动下方按钮区 -->
+          <p class="qm-dialog-msg" role="alert">{{ props.error }}</p>
+        </div>
         <div class="qm-dialog-actions">
           <QmButton
             v-if="props.category.id !== null"

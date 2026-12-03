@@ -20,7 +20,7 @@
 | 模块 | 状态 |
 | :--- | :--- |
 | 知识库笔记 | 已实现：多知识库、目录树（分组 + 文档）、Markdown 编辑与预览、章节大纲、拖拽排序、导入、回收站 |
-| 题库 | 已实现：题目 CRUD、知识库 / 文档 / 小标题三级筛选、表单录入（可粘贴 JSON 回填字段）、与文档小标题的双向关联与跳转、原文删除后自动归档待删除；不含复习调度 |
+| 题库 | 已实现：题目 CRUD、知识库 / 文档 / 小标题三级筛选、表单录入（可粘贴 JSON 回填字段）、与文档小标题的双向关联与跳转、阅读侧点题就地预览、原文删除后自动归档待删除（含批量清理与回收站引导）；不含复习调度 |
 | 访问控制 | 已实现：单账号初始化与登录，会话存服务端，除 `/api/auth/*` 与 `/health` 外全部要求登录；不开放注册、不支持找回密码 |
 | 书库 | 未开始，模型已定（书目 / 版本 / 单册三层） |
 
@@ -52,11 +52,11 @@ scripts/start-dev.cmd --frontend
 
 端口：API `28417`、Web `28418`。脚本不自动安装依赖，缺依赖时给出安装命令。
 
-后端启动前必须设置 `QMARK_DATABASE_URL`（无默认值，缺失即报错并打印示例）；本地连服务端库的隧道与连接串见下方「部署」的本地开发小节。
+启动脚本会注入本地开发默认值（`QMARK_DATABASE_URL=sqlite:///./data/qmark.db`、`QMARK_COOKIE_SECURE=false`）；外部已设置的环境变量优先，需要连服务端 MySQL 时先设置再启动（见「部署 → 本地开发（连服务端库）」）。手动启动没有注入，必须显式给出连接串（代码层无默认值，缺失即报错并打印示例）。
 
 ```bash
-# 手动启动
-cd backend && uv run uvicorn qmark.main:app --port 28417
+# 手动启动（Windows 用 set 传环境变量，macOS 用下面的写法）
+cd backend && QMARK_DATABASE_URL='sqlite:///./data/qmark.db' QMARK_COOKIE_SECURE=false uv run uvicorn qmark.main:app --port 28417
 cd frontend && npm run dev
 
 # 类型检查

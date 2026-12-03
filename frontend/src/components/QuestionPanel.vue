@@ -1,4 +1,4 @@
-<!-- 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；建题时带上文档与小标题。 -->
+<!-- 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；点条目就地打开预览弹窗，右上角 ↗ 另开标签页去题库作答；建题时带上文档与小标题。 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { fetchQuestions } from '../api/questions'
@@ -21,6 +21,9 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
+  /** 就地查看：由知识库视图打开预览弹窗，不切换模块。 */
+  'preview-question': [id: number]
+  /** 在题库查看：由知识库视图另开标签页，当前阅读页不动。 */
   'open-question': [id: number]
   create: [preset: { categoryId: number | null; documentId: number | null; documentTitle: string; sectionAnchor: string; sectionTitle: string }]
 }>()
@@ -96,20 +99,32 @@ function createQuestion(): void {
     </div>
 
     <div class="qm-qpanel-list">
-      <button
-        v-for="item in visible"
-        :key="item.id"
-        type="button"
-        class="qm-qpanel-item"
-        @click="emit('open-question', item.id)"
-      >
-        <span class="qm-qpanel-top">
-          <span class="qm-qb-badge" :data-type="item.type">{{ TYPE_LABEL[item.type] }}</span>
-          <span v-if="item.links[0]?.section_title" class="qm-qpanel-sec">{{ item.links[0].section_title }}</span>
-        </span>
-        <span class="qm-qpanel-stem">{{ item.stem }}</span>
-        <span class="qm-qpanel-meta">{{ relativeTime(item.updated_at) }}</span>
-      </button>
+      <div v-for="item in visible" :key="item.id" class="qm-qpanel-item">
+        <button
+          type="button"
+          class="qm-qpanel-main"
+          @click="emit('preview-question', item.id)"
+        >
+          <span class="qm-qpanel-top">
+            <span class="qm-qb-badge" :data-type="item.type">{{ TYPE_LABEL[item.type] }}</span>
+            <span v-if="item.links[0]?.section_title" class="qm-qpanel-sec">{{ item.links[0].section_title }}</span>
+          </span>
+          <span class="qm-qpanel-stem">{{ item.stem }}</span>
+          <span class="qm-qpanel-meta">{{ relativeTime(item.updated_at) }}</span>
+        </button>
+        <QmTooltip class="qm-qpanel-jump-host" text="在题库中打开（可作答与编辑）">
+          <button
+            type="button"
+            class="qm-qpanel-jump"
+            :aria-label="`在题库中打开：${item.stem}`"
+            @click="emit('open-question', item.id)"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7M9 7h8v8" />
+            </svg>
+          </button>
+        </QmTooltip>
+      </div>
       <p v-if="error" class="qm-error-inline" role="alert">{{ error }}</p>
       <p v-else-if="!visible.length && !loading" class="qm-qpanel-empty">
         {{ scope === 'section' ? '本小节还没有题，切到「本篇」或新建' : '本篇还没有关联题目' }}

@@ -1,4 +1,4 @@
-<!-- 应用根组件：先按登录态决定渲染登录页还是工作台；顶部栏切换「知识库 / 题库」，知识库视图常驻不卸载；回收站以抽屉挂在顶层。 -->
+<!-- 应用根组件：先按登录态决定渲染登录页还是工作台；顶部栏切换「知识库 / 题库」，知识库视图常驻不卸载；回收站以抽屉挂在顶层；启动时消费 `?module=bank&question=` 深链并清理参数。 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -26,6 +26,7 @@ const { state, username, submitting, error, bootstrap, submit, signOut } = useAu
 const authMode = computed<'setup' | 'login'>(() => (state.value === 'setup' ? 'setup' : 'login'))
 
 onMounted(() => {
+  consumeDeepLink()
   void bootstrap()
 })
 
@@ -35,7 +36,7 @@ const trashOpen = ref(false)
 const refreshToken = ref(0)
 /** 品牌点击回到知识库列表：自增触发视图退回列表页，未保存改动仍经它自己的确认框。 */
 const homeToken = ref(0)
-/** 阅读侧点题后传给题库视图的定位请求；token 让同一道题重复点击也能重新定位。 */
+/** 深链打开题库时传给题库视图的定位请求；token 让同一道题重复请求也能重新定位。 */
 const qbFocus = ref<{ id: number; token: number } | null>(null)
 const kbTarget = ref<KbTarget | null>(null)
 
@@ -50,10 +51,20 @@ function openDocument(target: { documentId: number; categoryId: number; anchor: 
   active.value = 'kb'
 }
 
-/** 知识库 → 题库：切到题库并定位该题。 */
-function openQuestion(id: number): void {
-  qbFocus.value = { id, token: Date.now() }
+/**
+ * 深链入口：?module=bank&question=<id> 用于从阅读页另开标签页直达题库某题。
+ * 读取后立刻清掉参数，否则刷新或再次切换模块会被这条一次性请求反复拉走。
+ */
+function consumeDeepLink(): void {
+  const params = new URLSearchParams(window.location.search)
+  if (params.get('module') !== 'bank') return
   active.value = 'qb'
+  const id = Number(params.get('question'))
+  if (Number.isInteger(id) && id > 0) qbFocus.value = { id, token: Date.now() }
+  params.delete('module')
+  params.delete('question')
+  const query = params.toString()
+  window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`)
 }
 
 /** 初始化与登录共用入口，具体走哪条由 useAuth 按当前形态决定。 */
@@ -94,12 +105,12 @@ function handleSignOut(): void {
         :refresh-token="refreshToken"
         :home-token="homeToken"
         :open-target="kbTarget"
-        @open-question="openQuestion"
       />
       <QuestionBankView
         v-if="active === 'qb'"
         :focus="qbFocus"
         @open-document="openDocument"
+        @open-trash="trashOpen = true"
       />
     </div>
 

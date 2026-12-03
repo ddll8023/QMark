@@ -14,6 +14,7 @@ import OutlinePanel from '../components/OutlinePanel.vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
 import type { QuestionPreset } from '../components/QuestionDialog.vue'
 import QuestionPanel from '../components/QuestionPanel.vue'
+import QuestionPreviewDialog from '../components/QuestionPreviewDialog.vue'
 import QmButton from '../components/QmButton.vue'
 import { createQuestion } from '../api/questions'
 import type { QuestionPayload } from '../api/questions'
@@ -49,7 +50,16 @@ const props = withDefaults(
   { active: true, refreshToken: 0, homeToken: 0, openTarget: null },
 )
 
-const emit = defineEmits<{ 'open-question': [id: number] }>()
+/**
+ * 阅读侧不再切走当前页：题库在独立标签页打开，深链参数由 App 启动时消费。
+ * 用当前页同源同路径，只替换 query，部署在子路径时也成立。
+ */
+function openBankTab(id: number): void {
+  const url = new URL(window.location.href)
+  url.search = new URLSearchParams({ module: 'bank', question: String(id) }).toString()
+  url.hash = ''
+  window.open(url.toString(), '_blank', 'noopener')
+}
 
 const {
   categories,
@@ -145,6 +155,8 @@ const rightTab = ref<'outline' | 'questions'>('outline')
 const questionToken = ref(0)
 const questionDialogOpen = ref(false)
 const questionPreset = ref<QuestionPreset | null>(null)
+/** 阅读侧就地看题：非空时挂载预览弹窗，关闭即置空。 */
+const previewQuestionId = ref<number | null>(null)
 const questionSaving = ref(false)
 const questionError = ref<string | null>(null)
 
@@ -658,6 +670,12 @@ function openQuestionFromPanel(preset: QuestionPreset): void {
   questionDialogOpen.value = true
 }
 
+/** 预览里要作答或编辑：关闭弹窗，题库另开标签页，当前阅读位置保留。 */
+function openBankFromPreview(id: number): void {
+  previewQuestionId.value = null
+  openBankTab(id)
+}
+
 async function submitQuestion(payload: QuestionPayload): Promise<void> {
   questionSaving.value = true
   questionError.value = null
@@ -815,7 +833,8 @@ onBeforeUnmount(() => {
           :active-anchor="activeAnchor ?? ''"
           :active-title="activeTitle"
           :refresh-token="questionToken"
-          @open-question="emit('open-question', $event)"
+          @preview-question="previewQuestionId = $event"
+          @open-question="openBankTab"
           @create="openQuestionFromPanel"
         />
       </aside>
@@ -873,6 +892,13 @@ onBeforeUnmount(() => {
       :error="questionError"
       @submit="submitQuestion"
       @close="questionDialogOpen = false"
+    />
+
+    <QuestionPreviewDialog
+      v-if="previewQuestionId !== null"
+      :question-id="previewQuestionId"
+      @close="previewQuestionId = null"
+      @open-bank="openBankFromPreview"
     />
   </div>
 </template>

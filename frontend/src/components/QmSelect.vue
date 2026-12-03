@@ -35,7 +35,7 @@ const triggerRef = ref<HTMLButtonElement | null>(null)
 const menuRef = ref<HTMLDivElement | null>(null)
 const listRef = ref<HTMLUListElement | null>(null)
 const searchRef = ref<HTMLInputElement | null>(null)
-const position = ref({ left: 0, top: 0, width: 0, up: false })
+const position = ref({ left: 0, top: 0, width: 0, up: false, maxHeight: MENU_MAX_HEIGHT })
 
 /** 过滤只影响浮层内的候选集，触发器回显始终按全量选项查找。 */
 const visibleOptions = computed<{ value: T; label: string }[]>(() => {
@@ -61,13 +61,14 @@ const menuStyle = computed(() => {
     left: `${box.left}px`,
     top: `${box.top}px`,
     width: `${box.width}px`,
+    maxHeight: `${box.maxHeight}px`,
     zIndex: MENU_Z,
     // 向上展开用自身高度回退，避免先渲染再测量造成跳动。
     transform: box.up ? 'translateY(-100%)' : 'none',
   }
 })
 
-/** 按触发器位置定位；下方放不下且上方更宽裕时向上展开。 */
+/** 按触发器位置定位；下方放不下且上方更宽裕时向上展开，上限取两侧可用高度的较大值。 */
 function measure(): void {
   const trigger = triggerRef.value
   if (!trigger) return
@@ -78,11 +79,14 @@ function measure(): void {
   const below = window.innerHeight - rect.bottom - GAP - EDGE
   const above = rect.top - GAP - EDGE
   const up = below < contentHeight && above > below
+  // 两侧都不足时收缩为列表滚动，而不是先渲染再溢出视口
+  const maxHeight = Math.max(OPTION_HEIGHT + 12, Math.min(MENU_MAX_HEIGHT, Math.max(below, above)))
   position.value = {
     left: Math.min(Math.max(EDGE, rect.left), Math.max(EDGE, window.innerWidth - rect.width - EDGE)),
     top: up ? rect.top - GAP : rect.bottom + GAP,
     width: rect.width,
     up,
+    maxHeight,
   }
 }
 

@@ -121,59 +121,64 @@ function submit(): void {
         @submit.prevent="submit"
         @keydown.esc.stop="emit('close')"
       >
-        <h2 id="qm-doc-dialog-title">{{ props.moveMode ? '移动' : props.document.is_group ? '分组属性' : '文档属性' }}</h2>
-        <template v-if="props.moveMode">
-          <p class="qm-field-hint">将「{{ props.document.title }}」移到目标文档的位置。</p>
-          <label class="qm-field">
-            <span class="qm-field-label">目标文档</span>
-            <QmSelect
-              ref="targetRef"
-              v-model="targetValue"
-              :options="targetOptions"
-              aria-label="目标文档"
-              placeholder="选择目标文档"
-            />
-          </label>
-          <div class="qm-field">
-            <span class="qm-field-label">位置</span>
-            <div class="qm-seg" role="radiogroup" aria-label="移动位置">
-              <button
-                type="button"
-                role="radio"
-                class="qm-seg-item"
-                :class="{ active: positionValue === 'child' }"
-                :aria-checked="positionValue === 'child'"
-                @click="positionValue = 'child'"
-              >作为其子文档</button>
-              <button
-                type="button"
-                role="radio"
-                class="qm-seg-item"
-                :class="{ active: positionValue === 'sibling' }"
-                :aria-checked="positionValue === 'sibling'"
-                @click="positionValue = 'sibling'"
-              >作为其同级（排在后面）</button>
+        <div class="qm-dialog-head">
+          <h2 id="qm-doc-dialog-title">{{ props.moveMode ? '移动' : props.document.is_group ? '分组属性' : '文档属性' }}</h2>
+        </div>
+        <div class="qm-dialog-body">
+          <template v-if="props.moveMode">
+            <p class="qm-field-hint">将「{{ props.document.title }}」移到目标文档的位置。</p>
+            <label class="qm-field">
+              <span class="qm-field-label">目标文档</span>
+              <QmSelect
+                ref="targetRef"
+                v-model="targetValue"
+                :options="targetOptions"
+                aria-label="目标文档"
+                placeholder="选择目标文档"
+              />
+            </label>
+            <div class="qm-field">
+              <span class="qm-field-label">位置</span>
+              <div class="qm-seg" role="radiogroup" aria-label="移动位置">
+                <button
+                  type="button"
+                  role="radio"
+                  class="qm-seg-item"
+                  :class="{ active: positionValue === 'child' }"
+                  :aria-checked="positionValue === 'child'"
+                  @click="positionValue = 'child'"
+                >作为其子文档</button>
+                <button
+                  type="button"
+                  role="radio"
+                  class="qm-seg-item"
+                  :class="{ active: positionValue === 'sibling' }"
+                  :aria-checked="positionValue === 'sibling'"
+                  @click="positionValue = 'sibling'"
+                >作为其同级（排在后面）</button>
+              </div>
             </div>
-          </div>
-          <p v-if="!props.candidates.filter((entry) => entry.id !== props.document?.id).length" class="qm-field-error" role="alert">
-            当前范围没有其他文档可作为移动目标
-          </p>
-        </template>
-        <template v-else>
-          <label class="qm-field">
-            <span class="qm-field-label">标题</span>
-            <input ref="titleRef" v-model="titleValue" class="qm-input" maxlength="200" aria-label="文档标题" />
-          </label>
-          <label class="qm-field">
-            <span class="qm-field-label">知识库</span>
-            <QmSelect v-model="categoryValue" :options="categoryOptions" aria-label="所属知识库" />
-          </label>
-          <label class="qm-field">
-            <span class="qm-field-label">上级文档</span>
-            <QmSelect v-model="parentValue" :options="parentOptions" aria-label="上级文档" />
-          </label>
-        </template>
-        <p v-if="props.error" class="qm-field-error" role="alert">{{ props.error }}</p>
+            <p v-if="!props.candidates.filter((entry) => entry.id !== props.document?.id).length" class="qm-field-error" role="alert">
+              当前范围没有其他文档可作为移动目标
+            </p>
+          </template>
+          <template v-else>
+            <label class="qm-field">
+              <span class="qm-field-label">标题</span>
+              <input ref="titleRef" v-model="titleValue" class="qm-input" maxlength="200" aria-label="文档标题" />
+            </label>
+            <label class="qm-field">
+              <span class="qm-field-label">知识库</span>
+              <QmSelect v-model="categoryValue" :options="categoryOptions" aria-label="所属知识库" />
+            </label>
+            <label class="qm-field">
+              <span class="qm-field-label">上级文档</span>
+              <QmSelect v-model="parentValue" :options="parentOptions" aria-label="上级文档" />
+            </label>
+          </template>
+          <!-- 提示行常驻占位：错误出现与消失不推动下方按钮区 -->
+          <p class="qm-dialog-msg" role="alert">{{ props.error }}</p>
+        </div>
         <div class="qm-dialog-actions">
           <QmButton
             v-if="!props.moveMode"

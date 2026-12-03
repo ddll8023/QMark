@@ -14,6 +14,7 @@ def get_database_url() -> str:
         return configured
     raise RuntimeError(
         "未设置 QMARK_DATABASE_URL。\n"
+        "  本地开发：scripts/start-dev.cmd（或 .command）已注入 SQLite 默认值，直接用脚本启动即可；\n"
         "  服务端（MySQL 与后端同机）：\n"
         "    mysql+pymysql://qmark:<password>@127.0.0.1:3306/qmark?charset=utf8mb4\n"
         "  本地开发（隧道把远端 3306 映射到 13306）：\n"

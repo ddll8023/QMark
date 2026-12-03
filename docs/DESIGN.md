@@ -90,7 +90,7 @@
 ## 10. 第二阶段实现现状
 
 - 前端位于 `frontend/`，Vue 3 + Vite + TypeScript；`/api` 开发期代理至 `127.0.0.1:28417`。类型检查用 `npm run type-check`（`vue-tsc --noEmit`），`tsconfig.json` 为 `strict` 模式。
-- 开发入口为 `scripts/start-dev.command`（macOS）与 `scripts/start-dev.cmd`（Windows），默认双启，可用 `--backend` / `--frontend` 单启；环境守卫只提示不自动安装，Ctrl+C 正常停止。端口：API 28417、Web 28418，避开常用端口。
+- 开发入口为 `scripts/start-dev.command`（macOS）与 `scripts/start-dev.cmd`（Windows），默认双启，可用 `--backend` / `--frontend` 单启；环境守卫只提示不自动安装，Ctrl+C 正常停止。脚本注入本地开发默认配置（SQLite `backend/data/qmark.db`、`QMARK_COOKIE_SECURE=false`），外部已设置的环境变量优先。端口：API 28417、Web 28418，避开常用端口。
 - 交互层为三栏工作台：分类栏、文档目录树栏、正文，大纲作为可收起的第四段；默认浅色、菜单展开，深色跟随系统。
 - 样式令牌集中在 `src/styles/tokens.css`，未引入 Tailwind、Element Plus 或独立图标库；编辑/预览分段用统一 CSS 类。
 - 渲染使用 markdown-it + markdown-it-texmath + KaTeX，禁用原始 HTML 与 KaTeX `trust`；预览时按大纲顺序把 anchor 写入标题 `id`。
@@ -128,7 +128,7 @@
 - 失效状态由 `useLibrary` 承担：`updateDocumentMeta` / `deleteDocument` / `restoreDocument` / `createChildDocument` / `moveDocument` / `shiftDocument` / `createCategory` / `renameCategory` / `deleteCategory`，失败信息统一显示在工具条与弹窗内。
 - 既有数据库的缺列不由启动流程补齐；启动时依次执行 `categories/service.py:ensure_inbox`（建暂存箱）、`documents/service.py:backfill_inbox`（空分类回填）与 `backfill_derived`（派生值补齐），三者均幂等。
 - 相对时间与字数格式化集中在 `frontend/src/utils/format.ts`，列表与文档头共用。
-- 滚动条统一为原生轻档（`tokens.css` 基础区）：列表 `.qm-docs`、正文 `.qm-canvas`、编辑文本域 `.qm-editor`、大纲 `.qm-pane`、代码块 `.qm-preview pre` 五处共用一组 `::-webkit-scrollbar` 规则——12px 热区、8px 视觉宽（`border: 2px solid transparent` + `background-clip: padding-box`）、圆角 4px、轨道 `transparent`，滑块**常显低对比**、容器或滑块 hover 时加深。颜色只走 `--sb-thumb` / `--sb-thumb-hover` 两个变量，浅色 `rgba(0,0,0,.16)` / hover `.32`，深色 `rgba(255,255,255,.18)` / `.34`，深色只需覆写变量不另写伪元素。此处**不采用 skill 契约的「默认透明、容器 hover 才显色」**：Windows 非 overlay 滚动条槽位常驻，默认透明等于滚动进度不可见；契约的 6px 视觉宽在 1x 屏上也偏细，故取 8px。`scrollbar-gutter: stable` 只给 `.qm-docs` 与 `.qm-pane`，正文区不设——编辑态文本域自带内条，外层再加 gutter 会让编辑态正文比预览态再窄 12px。标准属性 `scrollbar-width` / `scrollbar-color` 关进 `@supports not selector(::-webkit-scrollbar)`，避免 Chrome 121+ 覆盖伪元素规则。已知未处理项：编辑态滚动条在文本域内、比预览态贴边条向内缩一个画布右内边距（24px，窄屏 20/16px），切换模式时横向跳动，需改文本域布局口径才能统一，暂缓。
+- 滚动条统一为原生轻档（`tokens.css` 基础区）：用 `*::-webkit-scrollbar` 全局覆盖，新增的滚动容器无需登记——12px 热区、8px 视觉宽（`border: 2px solid transparent` + `background-clip: padding-box`）、圆角 4px、轨道 `transparent`，滑块**常显低对比**、滑块自身 hover 时加深（全局通配下不写「容器 hover」，否则祖先链上的 `body` 会让滑块常亮）。颜色只走 `--sb-thumb` / `--sb-thumb-hover` 两个变量，浅色 `rgba(0,0,0,.16)` / hover `.32`，深色 `rgba(255,255,255,.18)` / `.34`，深色只需覆写变量不另写伪元素。此处**不采用 skill 契约的「默认透明、容器 hover 才显色」**：Windows 非 overlay 滚动条槽位常驻，默认透明等于滚动进度不可见；契约的 6px 视觉宽在 1x 屏上也偏细，故取 8px。`scrollbar-gutter: stable` 给列表与浮层正文（`.qm-docs` / `.qm-pane` / `.qm-dialog-body` / `.qm-qdialog-body` / `.qm-trash-list` / `.qm-qb-items`），正文画布不设——编辑态文本域自带内条，外层再加 gutter 会让编辑态正文比预览态再窄 12px。标准属性 `scrollbar-width` / `scrollbar-color` 关进 `@supports not selector(::-webkit-scrollbar)`，避免 Chrome 121+ 覆盖伪元素规则。编辑态滚动条已与预览态对齐：`.qm-canvas.is-edit` 把左右内边距交给文本域承担并 `overflow: hidden`，编辑态只剩文本域一条滚动条，且贴在画布右缘同一条线上，切换模式不再横向跳动。
 
 ## 13. 拖拽文件导入（当前）
 
@@ -170,16 +170,17 @@
 
 题库作为「检验层」落地：题目自成一域，靠关联挂到文档的小标题上。本期不做复习调度，`v1.md` 里排除的历史与错题维持排除。
 
-- **形态（经可切换 demo 三选一确认，选双栏）**：左列 328px 承载三级筛选与题目列表，右侧为作答区，题干与选项限宽 680px 保证阅读行长。未选三栏，因为筛选维度只有四个，独立分类栏会长期空置；未选抽屉式，因为抽屉压住列表、题目一多就要反复开关。
+- **形态（经可切换 demo 三选一确认，选双栏）**：左列 300px 承载筛选与题目列表（筛选取值压到 3 行），右侧为作答区，题头、正文与底栏统一收进 720px 版心居中，保证阅读行长；归档态在头部提供批量清理、在提示条给出回收站入口。未选三栏，因为筛选维度只有四个，独立分类栏会长期空置；未选抽屉式，因为抽屉压住列表、题目一多就要反复开关。
 - **数据模型**：`questions`（`category_id`、`type`、`stem`、`options_json`、`answer`、`analysis`）与 `question_links`（`question_id`、`document_id`、`section_anchor`、`section_title`）。题目自带分类而不是由关联推导：一题可挂多篇文档的多个小节，归属必须自己能成立，否则「未关联的题」无处归档。`section_anchor` 为空串表示只关联整篇文档，唯一键 `(题目, 文档, 锚点)` 防重复。
 - **关联粒度**：到文档大纲里的小标题，不细到选中文本。写入时 `_normalize_links` 校验锚点命中该文档当前 `headings_json` 并取标题快照，命不中直接拒绝——宁可让用户重选，也不留一条跳不过去的关联。小标题改名后锚点不变，关联照旧有效；文档保存时 `sync_link_titles` 把新标题回写 `section_title`，否则题目列表会一直显示旧小节名。标题被删则关联保留、快照停在旧值，下次编辑该题被 `_normalize_links` 拒绝，要求重选小节。
 - **三级筛选**：知识库 → 文档 → 小标题逐级收窄，列表用 `IN` 子查询按关联过滤，关联状态另用 `EXISTS`；切换知识库清空文档与小标题、切换文档清空小标题，避免留下越界条件。题型用 chips，关键词 300ms 防抖。
 - **作答**：单选点选项即判对错并展解析，主观题先「先自己想一遍 / 再展开参考答案与解析」；换题重置选择与展开状态。判对需要语义色，`tokens.css` 补 `--ok` / `--ok-soft` 浅深两套——此前只有 `--danger`，正误不成对。
+- **阅读列**：作答区限 720px 版心居中（`.qm-qb-col`），题头、正文、底栏同列，题头的「编辑 / 删除」不再贴窗口右缘；正文行宽回到 32–42 字。左栏压到 300px、筛选取值改为 3 行（知识库 + 文档 / 小标题 + 搜索 / 题型整行），把纵向空间让给列表。
 - **录题**：`QuestionDialog` 把 JSON 粘贴区与表单放在同一页——粘贴后解析回填字段，保存统一走表单校验，JSON 只描述题目本身；关联由 `QmRelationPicker` 面板维护，同一份数据不出现两处来源。
-- **阅读侧**：右栏由单一大纲改为「大纲 / 题目」两页签（页签取代大纲自带表头）。题目页签按本篇取题，可切「本小节」（按 `activeAnchor` 过滤）；「＋ 新建题目」把当前文档与当前小节作为关联面板的初始值，保存后自增 `questionToken` 重拉面板。
-- **双向跳转**：`App.vue` 持 `qbFocus` 与 `kbTarget` 两个信号——题库点关联 → 切到知识库、选文档、定位锚点并切到预览；阅读侧点题 → 切到题库并打开该题。跨模块状态只在这两个信号上流动，两个视图不互相引用。
+- **阅读侧**：右栏由单一大纲改为「大纲 / 题目」两页签（页签取代大纲自带表头）。题目页签按本篇取题，可切「本小节」（按 `activeAnchor` 过滤）；点条目就地打开 620 宽预览弹窗，不切模块、不改正文滚动位置，条目右上角「↗」才另开标签页去题库作答；「＋ 新建题目」把当前文档与当前小节作为关联面板的初始值，保存后自增 `questionToken` 重拉面板。
+- **双向跳转**：题库 → 知识库走 `kbTarget` 信号（切库、选文档、定位锚点）；知识库 → 题库改为另开标签页——`?module=bank&question=<id>` 深链，App 启动时消费并立即清理参数，当前阅读页与滚动位置完全保留。预览弹窗的「在题库打开」与条目「↗」共用同一个 `openBankTab`，不再有覆盖式切换。
 - **渲染复用**：`utils/markdown.ts` 抽出 markdown-it + texmath 配置，正文用 `createMarkdown()` 再追加块行号，题目用独立实例 `renderMarkdown()`，避免题干里的公式与正文两套规则。
-- **归档待删除**：`questions.archived_at` 由文档进出回收站驱动——关联文档**全部**进回收站时写入，题目移出默认列表、只在「归档」范围可见，阅读区给出提示并保留删除入口；文档恢复后同一事务内清空，题目自动回到题库。彻底删除文档时先取受影响题目再解绑，若已无存活来源则保持归档。归档只改可见性，不自动删除。
+- **归档待删除**：`questions.archived_at` 由文档进出回收站驱动——关联文档**全部**进回收站时写入，题目移出默认列表、只在「归档」范围可见，阅读区给出提示并保留删除入口；文档恢复后同一事务内清空，题目自动回到题库。彻底删除文档时先取受影响题目再解绑，若已无存活来源则保持归档。归档只改可见性，不自动删除。管理面只补入口能力：按钮显示待清理计数、归档态收起无用筛选并提供「全部删除」（一次确认、串行删除、统一重拉）、提示条指向回收站恢复原文，不在题库内复制文档恢复逻辑。
 - **删除语义**：题目物理删除 + 确认框（无子节点，不进文档回收站）；删除知识库时题目与文档一样迁入暂存箱。编辑归档题时，后端只放行「该题已存在的」指向回收站文档的关联，避免恢复原文后丢失来源。
 - **未做**：复习调度、难度与标签、题库分页、阅读侧选区建卡。
 

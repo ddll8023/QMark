@@ -1,4 +1,4 @@
-/** 题库视图状态：三级筛选（知识库 / 文档 / 小标题）、归档范围、题目列表与当前题详情。 */
+/** 题库视图状态：三级筛选（知识库 / 文档 / 小标题）、归档范围与入口计数、题目列表与当前题详情。 */
 import { reactive, ref } from 'vue'
 import { fetchCategories, fetchDocument, fetchDocuments } from '../api/workspace'
 import {
@@ -22,6 +22,8 @@ export function useQuestionBank() {
   const current = ref<QuestionDetail | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
+  /** 归档待删除的题量：正常态下也要在入口显示，避免只有切进去才知道有残留。 */
+  const archiveCount = ref(0)
 
   /** 三级筛选、题型与关键词。null 表示「全部」，不参与查询条件；archived 与正常题目互斥。 */
   const filter = reactive({
@@ -88,6 +90,8 @@ export function useQuestionBank() {
       })
       if (seq !== listSeq) return
       questions.value = rows
+      // 归档态下列表本身就是全量归档题，计数与列表同源，不再多发一次请求。
+      if (filter.archived) archiveCount.value = rows.length
       // 当前题被筛掉或尚未选定时，落到首条，避免右侧停留在已不可见的题目上。
       const stillVisible = rows.some((item) => item.id === current.value?.id)
       if (!stillVisible) await select(rows[0]?.id ?? null)
@@ -139,6 +143,18 @@ export function useQuestionBank() {
   async function setArchived(archived: boolean): Promise<void> {
     filter.archived = archived
     await load()
+    // 归档态的计数由 load 内同步；切回正常态要重新取一次，否则入口一直显示旧数量。
+    if (!archived) await refreshArchiveCount()
+  }
+
+  /** 归档计数独立于当前列表：正常态下也能在入口看到待清理数量。 */
+  async function refreshArchiveCount(): Promise<void> {
+    try {
+      const rows = await fetchQuestions({ archived: true })
+      archiveCount.value = rows.length
+    } catch {
+      // 计数只是提示，失败不打断主流程
+    }
   }
 
   async function setType(type: QuestionType | null): Promise<void> {
@@ -173,11 +189,33 @@ export function useQuestionBank() {
       await deleteQuestion(id)
       if (current.value?.id === id) current.value = null
       await load()
+      // 正常态删题也可能影响归档量（关联已消失的题不再计入），顺手校正入口计数。
+      if (!filter.archived) await refreshArchiveCount()
       return true
     } catch (cause) {
       error.value = messageOf(cause, '删除失败')
       return false
     }
+  }
+
+  /** 批量清理归档题：串行删除后统一重拉，避免逐条刷新列表；返回实际删除条数。 */
+  async function removeArchived(): Promise<number> {
+    const targets = questions.value.filter((item) => item.archived_at !== null).map((item) => item.id)
+    if (!targets.length) return 0
+    error.value = null
+    let removed = 0
+    for (const id of targets) {
+      try {
+        await deleteQuestion(id)
+        if (current.value?.id === id) current.value = null
+        removed += 1
+      } catch (cause) {
+        error.value = messageOf(cause, '删除失败')
+        break
+      }
+    }
+    await load()
+    return removed
   }
 
   return {
@@ -188,6 +226,7 @@ export function useQuestionBank() {
     current,
     loading,
     error,
+    archiveCount,
     filter,
     loadCategories,
     loadDocuments,
@@ -198,9 +237,11 @@ export function useQuestionBank() {
     pickDocument,
     pickSection,
     setArchived,
+    refreshArchiveCount,
     setType,
     setKeyword,
     save,
     remove,
+    removeArchived,
   }
 }
