@@ -2,8 +2,9 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import { confirmState, resolveConfirm } from '../composables/useConfirm'
+import QmButton from './QmButton.vue'
 
-const cancelRef = ref<HTMLButtonElement | null>(null)
+const cancelRef = ref<InstanceType<typeof QmButton> | null>(null)
 
 function cancel(): void {
   resolveConfirm(false)
@@ -39,13 +40,10 @@ watch(
         <p v-if="confirmState.description">{{ confirmState.description }}</p>
         <p v-if="confirmState.detail" class="qm-dialog-detail">{{ confirmState.detail }}</p>
         <div class="qm-dialog-actions">
-          <button ref="cancelRef" type="button" class="qm-btn" @click="cancel">取消</button>
-          <button
-            type="button"
-            class="qm-btn"
-            :class="confirmState.danger ? 'danger-solid' : 'primary'"
-            @click="confirm"
-          >{{ confirmState.confirmLabel }}</button>
+          <QmButton ref="cancelRef" variant="secondary" size="md" @click="cancel">取消</QmButton>
+          <QmButton :variant="confirmState.danger ? 'danger-solid' : 'primary'" size="md" @click="confirm">
+            {{ confirmState.confirmLabel }}
+          </QmButton>
         </div>
       </div>
     </div>

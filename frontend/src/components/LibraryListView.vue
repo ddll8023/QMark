@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import { relativeTime } from '../utils/format'
 import type { Category } from '../api/types'
+import QmButton from './QmButton.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -40,13 +41,12 @@ function updatedLabel(category: Category): string {
       <div class="qm-libs-head">
         <h1>我的知识库</h1>
         <span class="qm-libs-count">{{ props.categories.length }} 个 · {{ totalDocs }} 篇</span>
-        <button
-          type="button"
-          class="qm-btn primary"
+        <QmButton
+          variant="primary"
           :disabled="props.busy"
           aria-label="新建知识库"
           @click="emit('create')"
-        >新建知识库</button>
+        >新建知识库</QmButton>
       </div>
       <p class="qm-libs-sub">先选知识库，再进入目录。知识库内的层级交给目录：分组负责再分一层，文档承载正文。</p>
 

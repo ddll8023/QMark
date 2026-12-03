@@ -23,7 +23,7 @@
 | `frontend/src/components/ConfirmDialog.vue` | 仅用于不可逆操作的确认，默认焦点在取消 |
 | `frontend/src/components/ToastStack.vue` | 操作回执与撤销提示，含撤销按钮时悬停暂停倒计时 |
 | `frontend/src/components/LibraryListView.vue` | 知识库列表页：卡片网格（名称首字标记、文档数、最近更新），暂存箱排末并标「系统」；「⋯」分发分类菜单 |
-| `frontend/src/components/DocumentList.vue` | 当前知识库的目录树：单行 27px、缩进 12px、分组为分节标签（无图标、小号宽字距、右侧子项数）、文档尾区只放字数且悬停淡出让位给「⋯」、选中只改底色与字重；拖拽排序（插入线 / 成为子项描边）；行尾「⋯」与右键菜单；表头含返回「‹」与「＋」 |
+| `frontend/src/components/DocumentList.vue` | 当前知识库的目录树：单行 27px、缩进 12px、分组为分节标签（无图标、小号宽字距、右侧子项数）、文档尾区只放字数且悬停淡出让位给「⋯」、选中只改底色与字重；拖拽排序（插入线 / 成为子项描边）；行尾「⋯」与右键菜单；表头为返回与新建两个图标按钮，各带提示 |
 | `frontend/src/components/ContextMenu.vue` | 上下文菜单定位与关闭（由行尾「⋯」或右键触发；外部点击、Esc、滚动、缩放），溢出视口翻转 |
 | `frontend/src/components/DocumentDialog.vue` | 文档弹窗：属性态编辑标题、分类与上级文档；移动态选目标文档与同级/子级；左下删除入口。下拉走 `QmSelect`，位置为 `.qm-seg` 平铺 |
 | `frontend/src/components/CategoryDialog.vue` | 分类弹窗：新建与重命名共用，编辑态提供删除 |
@@ -49,7 +49,7 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 
 文档目录：`/documents/list` 返回 `parent_id` / `sort_order` / `child_count` / `is_group` → `useLibrary.tree` 按父级分组递归建树 → `DocumentList` 扁平化可见节点（折叠子树不产出）并渲染。移动与新建子文档经 `/documents/update` 与 `/documents/create` 的层级字段写入，后端校验同分类与防环；同级上移/下移交换两篇文档的 `sort_order`。
 
-知识库导航：`/categories/list` 聚合返回 `doc_count` 与 `last_updated_at` → `LibraryListView` 渲染卡片 → 点击卡片记入 `qmark.openCategory` 并 `loadDocuments(id)` → 目录栏「‹」清空范围回到列表页。
+知识库导航：`/categories/list` 聚合返回 `doc_count` 与 `last_updated_at` → `LibraryListView` 渲染卡片 → 点击卡片记入 `qmark.openCategory` 并 `loadDocuments(id)` → 目录栏返回按钮清空范围回到列表页。
 
 目录分组：`is_group` 为真的文档是导航容器。新建走 `/documents/create` 的 `is_group: true`（后端强制 `content` 为空、跳过摘要/字数/大纲派生），随后前端打开属性弹窗改名；点击分组只切换展开，不触发 `/documents/detail`；删除沿用软删与子节点上提。
 
@@ -61,9 +61,9 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 
 预览就地编辑：markdown-it 渲染时给块级起点 token（段落、标题、代码块、表格、列表项等）注入 `data-line="start,end"`；**单击**命中带该属性的元素 → 取其行范围的源码，把该元素**原位替换**为 `textarea`（字体、字号、行高、颜色、外边距由脚本从原块拷贝，样式表只负责剥掉控件外观）→ Enter 提交、Shift+Enter 段内换行、Esc 放弃、失焦提交；提交按行范围替换 `modelValue` 片段并重新渲染，退出时用 `replaceWith` 还原原节点。锚点注释行必须**置空而非删除**，否则行号偏移会让 `data-line` 与源码错位。原位入流可让下方内容随编辑高度让位，不做绝对定位覆盖；提交前后沿用阅读位置的记住与回填，避免整页跳动；编辑中不逐字符渲染，提交后退回预览形态。单击命中 `a[href^="#"]` 时仍走锚点跳转，不进编辑。
 
-`.md` 导入：`POST /api/documents/import` 一次接收多个 `files` → 逐篇校验扩展名、2MB 上限与 UTF-8 → 走同一套 `normalize()` 与入库流程，标题取一级标题、文件名或占位名并裁剪到 200 字 → 正文首个一级标题与最终标题相同时删去该行及其锚点，标题只由字段承载 → `skip_existing` 为真时同分类同名（未删除）直接跳过。响应分 `imported` / `skipped` / `failed` 三组，单篇失败不回滚已写入的文档；前端「＋」菜单可选多个文件或整个笔记目录（按相对路径剔除 `.obsidian`、`.git` 等隐藏目录），导入后刷新列表、选中首篇并提示汇总。
+`.md` 导入：`POST /api/documents/import` 一次接收多个 `files` → 逐篇校验扩展名、2MB 上限与 UTF-8 → 走同一套 `normalize()` 与入库流程，标题取一级标题、文件名或占位名并裁剪到 200 字 → 正文首个一级标题与最终标题相同时删去该行及其锚点，标题只由字段承载 → `skip_existing` 为真时同分类同名（未删除）直接跳过。响应分 `imported` / `skipped` / `failed` 三组，单篇失败不回滚已写入的文档；前端新建菜单可选多个文件或整个笔记目录（按相对路径剔除 `.obsidian`、`.git` 等隐藏目录），导入后刷新列表、选中首篇并提示汇总。
 
-拖拽导入：`useFileDrop` 在文档区容器（`qm-docs-area`，含列表栏、正文与大纲）上监听 `dragenter` / `dragover` / `dragleave` / `drop`，拖入 `Files` 时在该区域内显示遮罩（`absolute` 覆盖容器、`pointer-events: none` 不抢落点），落下后用计数归零收遮罩；窗口层只挂 `dragover` / `drop` 拦截默认行为，容器外落下不会打开文件也不导入。条目须在事件回调内同步 `webkitGetAsEntry()` 取出，事件返回后 `items` 即被清空；目录递归读取（`readEntries` 分批，需读到空批），隐藏目录规则与目录选择器一致。取得文件后与「＋」菜单共用 `runImport()`：先确认未保存改动 → `importFiles()` → 汇总提示，导入目标为当前分类。
+拖拽导入：`useFileDrop` 在文档区容器（`qm-docs-area`，含列表栏、正文与大纲）上监听 `dragenter` / `dragover` / `dragleave` / `drop`，拖入 `Files` 时在该区域内显示遮罩（`absolute` 覆盖容器、`pointer-events: none` 不抢落点），落下后用计数归零收遮罩；窗口层只挂 `dragover` / `drop` 拦截默认行为，容器外落下不会打开文件也不导入。条目须在事件回调内同步 `webkitGetAsEntry()` 取出，事件返回后 `items` 即被清空；目录递归读取（`readEntries` 分批，需读到空批），隐藏目录规则与目录选择器一致。取得文件后与新建菜单共用 `runImport()`：先确认未保存改动 → `importFiles()` → 汇总提示，导入目标为当前分类。
 
 回收站（服务端；前端入口为顶部栏「个人 → 回收站」抽屉）：`POST /api/documents/delete` 或 `/delete-batch` 写 `deleted_at` 并把直接子节点上提到被删节点的父级；`/restore` 清空该字段，原分类为空或已删除时移入暂存箱；`/purge` 才物理删除。列表默认过滤 `deleted_at IS NULL`，`deleted: true` 时返回回收站内容。前端删除入口为列表项行尾「⋯」或右键菜单，删除后用轻提示的「撤销」调 `/restore`；抽屉另提供「恢复」与「彻底删除」。
 

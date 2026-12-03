@@ -6,6 +6,7 @@ import { pushToast } from '../composables/useToast'
 import { useTrash } from '../composables/useTrash'
 import { relativeTime } from '../utils/format'
 import type { DocumentSummary } from '../api/types'
+import QmButton from './QmButton.vue'
 
 const props = defineProps<{ open: boolean }>()
 
@@ -16,7 +17,7 @@ const emit = defineEmits<{
 
 const { items, loading, error, load, restore, purge } = useTrash()
 const drawerRef = ref<HTMLElement | null>(null)
-const closeRef = ref<HTMLButtonElement | null>(null)
+const closeRef = ref<InstanceType<typeof QmButton> | null>(null)
 /** 单条操作进行中的标识：同一时刻只允许一个请求，避免按钮被连点。 */
 const busyId = ref<number | null>(null)
 /** 关闭后把焦点还给打开抽屉前的元素，键盘用户不丢失位置。 */
@@ -113,7 +114,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
         <h2>回收站</h2>
         <span v-if="items.length" class="qm-drawer-count">{{ items.length }}</span>
         <span class="qm-spacer"></span>
-        <button ref="closeRef" type="button" class="qm-icon-btn" aria-label="关闭回收站" @click="emit('close')">✕</button>
+        <QmButton ref="closeRef" icon-only aria-label="关闭回收站" @click="emit('close')">
+          <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </QmButton>
       </div>
       <p class="qm-drawer-sub">删除的文档保留原文，恢复后回到原知识库；彻底删除不可撤销。</p>
 

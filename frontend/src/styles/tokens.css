@@ -37,6 +37,8 @@
   --ok: #1d8a4e;
   --ok-soft: rgba(29, 138, 78, 0.1);
   --shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+  /* 按钮 secondary 的轻微投影：只做层级提示，不参与大面积氛围 */
+  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.05);
   /* 顶部栏属控制层：半透明 + 毛玻璃，正文卡片不得复用 */
   --bar-bg: rgba(255, 255, 255, 0.72);
   /* 滚动条：常显低对比，hover 加深。系统默认条在 1x 屏上过重，这里压到 --line 级 */
@@ -64,6 +66,7 @@
     --ok: #32d74b;
     --ok-soft: rgba(50, 215, 75, 0.14);
     --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4);
     --bar-bg: rgba(29, 29, 31, 0.72);
     --sb-thumb: rgba(255, 255, 255, 0.18);
     --sb-thumb-hover: rgba(255, 255, 255, 0.34);
@@ -201,19 +204,71 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-usermenu-item:hover:not(:disabled) .qm-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
 .qm-soon { margin-left: auto; font-size: 10.5px; color: var(--text-3); }
 
-/* 按钮与分段控件 */
+/* 按钮：三档尺寸 × 四种语义，几何与状态按 skill 的 Button 契约。
+   sm 28 / md 34 / lg 44，圆角随档 6 / 8 / 10，水平内边距 10 / 14 / 20。 */
 .qm-btn {
-  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text-2);
-  padding: 5px 11px; border-radius: var(--radius); font-size: 12.5px; min-height: 28px;
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 28px; padding: 0 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-btn);
+  font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 .qm-btn:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
-.qm-btn:disabled { opacity: 0.42; cursor: not-allowed; }
-.qm-btn.primary { background: var(--accent); color: #fff; border-color: transparent; }
-.qm-btn.is-on { background: var(--accent-soft); color: var(--accent); border-color: var(--line-strong); font-weight: 600; }
-.qm-btn.danger { color: var(--danger); border-color: var(--line-strong); }
-.qm-btn.danger-solid { background: var(--danger); color: #fff; border-color: transparent; }
-.qm-btn.danger-solid:hover:not(:disabled) { background: var(--danger); color: #fff; filter: brightness(1.06); }
+/* 按下反馈：合成器属性，不触发重排 */
+.qm-btn:active:not(:disabled) { transform: scale(0.975); }
+.qm-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+/* 强调色与危险色都是实底，不再叠投影，避免深色底上出现脏边 */
+.qm-btn.primary { background: var(--accent); color: #fff; border-color: transparent; box-shadow: none; }
+.qm-btn.primary:hover:not(:disabled) { background: var(--accent); color: #fff; filter: brightness(1.08); }
+.qm-btn.is-on { background: var(--accent-soft); color: var(--accent); border-color: var(--line-strong); font-weight: 600; box-shadow: none; }
+/* 不可逆操作用实底红；danger-solid 保留为同义写法，兼容既有调用点 */
+.qm-btn.danger, .qm-btn.danger-solid { background: var(--danger); color: #fff; border-color: transparent; box-shadow: none; }
+.qm-btn.danger:hover:not(:disabled), .qm-btn.danger-solid:hover:not(:disabled) { background: var(--danger); color: #fff; filter: brightness(1.08); }
+.qm-btn.text { border-color: transparent; background: transparent; color: var(--accent); box-shadow: none; }
+.qm-btn.text:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+
+/* 尺寸档：默认 sm，md / lg 覆盖高度、内边距、圆角与字号 */
+.qm-btn-md { min-height: 34px; padding: 0 14px; border-radius: var(--radius); font-size: 13.5px; }
+.qm-btn-lg { min-height: 44px; padding: 0 20px; border-radius: var(--radius-md); font-size: 14px; }
+/* 纯图标形态：宽高相等，避免水平内边距把热区撑变形 */
+.qm-btn.is-icon { width: 28px; min-width: 28px; padding: 0; }
+.qm-btn-md.is-icon { width: 34px; min-width: 34px; }
+.qm-btn-lg.is-icon { width: 44px; min-width: 44px; }
+/* 图标随字号成比例，描边统一 1.75，不跟随 currentColor 之外的颜色 */
+.qm-btn-icon-svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+/* 图标与文字各自成组，加载态整组隐藏但保留占位宽度 */
+.qm-btn-label { display: inline-flex; align-items: center; gap: 6px; }
+
+/* 轻提示：fixed 定位，避免被 overflow 容器裁剪；只在 hover 与键盘聚焦时出现 */
+.qm-tip-host { position: relative; display: inline-flex; }
+.qm-tip {
+  position: fixed; z-index: 120; transform: translate(-50%, -100%);
+  padding: 3px 7px; border-radius: var(--radius-sm);
+  background: var(--text); color: var(--surface);
+  font-size: 11px; line-height: 1.5; white-space: nowrap; pointer-events: none;
+  box-shadow: var(--shadow);
+}
+.qm-tip.bottom { transform: translate(-50%, 0); }
+
+/* 行内微控件：尺寸由容器行高决定（22–26px），不套 28px 档，只补齐按下反馈。
+   .qm-doc-more 与 .qm-tree-tri 自带定位/旋转 transform，不参与缩放，否则会破坏居中与箭头朝向。 */
+.qm-mini, .qm-lib-more, .qm-qb-link, .qm-qpanel-chip {
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.qm-mini:active:not(:disabled), .qm-lib-more:active,
+.qm-qb-link:active:not(:disabled), .qm-qpanel-chip:active:not(:disabled) { transform: scale(0.96); }
+
+/* 加载态：label 保留占位宽度，spinner 绝对定位居中，按钮宽度不跳动 */
+.qm-btn.is-loading { position: relative; opacity: 1; }
+.qm-btn.is-loading .qm-btn-label { visibility: hidden; }
+.qm-btn-spinner {
+  position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  border: 1.5px solid currentColor; border-top-color: transparent; border-radius: 50%;
+  animation: qm-btn-spin 700ms linear infinite;
+}
+@keyframes qm-btn-spin { to { transform: rotate(360deg); } }
 
 /* 目录栏表头：返回、知识库名与右侧操作共处一行，范围名占满剩余宽度 */
 .qm-panel-head {
@@ -221,12 +276,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   padding: var(--space-4) var(--space-4) var(--space-2);
   font-size: 11px; font-weight: 650; color: var(--text-3); letter-spacing: 0.04em;
 }
-.qm-panel-head button { border: 0; background: transparent; color: var(--text-2); font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: var(--radius-sm); }
-/* 栏头按钮在导入期间禁用，需显式给禁用态，否则点击无反馈。 */
-.qm-panel-head button:disabled { opacity: 0.42; cursor: not-allowed; }
-/* 返回知识库列表：与「＋」同为图标按钮，单独收窄避免挤压知识库名 */
-.qm-back { flex: none; width: 20px; padding: 0 !important; font-size: 17px !important; color: var(--text-3) !important; }
-.qm-back:hover { color: var(--text) !important; background: var(--surface-2); }
+/* 栏头两个操作已改用 QmButton 图标档，不再单独覆盖 button 样式，否则会盖掉 .qm-btn 的边框与底色。
+   知识库名外包一层用于提示定位，截断仍由内层负责。 */
+.qm-list-scope-wrap { flex: 1; min-width: 0; }
 
 /* 目录栏：知识库列表页选定后进入，与正文、大纲并列 */
 .qm-list-col {
@@ -420,19 +472,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-outline-filter input:focus { border-color: var(--accent); background: var(--surface); }
 .qm-outline-filter input::placeholder { color: var(--text-3); }
 /* 批量折叠开关：单枚 28px 图标按钮，与输入框同高同圆角，图标随状态在收起 / 展开间切换 */
-.qm-outline-bulk-btn {
-  flex: none; display: grid; place-items: center;
-  width: 28px; height: 28px; padding: 0;
-  border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
-  background: var(--surface-2); color: var(--text-3); cursor: pointer;
-  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease), background var(--dur) var(--ease);
-}
-.qm-outline-bulk-btn svg {
-  width: 13px; height: 13px; fill: none; stroke: currentColor;
-  stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
-}
-.qm-outline-bulk-btn:hover:not(:disabled) { color: var(--text); border-color: var(--text-3); background: var(--surface); }
-.qm-outline-bulk-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+/* 批量折叠按钮改用 QmButton 图标档，尺寸与描边由 .qm-btn 统一给出 */
 /* 筛选行已有 8px 底留白，列表再叠 12px 上留白会显空，本面板压到 2px */
 .qm-outline-filter + .qm-pane { padding-top: 2px; }
 
@@ -699,13 +739,6 @@ select.qm-input { cursor: pointer; }
   border-bottom: 1px solid var(--line);
 }
 .qm-drawer-error { margin: 0; padding: var(--space-2) var(--space-4); font-size: 11.5px; color: var(--danger); }
-.qm-icon-btn {
-  display: grid; place-items: center; width: 26px; height: 26px; flex: none;
-  border: 0; background: transparent; color: var(--text-3); border-radius: var(--radius-sm);
-  font-size: 15px; line-height: 1; padding: 0;
-  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-.qm-icon-btn:hover { background: var(--surface-2); color: var(--text); }
 .qm-trash-list { flex: 1; overflow: auto; padding: var(--space-2); scrollbar-gutter: stable; }
 .qm-trash-item { display: flex; align-items: center; gap: var(--space-2); padding: 9px var(--space-2); border-radius: var(--radius); }
 .qm-trash-item:hover { background: var(--surface-2); }
@@ -977,7 +1010,8 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-auth-card .qm-field:first-of-type { margin-top: var(--space-5); }
 .qm-auth-submit {
   display: flex; align-items: center; justify-content: center;
-  width: 100%; margin-top: var(--space-5); min-height: 32px;
+  width: 100%; margin-top: var(--space-5);
+  /* 高度由 .qm-btn-md 的 34px 档决定，这里不再覆盖，避免两处尺寸打架 */
 }
 /* 状态探查期间的空白底：避免登录页闪一下又切回主界面 */
 .qm-auth-boot { min-height: 100vh; background: var(--bg); }

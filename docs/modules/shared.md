@@ -21,7 +21,7 @@
 | :--- | :--- | :--- |
 | `backend/src/qmark/core/config.py` | 解析 `QMARK_DATABASE_URL`（必填，缺失即启动报错，不设默认值）与 `QMARK_COOKIE_SECURE` | 需要确认连接目标或环境覆盖时 |
 | `backend/src/qmark/db/base.py` | ORM 声明基类 `Base`，集中元数据 | 新增模型或建表时 |
-| `backend/src/qmark/db/session.py` | 引擎、会话工厂、`init_db()` 集中建表；连接池探活，会话时区固定 UTC | 连接参数、建表或时区行为变更时 |
+| `backend/src/qmark/db/session.py` | 引擎、会话工厂、`init_db()` 集中建表；连接池探活，会话时区固定 UTC（仅 MySQL 执行，SQLite 无会话时区概念故跳过） | 连接参数、建表或时区行为变更时 |
 | `backend/src/qmark/api/dependencies.py` | `get_db()` 每请求会话，退出时关闭；`require_user` 校验会话 Cookie | 路由需要会话或登录校验时 |
 | `backend/src/qmark/modules/auth/` | 单账号口令哈希、会话签发与解析；`require_user` 的判定来源 | 登录流程、会话有效期或鉴权失败语义变更时 |
 
@@ -51,6 +51,8 @@
 | `frontend/src/components/TopBar.vue`、`TrashDrawer.vue` | 顶部栏（模块切换 + 个人菜单）与回收站抽屉视图 | 调整全局导航、个人菜单或回收站交互时 |
 | `frontend/src/components/QmSelect.vue` | 统一下拉选择：触发器与 `.qm-input` 同高，选项列表为 listbox 浮层并 Teleport 到 body（固定定位，避开弹窗滚动裁剪）；泛型 `T extends string \| number \| null`，`defineExpose({ focus })` 供弹窗打开时聚焦；`searchable` 在浮层内开过滤输入，仅作用于本次展开 | 需要单选下拉时；禁止再裸写原生 `<select>` |
 | `frontend/src/components/QmTreeSelect.vue` | 层级数据下拉：居中面板承载搜索与路径底栏，触发器按路径分段显示（祖先次级色、末段主色）；`modelValue` 为锚点，`null` 表示未选、空串表示整篇 | 需要层级选项（如文档小标题）时 |
+| `frontend/src/components/QmButton.vue` | 统一按钮：`primary` / `secondary` / `text` / `danger` 四种语义 × `sm` 28 / `md` 34 / `lg` 44 三档，圆角与字号随档；`loading` 保留宽度并在原位显示 spinner，`iconOnly` 为方形热区且必须给 `ariaLabel`；`defineExpose({ focus })` 供父级取焦点 | 任何按钮场景；禁止再裸写原生 `<button>` 并自定义样式 |
+| `frontend/src/components/QmTooltip.vue` | 轻提示：替代原生 `title`，hover 延时出现、键盘聚焦立即出现；`position: fixed` 定位，避开目录栏等 overflow 容器裁剪，视口滚动或缩放时自动收起；`disabled` 期间不展示 | 图标按钮或禁用控件的补充说明；禁止再用原生 `title` |
 | `frontend/src/composables/useConfirm.ts`、`useToast.ts` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
 | `frontend/src/utils/markdown.ts` | 共享 Markdown 渲染配置：`createMarkdown()` 供正文追加块行号，`renderMarkdown()` 供题目等纯展示片段 | 公式、GFM 或渲染规则变更时 |

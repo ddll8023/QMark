@@ -26,6 +26,7 @@ export interface DocumentMoveDraft {
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Category, DocumentSummary } from '../api/types'
+import QmButton from './QmButton.vue'
 import QmSelect from './QmSelect.vue'
 
 const props = withDefaults(
@@ -174,16 +175,22 @@ function submit(): void {
         </template>
         <p v-if="props.error" class="qm-field-error" role="alert">{{ props.error }}</p>
         <div class="qm-dialog-actions">
-          <button v-if="!props.moveMode" type="button" class="qm-btn danger" :disabled="props.saving" @click="emit('delete')">{{ props.document.is_group ? '删除分组' : '删除文档' }}</button>
+          <QmButton
+            v-if="!props.moveMode"
+            variant="danger"
+            size="md"
+            :disabled="props.saving"
+            @click="emit('delete')"
+          >{{ props.document.is_group ? '删除分组' : '删除文档' }}</QmButton>
           <span class="qm-spacer"></span>
-          <button type="button" class="qm-btn" @click="emit('close')">取消</button>
-          <button
+          <QmButton size="md" @click="emit('close')">取消</QmButton>
+          <QmButton
             type="submit"
-            class="qm-btn primary"
-            :disabled="props.saving || (props.moveMode ? !targetValue : !titleValue.trim() || !categoryValue)"
-          >
-            {{ props.saving ? '保存中…' : props.moveMode ? '移动' : '保存' }}
-          </button>
+            variant="primary"
+            size="md"
+            :loading="props.saving"
+            :disabled="props.moveMode ? !targetValue : !titleValue.trim() || !categoryValue"
+          >{{ props.moveMode ? '移动' : '保存' }}</QmButton>
         </div>
       </form>
     </div>

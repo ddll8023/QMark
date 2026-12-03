@@ -2,6 +2,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
+import QmButton from '../components/QmButton.vue'
+import QmTooltip from '../components/QmTooltip.vue'
 import QmSelect from '../components/QmSelect.vue'
 import QmTreeSelect from '../components/QmTreeSelect.vue'
 import type { QuestionPayload } from '../api/questions'
@@ -173,7 +175,7 @@ onMounted(async () => {
           :aria-pressed="filter.archived"
           @click="bank.setArchived(!filter.archived)"
         >归档</button>
-        <button type="button" class="qm-btn" @click="openCreate">＋ 新建</button>
+        <QmButton @click="openCreate">＋ 新建</QmButton>
       </div>
 
       <div class="qm-qb-filters">
@@ -252,13 +254,14 @@ onMounted(async () => {
           <span class="qm-qb-badge" :data-type="current.type">{{ TYPE_LABEL[current.type] }}</span>
           <span class="qm-qb-meta-item">{{ current.category_name || '未分类' }}</span>
           <span v-for="link in current.links" :key="`${link.document_id}-${link.section_anchor}`" class="qm-qb-meta-item">
-            <button
-              type="button"
-              class="qm-qb-link"
-              :disabled="link.document_deleted"
-              :title="link.document_deleted ? '原文已在回收站' : '回到原文'"
-              @click="emit('open-document', { documentId: link.document_id, categoryId: link.category_id, anchor: link.section_anchor })"
-            >{{ linkLabel(link) }}</button>
+            <QmTooltip :text="link.document_deleted ? '原文已在回收站' : '回到原文'">
+              <button
+                type="button"
+                class="qm-qb-link"
+                :disabled="link.document_deleted"
+                @click="emit('open-document', { documentId: link.document_id, categoryId: link.category_id, anchor: link.section_anchor })"
+              >{{ linkLabel(link) }}</button>
+            </QmTooltip>
           </span>
           <span class="qm-qb-spacer"></span>
           <button type="button" class="qm-mini" @click="openEdit">编辑</button>
@@ -308,11 +311,19 @@ onMounted(async () => {
         </div>
 
         <div class="qm-qb-reader-foot">
-          <button type="button" class="qm-icon-btn" aria-label="上一题" @click="move(-1)">↑</button>
-          <button type="button" class="qm-icon-btn" aria-label="下一题" @click="move(1)">↓</button>
+          <QmButton icon-only aria-label="上一题" @click="move(-1)">
+            <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4 10l4-4 4 4" />
+            </svg>
+          </QmButton>
+          <QmButton icon-only aria-label="下一题" @click="move(1)">
+            <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" />
+            </svg>
+          </QmButton>
           <span class="qm-qb-counter">{{ currentIndex + 1 }} / {{ questions.length }}</span>
           <span class="qm-qb-spacer"></span>
-          <button type="button" class="qm-btn" @click="toggleAnswer">{{ showAnswer ? '收起答案' : '显示答案' }}</button>
+          <QmButton @click="toggleAnswer">{{ showAnswer ? '收起答案' : '显示答案' }}</QmButton>
         </div>
       </template>
       <p v-else class="qm-qb-empty">左侧选择一道题开始</p>

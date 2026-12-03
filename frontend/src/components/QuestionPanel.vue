@@ -5,6 +5,8 @@ import { fetchQuestions } from '../api/questions'
 import type { QuestionSummary } from '../api/types'
 import { messageOf } from '../api/client'
 import { relativeTime } from '../utils/format'
+import QmButton from './QmButton.vue'
+import QmTooltip from './QmTooltip.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -80,16 +82,17 @@ function createQuestion(): void {
       <button type="button" class="qm-qpanel-chip" :class="{ active: scope === 'doc' }" @click="scope = 'doc'">
         本篇 {{ questions.length }}
       </button>
-      <button
-        type="button"
-        class="qm-qpanel-chip"
-        :class="{ active: scope === 'section' }"
-        :disabled="!activeAnchor"
-        :title="activeAnchor ? `只看「${activeTitle}」` : '当前文档没有定位到小节'"
-        @click="scope = 'section'"
-      >
-        本小节
-      </button>
+      <QmTooltip :text="activeAnchor ? `只看「${activeTitle}」` : '当前文档没有定位到小节'">
+        <button
+          type="button"
+          class="qm-qpanel-chip"
+          :class="{ active: scope === 'section' }"
+          :disabled="!activeAnchor"
+          @click="scope = 'section'"
+        >
+          本小节
+        </button>
+      </QmTooltip>
     </div>
 
     <div class="qm-qpanel-list">
@@ -114,7 +117,7 @@ function createQuestion(): void {
     </div>
 
     <div class="qm-qpanel-foot">
-      <button type="button" class="qm-btn" :disabled="documentId === null" @click="createQuestion">＋ 新建题目</button>
+      <QmButton :disabled="documentId === null" @click="createQuestion">＋ 新建题目</QmButton>
     </div>
   </div>
 </template>

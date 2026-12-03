@@ -1,6 +1,7 @@
 <!-- 未登录入口：初始化为设置账号，已初始化为登录；两态共用一套表单与校验。 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import QmButton from '../components/QmButton.vue'
 
 const props = defineProps<{
   mode: 'setup' | 'login'
@@ -87,9 +88,9 @@ function submit(): void {
 
       <p v-if="shownError" class="qm-field-error">{{ shownError }}</p>
 
-      <button class="qm-btn primary qm-auth-submit" type="submit" :disabled="submitting">
-        {{ submitting ? '处理中…' : isSetup ? '创建账号' : '登录' }}
-      </button>
+      <QmButton variant="primary" size="md" class="qm-auth-submit" type="submit" :loading="submitting">
+        {{ isSetup ? '创建账号' : '登录' }}
+      </QmButton>
     </form>
   </div>
 </template>

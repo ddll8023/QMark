@@ -14,6 +14,7 @@ import OutlinePanel from '../components/OutlinePanel.vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
 import type { QuestionPreset } from '../components/QuestionDialog.vue'
 import QuestionPanel from '../components/QuestionPanel.vue'
+import QmButton from '../components/QmButton.vue'
 import { createQuestion } from '../api/questions'
 import type { QuestionPayload } from '../api/questions'
 import type { Category, ImportResult } from '../api/types'
@@ -751,8 +752,8 @@ onBeforeUnmount(() => {
           <span class="qm-spacer"></span>
           <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
           <span v-else class="qm-save-state" :data-state="saving ? 'saving' : dirty ? 'dirty' : 'saved'">{{ saveLabel }}</span>
-          <button type="button" class="qm-btn" :class="{ 'is-on': outlineOpen }" :aria-pressed="outlineOpen" @click="toggleOutline">大纲</button>
-          <button type="button" class="qm-btn primary" :disabled="saving || !currentDocument" @click="save">保存</button>
+          <QmButton :class="{ 'is-on': outlineOpen }" :aria-pressed="outlineOpen" @click="toggleOutline">大纲</QmButton>
+          <QmButton variant="primary" :loading="saving" :disabled="!currentDocument" @click="save">保存</QmButton>
           <input ref="fileInput" type="file" accept=".md" multiple class="qm-sr-only" aria-label="选择 Markdown 文件" @change="onFileChange($event, 'files')" />
           <input ref="folderInput" type="file" multiple class="qm-sr-only" aria-label="选择笔记文件夹" @change="onFileChange($event, 'folder')" />
         </div>

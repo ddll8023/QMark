@@ -2,6 +2,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { Heading } from '../api/types'
+import QmButton from './QmButton.vue'
+import QmTooltip from './QmTooltip.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -204,23 +206,23 @@ watch(
   </div>
   <div class="qm-outline-filter">
     <input v-model="query" type="search" placeholder="筛选章节…" aria-label="筛选章节" />
-    <button
-      type="button"
-      class="qm-outline-bulk-btn"
-      :title="allCollapsed ? '全部展开' : '全部收起'"
-      :aria-label="allCollapsed ? '全部展开' : '全部收起'"
-      :disabled="filtering || !branchKeys.length"
-      @click="toggleAll"
-    >
-      <svg v-if="allCollapsed" viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M4.6 8.8 8 12.2l3.4-3.4" />
-        <path d="M4.6 3.8 8 7.2l3.4-3.4" />
-      </svg>
-      <svg v-else viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M4.6 7.2 8 3.8l3.4 3.4" />
-        <path d="M4.6 12.2 8 8.8l3.4 3.4" />
-      </svg>
-    </button>
+    <QmTooltip :text="allCollapsed ? '全部展开' : '全部收起'">
+      <QmButton
+        icon-only
+        :aria-label="allCollapsed ? '全部展开' : '全部收起'"
+        :disabled="filtering || !branchKeys.length"
+        @click="toggleAll"
+      >
+        <svg v-if="allCollapsed" class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4.6 8.8 8 12.2l3.4-3.4" />
+          <path d="M4.6 3.8 8 7.2l3.4-3.4" />
+        </svg>
+        <svg v-else class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4.6 7.2 8 3.8l3.4 3.4" />
+          <path d="M4.6 12.2 8 8.8l3.4 3.4" />
+        </svg>
+      </QmButton>
+    </QmTooltip>
   </div>
   <div class="qm-pane" role="list" aria-label="文档大纲">
     <div

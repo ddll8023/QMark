@@ -21,7 +21,10 @@ def _set_utc_session_timezone(dbapi_connection, _: object) -> None:
 
     MySQL 的 now() 取服务器时区，不显式设置会让 created_at / updated_at
     与应用写入的 deleted_at / archived_at 相差一个时区，回收站与归档时间错位。
+    SQLite 无会话时区概念（时间按字符串原样存取），跳过以免 SET 语句报语法错。
     """
+    if engine.dialect.name != "mysql":
+        return
     cursor = dbapi_connection.cursor()
     cursor.execute("SET time_zone = '+00:00'")
     cursor.close()

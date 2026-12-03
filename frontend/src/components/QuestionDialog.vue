@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { Category, QuestionDetail, QuestionType } from '../api/types'
 import type { QuestionLinkInput, QuestionPayload } from '../api/questions'
+import QmButton from './QmButton.vue'
 import QmSelect from './QmSelect.vue'
 import QmRelationPicker from './QmRelationPicker.vue'
 
@@ -293,7 +294,11 @@ function submittableLinks(): QuestionLinkInput[] {
       <div class="qm-qdialog" role="dialog" aria-modal="true" aria-labelledby="qm-qdialog-title">
         <div class="qm-qdialog-head">
           <h2 id="qm-qdialog-title">{{ isEdit ? '编辑题目' : '新建题目' }}</h2>
-          <button type="button" class="qm-icon-btn" aria-label="关闭" @click="emit('close')">✕</button>
+          <QmButton icon-only aria-label="关闭" @click="emit('close')">
+            <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
+          </QmButton>
         </div>
 
         <div class="qm-qdialog-body">
@@ -387,10 +392,8 @@ function submittableLinks(): QuestionLinkInput[] {
         <p v-if="localError || error" class="qm-qerror" role="alert">{{ localError || error }}</p>
 
         <div class="qm-qdialog-foot">
-          <button type="button" class="qm-btn" @click="emit('close')">取消</button>
-          <button type="button" class="qm-btn primary" :disabled="saving" @click="submit">
-            {{ saving ? '保存中…' : '保存' }}
-          </button>
+          <QmButton size="md" @click="emit('close')">取消</QmButton>
+          <QmButton variant="primary" size="md" :loading="saving" @click="submit">保存</QmButton>
         </div>
       </div>
     </div>

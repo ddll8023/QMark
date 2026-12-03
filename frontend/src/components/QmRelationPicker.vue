@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { fetchDocument, fetchDocuments } from '../api/workspace'
 import type { Category, DocumentSummary, Heading } from '../api/types'
 import { messageOf } from '../api/client'
+import QmButton from './QmButton.vue'
 
 /** 回填给题目弹窗的一条关联。 */
 export interface LinkPick {
@@ -213,7 +214,11 @@ watch(documentId, (id) => {
       <div class="qm-rp-head">
         <h3>选择关联位置</h3>
         <span class="qm-rp-sub">知识库 → 文档 → 小节</span>
-        <button type="button" class="qm-icon-btn" aria-label="关闭" @click="emit('close')">✕</button>
+        <QmButton icon-only aria-label="关闭" @click="emit('close')">
+          <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </QmButton>
       </div>
 
       <div class="qm-rp-cols">

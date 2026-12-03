@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Heading } from '../api/types'
+import QmButton from './QmButton.vue'
 
 /** 树节点：由后端扁平的 headings（anchor + level + title）按 level 归位得到。 */
 interface TreeNode {
@@ -313,7 +314,11 @@ defineExpose({ focus: () => triggerRef.value?.focus() })
           <div class="qm-picker-head">
             <h3>选择小标题</h3>
             <span class="qm-picker-sub">{{ sourceLabel || '当前文档' }} · {{ headings.length }} 节</span>
-            <button type="button" class="qm-icon-btn" aria-label="关闭" @click="closePanel(true)">✕</button>
+            <QmButton icon-only aria-label="关闭" @click="closePanel(true)">
+              <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M4 4l8 8M12 4l-8 8" />
+              </svg>
+            </QmButton>
           </div>
           <div class="qm-picker-search">
             <input

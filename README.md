@@ -104,6 +104,29 @@ QMARK_COOKIE_SECURE=false
 
 **未启用 HTTPS 前 `QMARK_COOKIE_SECURE` 必须为 `false`**：为 `true` 时浏览器会丢弃 `Secure` Cookie，表现为登录成功后立刻回到登录页。换成 HTTPS 后再改 `true`。
 
+结构变更由 alembic 管理。不要依赖启动时的 `create_all`——它只建缺失表，**不会加列、不会改列类型**，模型改动不会自动落到线上。
+
+```bash
+cd backend
+export QMARK_DATABASE_URL='mysql+pymysql://qmark:<password>@127.0.0.1:3306/qmark?charset=utf8mb4'
+
+# 部署前：先把线上库升到最新版本
+uv run alembic upgrade head
+
+# 跨方言兜底：确认线上实际结构与应用模型一致
+uv run python scripts/check_schema.py
+```
+
+两者分工不同：`alembic` 只保证「它执行过的迁移」都跑过，看不到库里被人手工改过、或从未纳入迁移的差异；`check_schema.py` 直接反射线上真实结构逐列比对，能抓到这类漂移。退出码非 0 即存在阻断项（缺列、类型族不符、代码允许空值而线上 `NOT NULL`、线上缺唯一约束），需先手工 `ALTER` 或补一条迁移再启动服务。
+
+**已有库首次接入**（当前线上与本地库都已执行过）：用 `alembic stamp head` 标记为基线，**不要用 `upgrade`**，否则 baseline 脚本会重复建表并失败。
+
+```bash
+uv run alembic stamp head
+```
+
+改模型的固定流程：改 `models.py` → `uv run alembic revision --autogenerate -m "说明"` → 人工审阅生成的脚本（重点看默认值、类型、`MEDIUMTEXT` 变体）→ `upgrade head`。`alembic.ini` 必须保持纯 ASCII，alembic 用系统本地编码读取它，中文注释在 GBK 环境下会直接解析失败。
+
 启动时按模型建表并确保暂存箱存在，不自动删库。首次打开页面时库中无账号，会进入「设置账号」：用户名 3–32 位（字母、数字、`_`、`-`），密码至少 8 位；创建后直接登录，此后只提供登录，不支持找回密码。
 
 QMark 在面板两处可见：「Python 项目」下的 `qmark` 与「HTML 项目」下的 `8.162.1.102_7789`，启停、日志与配置都在面板内操作。

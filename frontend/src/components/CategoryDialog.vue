@@ -9,6 +9,7 @@ export interface CategoryDraft {
 
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
+import QmButton from './QmButton.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -73,18 +74,16 @@ function submit(): void {
         </label>
         <p v-if="props.error" class="qm-field-error" role="alert">{{ props.error }}</p>
         <div class="qm-dialog-actions">
-          <button
+          <QmButton
             v-if="props.category.id !== null"
-            type="button"
-            class="qm-btn danger"
+            variant="danger"
+            size="md"
             :disabled="props.saving"
             @click="emit('delete')"
-          >删除知识库</button>
+          >删除知识库</QmButton>
           <span class="qm-spacer"></span>
-          <button type="button" class="qm-btn" @click="emit('close')">取消</button>
-          <button type="submit" class="qm-btn primary" :disabled="props.saving || !nameValue.trim()">
-            {{ props.saving ? '保存中…' : '保存' }}
-          </button>
+          <QmButton variant="secondary" size="md" @click="emit('close')">取消</QmButton>
+          <QmButton type="submit" variant="primary" size="md" :loading="props.saving" :disabled="!nameValue.trim()">保存</QmButton>
         </div>
       </form>
     </div>

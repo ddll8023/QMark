@@ -4,6 +4,8 @@ import { computed, ref, watch } from 'vue'
 import { formatWords } from '../utils/format'
 import type { DocumentSummary } from '../api/types'
 import type { TreeNode } from '../composables/useLibrary'
+import QmButton from './QmButton.vue'
+import QmTooltip from './QmTooltip.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -226,17 +228,30 @@ function computeReorder(
 <template>
   <aside class="qm-list-col" aria-label="知识库目录">
     <div class="qm-panel-head">
-      <button
-        v-if="props.backable"
-        type="button"
-        class="qm-back"
-        aria-label="返回知识库列表"
-        title="返回知识库列表"
-        @click="emit('back')"
-      >‹</button>
-      <span class="qm-list-scope" :title="props.categoryName">{{ props.categoryName }}</span>
+      <QmTooltip v-if="props.backable" text="返回知识库列表">
+        <QmButton icon-only aria-label="返回知识库列表" @click="emit('back')">
+          <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M9.8 3.6 5.4 8l4.4 4.4" />
+          </svg>
+        </QmButton>
+      </QmTooltip>
+      <QmTooltip class="qm-list-scope-wrap" :text="props.categoryName">
+        <span class="qm-list-scope">{{ props.categoryName }}</span>
+      </QmTooltip>
       <span class="qm-list-actions">
-        <button type="button" :disabled="props.busy" aria-haspopup="menu" aria-label="新建或导入" title="新建或导入" @click="emit('create-menu', $event)">＋</button>
+        <QmTooltip text="新建或导入">
+          <QmButton
+            icon-only
+            :disabled="props.busy"
+            aria-haspopup="menu"
+            aria-label="新建或导入"
+            @click="emit('create-menu', $event)"
+          >
+            <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3.5v9M3.5 8h9" />
+            </svg>
+          </QmButton>
+        </QmTooltip>
       </span>
     </div>
 
