@@ -331,9 +331,14 @@ def purge_document(session: Session, document_id: int) -> None:
 
 
 def _import_title(filename: str, headings: list[outline.Heading]) -> str:
-    """标题优先取一级标题，其次文件名，最后占位名；统一裁剪到字段上限。"""
-    title = next((item.title for item in headings if item.level == 1), "").strip()
-    return (title or Path(filename).stem.strip() or "未命名文档")[:MAX_TITLE_LENGTH]
+    """标题优先取文件名，其次一级标题，最后占位名；统一裁剪到字段上限。
+
+    文件名才是笔记的真实标题，正文首个一级标题常是章节名；文件名缺失时才回退到一级标题。
+    """
+    title = Path(filename).stem.strip()
+    if not title:
+        title = next((item.title for item in headings if item.level == 1), "").strip()
+    return (title or "未命名文档")[:MAX_TITLE_LENGTH]
 
 
 def _title_exists(session: Session, category_id: int, title: str) -> bool:

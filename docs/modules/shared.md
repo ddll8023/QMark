@@ -11,7 +11,7 @@
 | `backend/src/qmark/main.py` | 创建 FastAPI 应用、注册异常映射、挂载 `/api` 聚合路由、启动时建表 | 入口行为、全局异常处理或建表时机变更时 |
 | `backend/src/qmark/api/router.py` | 聚合 categories/documents 两个模块路由 | 新增或调整模块路由挂载时 |
 | `frontend/src/main.ts` | 挂载 Vue 应用，引入全局令牌与 KaTeX 样式 | 前端入口或全局样式装配变更时 |
-| `frontend/src/App.vue` | 装配顶部栏、知识库视图（常驻）、题库视图与回收站抽屉；持模块切换、跨模块跳转信号（`qbFocus` / `kbTarget`）与刷新信号 | 模块切换方式、视图常驻策略、跨模块跳转或顶层浮层挂载变更时 |
+| `frontend/src/App.vue` | 装配顶部栏、知识库视图（常驻）、题库视图、回收站抽屉与设置弹窗；持模块切换、跨模块跳转信号（`qbFocus` / `kbTarget`）与刷新信号 | 模块切换方式、视图常驻策略、跨模块跳转或顶层浮层挂载变更时 |
 
 ## config-and-db：配置与数据库会话（共享）
 
@@ -48,7 +48,8 @@
 | `frontend/src/api/workspace.ts` | 分类列表与文档读写的 POST 端点封装，请求与响应类型取自 `api/types.ts` | 组件需要请求后端能力时 |
 | `frontend/src/composables/useLibrary.ts` | 知识库视图状态：分类/文档列表、当前文档、草稿、加载与保存流程 | 知识库视图读写状态或处理请求竞态时 |
 | `frontend/src/composables/useTrash.ts` | 回收站单例：顶栏计数与抽屉列表共用同一份数据，恢复/彻底删除后就地移除 | 调整回收站数据来源、计数或增删动作时 |
-| `frontend/src/components/TopBar.vue`、`TrashDrawer.vue` | 顶部栏（模块切换 + 个人菜单）与回收站抽屉视图 | 调整全局导航、个人菜单或回收站交互时 |
+| `frontend/src/composables/useSettings.ts`、`frontend/src/components/SettingsDialog.vue` | 全局设置单例（主题 / 阅读字号 / 默认打开方式 / 导入跳过同名）与设置弹窗；写入 localStorage，主题落到 `html[data-theme]`，字号写到 `--reading-size` | 新增或调整设置项、主题与阅读字号来源时 |
+| `frontend/src/components/TopBar.vue`、`TrashDrawer.vue` | 顶部栏（模块切换 + 个人菜单：回收站/设置/退出登录）与回收站抽屉视图 | 调整全局导航、个人菜单或回收站交互时 |
 | `frontend/src/components/QmSelect.vue` | 统一下拉选择：触发器与 `.qm-input` 同高，选项列表为 listbox 浮层并 Teleport 到 body（固定定位，避开弹窗滚动裁剪），`max-height` 按触发点上下可用空间的较大值推导，两侧都不足时收缩为列表滚动；泛型 `T extends string \| number \| null`，`defineExpose({ focus })` 供弹窗打开时聚焦；`searchable` 在浮层内开过滤输入，仅作用于本次展开 | 需要单选下拉时；禁止再裸写原生 `<select>` |
 | `frontend/src/components/QmTreeSelect.vue` | 层级数据下拉：居中面板承载搜索与路径底栏，触发器按路径分段显示（祖先次级色、末段主色）；`modelValue` 为锚点，`null` 表示未选、空串表示整篇 | 需要层级选项（如文档小标题）时 |
 | `frontend/src/components/QmButton.vue` | 统一按钮：`primary` / `secondary` / `text` / `danger` 四种语义 × `sm` 28 / `md` 34 / `lg` 44 三档，圆角与字号随档；`loading` 保留宽度并在原位显示 spinner，`iconOnly` 为方形热区且必须给 `ariaLabel`；`defineExpose({ focus })` 供父级取焦点 | 任何按钮场景；禁止再裸写原生 `<button>` 并自定义样式 |

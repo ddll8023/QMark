@@ -283,22 +283,34 @@ onMounted(async () => {
     <article class="qm-qb-reader" aria-label="题目详情">
       <template v-if="current">
         <div class="qm-qb-reader-head">
-          <div class="qm-qb-col">
+          <div class="qm-qb-col qm-qb-head-main">
             <span class="qm-qb-badge" :data-type="current.type">{{ TYPE_LABEL[current.type] }}</span>
             <span class="qm-qb-meta-item">{{ current.category_name || '未分类' }}</span>
-            <span v-for="link in current.links" :key="`${link.document_id}-${link.section_anchor}`" class="qm-qb-meta-item">
-              <QmTooltip :text="link.document_deleted ? '原文已在回收站' : '回到原文'">
-                <button
-                  type="button"
-                  class="qm-qb-link"
-                  :disabled="link.document_deleted"
-                  @click="emit('open-document', { documentId: link.document_id, categoryId: link.category_id, anchor: link.section_anchor })"
-                >{{ linkLabel(link) }}</button>
-              </QmTooltip>
-            </span>
             <span class="qm-qb-spacer"></span>
-            <button type="button" class="qm-mini" @click="openEdit">编辑</button>
-            <button type="button" class="qm-mini danger" @click="removeCurrent">删除</button>
+            <div class="qm-qb-actions">
+              <button type="button" class="qm-mini" @click="openEdit">编辑</button>
+              <button type="button" class="qm-mini danger" @click="removeCurrent">删除</button>
+            </div>
+          </div>
+          <div v-if="current.links.length" class="qm-qb-col qm-qb-links">
+            <span class="qm-qb-links-label">关联位置</span>
+            <QmTooltip
+              v-for="link in current.links"
+              :key="`${link.document_id}-${link.section_anchor}`"
+              :text="link.document_deleted ? '原文已在回收站' : '回到原文'"
+            >
+              <button
+                type="button"
+                class="qm-qb-link"
+                :disabled="link.document_deleted"
+                @click="emit('open-document', { documentId: link.document_id, categoryId: link.category_id, anchor: link.section_anchor })"
+              >
+                <svg class="qm-qb-link-icon" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M6 3h7v7M13 3 4.5 11.5" />
+                </svg>
+                <span class="qm-qb-link-text">{{ linkLabel(link) }}</span>
+              </button>
+            </QmTooltip>
           </div>
         </div>
 

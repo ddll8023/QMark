@@ -103,12 +103,13 @@ export function useQuestionBank() {
     }
   }
 
-  async function select(id: number | null): Promise<void> {
+  /** 读取题目详情；force 为真时忽略「已是当前题」的短路，保存后必须用它拿到新的关联与正文。 */
+  async function select(id: number | null, force = false): Promise<void> {
     if (id === null) {
       current.value = null
       return
     }
-    if (current.value?.id === id) return
+    if (!force && current.value?.id === id) return
     try {
       current.value = await fetchQuestion(id)
     } catch (cause) {
@@ -167,7 +168,7 @@ export function useQuestionBank() {
     await load()
   }
 
-  /** 保存新题或改题；成功后重拉列表并定位到该题。 */
+  /** 保存新题或改题；成功后重拉列表并强制刷新当前题详情。 */
   async function save(payload: QuestionPayload, id?: number): Promise<boolean> {
     error.value = null
     try {
@@ -175,7 +176,8 @@ export function useQuestionBank() {
         ? await createQuestion(payload)
         : await updateQuestion({ ...payload, id } as QuestionUpdatePayload)
       await load()
-      await select(saved.id)
+      // 当前题可能仍是同一 id：必须强制重取，否则关联与正文停留在编辑前的详情
+      await select(saved.id, true)
       return true
     } catch (cause) {
       error.value = messageOf(cause, '保存失败')

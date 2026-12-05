@@ -1,4 +1,4 @@
-/** 全局设计令牌与基础样式：浅色为默认，跟随系统深色；空间与节奏沿用评审 demo。 */
+/** 全局设计令牌与基础样式：浅色为默认，深色由 html[data-theme] 切换（设置页可选浅色/深色/跟随系统）。 */
 :root {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   font-size: 13.5px;
@@ -19,6 +19,8 @@
   --radius-pill: 999px;
   --dur: 150ms;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  /* 阅读字号：设置页写入，只作用于 .qm-preview 正文，界面控件不缩放 */
+  --reading-size: 13.5px;
   --bg: #f5f5f7;
   --surface: #ffffff;
   --surface-2: #fafafa;
@@ -46,31 +48,31 @@
   --sb-thumb-hover: rgba(0, 0, 0, 0.32);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --bg: #1d1d1f;
-    --surface: #2c2c2e;
-    --surface-2: #242426;
-    --sidebar-bg: #252527;
-    --text: #f5f5f7;
-    --text-2: #a1a1a6;
-    --text-3: #7d7d82;
-    --line: rgba(255, 255, 255, 0.1);
-    --line-strong: rgba(255, 255, 255, 0.18);
-    --accent: #0a84ff;
-    --accent-soft: rgba(10, 132, 255, 0.16);
-    --code-bg: #1e1e20;
-    --chip: #3a3a3c;
-    --danger: #ff453a;
-    --ok: #32d74b;
-    --ok-soft: rgba(50, 215, 75, 0.14);
-    --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
-    --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --bar-bg: rgba(29, 29, 31, 0.72);
-    --sb-thumb: rgba(255, 255, 255, 0.18);
-    --sb-thumb-hover: rgba(255, 255, 255, 0.34);
-  }
+/* 深色令牌由 html[data-theme] 驱动：useSettings 把「跟随系统」解析成 light / dark 后写入，
+   不再用媒体查询，否则手动选择会被系统偏好覆盖。首帧由 index.html 的内联脚本先行落值。 */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1d1d1f;
+  --surface: #2c2c2e;
+  --surface-2: #242426;
+  --sidebar-bg: #252527;
+  --text: #f5f5f7;
+  --text-2: #a1a1a6;
+  --text-3: #7d7d82;
+  --line: rgba(255, 255, 255, 0.1);
+  --line-strong: rgba(255, 255, 255, 0.18);
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, 0.16);
+  --code-bg: #1e1e20;
+  --chip: #3a3a3c;
+  --danger: #ff453a;
+  --ok: #32d74b;
+  --ok-soft: rgba(50, 215, 75, 0.14);
+  --shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --bar-bg: rgba(29, 29, 31, 0.72);
+  --sb-thumb: rgba(255, 255, 255, 0.18);
+  --sb-thumb-hover: rgba(255, 255, 255, 0.34);
 }
 
 * { box-sizing: border-box; }
@@ -81,7 +83,8 @@ body {
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
 }
-button { font-family: inherit; font-size: inherit; color: inherit; }
+/* background: none 清掉 UA 的 ButtonFace：color-scheme: dark 下未声明背景的按钮会被绘成 #6b6b6b 灰块 */
+button { font-family: inherit; font-size: inherit; color: inherit; background: none; }
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -195,7 +198,6 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums;
 }
 .qm-usermenu-item:hover:not(:disabled) .qm-count { background: rgba(255, 255, 255, 0.22); color: #fff; }
-.qm-soon { margin-left: auto; font-size: 10.5px; color: var(--text-3); }
 
 /* 按钮：三档尺寸 × 四种语义，几何与状态按 skill 的 Button 契约。
    sm 28 / md 34 / lg 44，圆角随档 6 / 8 / 10，水平内边距 10 / 14 / 20。 */
@@ -427,15 +429,16 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   border: 0; outline: none; resize: none; overflow: hidden;
   background: transparent; color: inherit; border-radius: 4px;
 }
-.qm-preview { max-width: 720px; }
+.qm-preview { max-width: 720px; font-size: var(--reading-size); }
 .qm-preview h1, .qm-preview h2, .qm-preview h3, .qm-preview h4, .qm-preview h5, .qm-preview h6 {
   letter-spacing: -0.01em; scroll-margin-top: var(--space-6);
 }
-.qm-preview h1 { font-size: 26px; margin: 0 0 var(--space-5); font-weight: 700; }
-.qm-preview h2 { font-size: 18px; margin: var(--space-8) 0 var(--space-3); font-weight: 650; }
-.qm-preview h3 { font-size: 15px; margin: var(--space-6) 0 var(--space-2); font-weight: 650; }
+/* 标题与行内代码用相对字号：阅读字号放大后仍保持标题层级与代码比例 */
+.qm-preview h1 { font-size: 1.93em; margin: 0 0 var(--space-5); font-weight: 700; }
+.qm-preview h2 { font-size: 1.335em; margin: var(--space-8) 0 var(--space-3); font-weight: 650; }
+.qm-preview h3 { font-size: 1.11em; margin: var(--space-6) 0 var(--space-2); font-weight: 650; }
 .qm-preview p { color: var(--text-2); margin: var(--space-3) 0; }
-.qm-preview code { font-family: var(--mono); background: var(--code-bg); padding: 1px 5px; border-radius: var(--radius-sm); font-size: 12px; }
+.qm-preview code { font-family: var(--mono); background: var(--code-bg); padding: 1px 5px; border-radius: var(--radius-sm); font-size: 0.89em; }
 .qm-preview pre { background: var(--code-bg); border-radius: var(--radius); padding: var(--space-4); overflow: auto; }
 .qm-preview pre code { background: transparent; padding: 0; }
 /* 图片按固有尺寸会撑破 720px 正文列，横向溢出被画布裁掉，需显式收进列宽。 */
@@ -592,6 +595,63 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-input:focus { border-color: var(--accent); background: var(--surface); }
 select.qm-input { cursor: pointer; }
 .qm-field-error { margin: var(--space-3) 0 0; color: var(--danger); font-size: 11.5px; }
+
+/* 设置弹窗：行内控件即时生效，无底部动作区；宽度大于确认框以容纳分段控件 */
+.qm-settings {
+  width: 620px; max-width: calc(100vw - 48px); max-height: min(720px, calc(100dvh - 96px));
+  margin-block: auto; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); border-radius: 14px;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.24);
+}
+.qm-settings-head {
+  flex: none; display: flex; align-items: center; gap: var(--space-3);
+  padding: 16px var(--space-5) 12px; border-bottom: 1px solid var(--line);
+}
+.qm-settings-head h2 { flex: 1; margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+.qm-settings-body { flex: 1; min-height: 0; overflow: auto; padding: 2px var(--space-5) 14px; }
+.qm-settings-foot {
+  flex: none; padding: 10px var(--space-5); border-top: 1px solid var(--line);
+  background: var(--surface-2); font-size: 11px; color: var(--text-3);
+}
+.qm-settings-group { padding: 16px 0 6px; }
+.qm-settings-group + .qm-settings-group { border-top: 1px solid var(--line); }
+.qm-settings-group h3 {
+  margin: 0 0 4px; font-size: 11px; font-weight: 650;
+  letter-spacing: 0.04em; color: var(--text-3);
+}
+.qm-settings-row { display: flex; align-items: center; gap: var(--space-4); padding: 11px 0; }
+.qm-settings-row + .qm-settings-row { border-top: 1px solid var(--line); }
+.qm-settings-label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.qm-settings-label strong { font-size: 12.5px; font-weight: 500; }
+.qm-settings-label span { font-size: 11.5px; color: var(--text-3); line-height: 1.5; }
+/* 字号预览：只有示例正文随设置缩放，标注固定 11px */
+.qm-settings-preview {
+  margin: 0 0 12px; padding: 12px 14px;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.qm-settings-preview-line {
+  margin: 0; line-height: 1.75; color: var(--text);
+  transition: font-size var(--dur) var(--ease);
+}
+.qm-settings-preview-meta { margin: 4px 0 0; font-size: 11px; color: var(--text-3); }
+/* 开关：按钮语义 + aria-checked，不引入隐藏 checkbox 与原生控件外观 */
+.qm-switch {
+  position: relative; flex: none; width: 36px; height: 22px; padding: 0;
+  border: 0; border-radius: var(--radius-pill); background: var(--chip);
+  transition: background var(--dur) var(--ease);
+}
+.qm-switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform var(--dur) var(--ease);
+}
+.qm-switch[aria-checked="true"] { background: var(--accent); }
+.qm-switch[aria-checked="true"]::after { transform: translateX(14px); }
+@media (max-width: 560px) {
+  .qm-settings-row { flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+  .qm-settings-row .qm-seg { width: 100%; }
+  .qm-settings-row .qm-seg-item { flex: 1; }
+}
 
 /* 下拉选择：触发器与输入框同高同观感；菜单 Teleport 到 body 后用 fixed 定位，避开滚动容器裁剪 */
 .qm-select { position: relative; }
@@ -806,7 +866,6 @@ select.qm-input { cursor: pointer; }
   border: 0; background: transparent; color: var(--accent);
   font-size: 12.5px; font-weight: 600; padding: 2px 4px; border-radius: var(--radius-sm);
 }
-html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-toast-action:hover { text-decoration: underline; }
 .qm-toast-close { border: 0; background: transparent; color: inherit; opacity: 0.5; font-size: 15px; line-height: 1; padding: 0 2px; }
 .qm-toast-close:hover { opacity: 1; }
@@ -850,10 +909,15 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qb-chip { height: 22px; padding: 0 9px; border: 0; border-radius: var(--radius-pill); background: var(--chip); color: var(--text-2); font-size: 11.5px; }
 .qm-qb-chip.active { background: var(--text); color: var(--surface); }
 .qm-qb-search { min-height: 28px; font-size: 12px; }
-.qm-qb-items { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 8px; scrollbar-gutter: stable; }
-.qm-qb-item { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; padding: 9px 10px 10px; border-radius: var(--radius); border: 1px solid transparent; }
-.qm-qb-item:hover { background: var(--surface); }
-.qm-qb-item.active { background: var(--accent-soft); border-color: rgba(0, 113, 227, 0.16); }
+.qm-qb-items { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 8px; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 7px; }
+.qm-qb-item {
+  display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left;
+  padding: 10px 11px; border-radius: var(--radius);
+  border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-btn);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.qm-qb-item:hover { border-color: var(--line-strong); }
+.qm-qb-item.active { background: var(--accent-soft); border-color: var(--accent); box-shadow: none; }
 .qm-qb-item-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .qm-qb-badge { flex: none; height: 18px; padding: 0 6px; border-radius: 4px; font-size: 10.5px; line-height: 18px; font-weight: 600; background: var(--chip); color: var(--text-2); }
 .qm-qb-badge[data-type="single_choice"] { background: var(--accent-soft); color: var(--accent); }
@@ -864,7 +928,7 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qb-scope { flex: none; height: 24px; padding: 0 9px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text-2); font-size: 11.5px; }
 .qm-qb-scope:hover { color: var(--text); background: var(--surface-2); }
 .qm-qb-scope.active { border-color: transparent; background: var(--danger); color: #fff; }
-.qm-qb-item-link { min-width: 0; font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-qb-item-link { min-width: 0; font-size: 11px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-qb-item-stem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12.5px; line-height: 1.5; color: var(--text); }
 .qm-qb-item-meta { display: flex; gap: 5px; font-size: 11px; color: var(--text-3); }
 .qm-qb-empty { margin: 0; padding: var(--space-8) var(--space-4); text-align: center; font-size: 12px; color: var(--text-3); }
@@ -873,11 +937,27 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qb-reader { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
 /* 阅读列：题头、正文、底栏的内容统一收进 720 版心并居中，操作不再跨整屏分布 */
 .qm-qb-col { width: min(720px, 100%); margin: 0 auto; }
-.qm-qb-reader-head { flex: none; padding: 10px 24px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--text-3); }
-.qm-qb-reader-head .qm-qb-col { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.qm-qb-reader-head { flex: none; padding: 10px 24px 9px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--text-3); }
+.qm-qb-head-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .qm-qb-meta-item { display: inline-flex; align-items: center; min-width: 0; }
-.qm-qb-link { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; color: var(--accent); font-size: 11.5px; padding: 0; }
+.qm-qb-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+/* 关联位置独立一行：长路径不与「编辑 / 删除」争行，chips 可换行 */
+.qm-qb-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.qm-qb-links-label { flex: none; font-size: 11px; color: var(--text-3); }
+.qm-qb-link {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 280px; height: 24px;
+  padding: 0 8px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface-2); color: var(--text-2); font-size: 11.5px;
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease),
+    color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.qm-qb-link:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface); color: var(--text); }
 .qm-qb-link:disabled { color: var(--text-3); text-decoration: line-through; cursor: default; }
+.qm-qb-link-icon {
+  flex: none; width: 11px; height: 11px; opacity: 0.75;
+  fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.qm-qb-link-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-qb-spacer { flex: 1; }
 .qm-qb-reader-body { flex: 1; min-height: 0; overflow: auto; padding: 26px 24px 8px; }
 .qm-qb-archived-note { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); padding: 8px 12px; border-radius: var(--radius); background: rgba(215, 0, 21, 0.06); color: var(--danger); font-size: 12px; line-height: 1.6; }
@@ -929,16 +1009,21 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-right-tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); border-radius: 2px 2px 0 0; }
 .qm-right-tabs + .qm-panel-head { display: none; }
 
-/* 阅读侧题目面板：按本篇 / 本小节过滤，条目点击跳到题库 */
+/* 阅读侧题目面板：按本篇 / 本小节过滤，条目点击就地预览，右上角箭头另开标签页去题库 */
 .qm-qpanel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .qm-qpanel-scope { flex: none; display: flex; gap: 4px; padding: 10px 12px 6px; }
 .qm-qpanel-chip { height: 22px; padding: 0 9px; border: 0; border-radius: var(--radius-pill); background: var(--chip); color: var(--text-2); font-size: 11.5px; }
 .qm-qpanel-chip.active { background: var(--text); color: var(--surface); }
 .qm-qpanel-chip:disabled { opacity: 0.45; cursor: not-allowed; }
-.qm-qpanel-list { flex: 1; overflow: auto; padding: 4px 8px 8px; }
-.qm-qpanel-item { display: flex; align-items: stretch; gap: 2px; border-radius: var(--radius-sm); border: 1px solid transparent; }
-.qm-qpanel-item:hover { background: var(--surface-2); border-color: var(--line); }
-.qm-qpanel-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 8px; border: 0; background: transparent; text-align: left; border-radius: var(--radius-sm); }
+.qm-qpanel-list { flex: 1; overflow: auto; padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.qm-qpanel-item {
+  display: flex; align-items: stretch; gap: 2px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface-2);
+  transition: border-color var(--dur) var(--ease);
+}
+.qm-qpanel-item:hover { border-color: var(--line-strong); }
+.qm-qpanel-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 7px 6px 8px 8px; border: 0; background: transparent; text-align: left; }
 /* 跳题库是次级入口：常驻低透明度，hover 或键盘聚焦才提亮，也避免触屏下完全不可见 */
 .qm-qpanel-jump-host { flex: none; display: flex; align-items: flex-start; }
 .qm-qpanel-jump {
@@ -950,9 +1035,9 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 .qm-qpanel-item:hover .qm-qpanel-jump, .qm-qpanel-jump:focus-visible { opacity: 1; }
 .qm-qpanel-jump:hover { background: var(--chip); color: var(--text); }
 .qm-qpanel-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.qm-qpanel-sec { font-size: 10.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qm-qpanel-sec { flex: 1; min-width: 0; font-size: 10.5px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-qpanel-stem { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 1.5; color: var(--text); }
-.qm-qpanel-meta { font-size: 10.5px; color: var(--text-3); }
+.qm-qpanel-meta { flex: none; margin-left: auto; font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .qm-qpanel-empty { margin: 0; padding: var(--space-6) var(--space-3); text-align: center; font-size: 11.5px; color: var(--text-3); line-height: 1.7; }
 .qm-qpanel-foot { flex: none; padding: 8px 12px; border-top: 1px solid var(--line); }
 .qm-qpanel-foot .qm-btn { width: 100%; justify-content: center; }
@@ -986,10 +1071,17 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 /* JSON 粘贴区：高度锁定在 8~9 行，长文本在框内滚动；展开时不再把下方表单整体顶出可视区，
    也不允许拖拽改高（拖高会与正文滚动叠加成双重滚动条，且尺寸由内容驱动，违反高度契约）。 */
 .qm-qjson { height: clamp(104px, 18dvh, 144px); font-family: var(--mono); font-size: 11.5px; line-height: 1.65; resize: none; overflow: auto; }
-/* JSON 粘贴区：作为录入入口置于表单之上，收起时只占一行 */
+/* JSON 粘贴区：作为录入入口置于表单之上，收起时只占一行；右侧操作按钮常驻，展开区可点击 */
 .qm-qjson-panel { margin-top: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); overflow: hidden; }
-.qm-qjson-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; text-align: left; }
-.qm-qjson-head:hover { background: var(--chip); }
+.qm-qjson-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; }
+.qm-qjson-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+  padding: 4px 6px; margin-left: -6px; border-radius: var(--radius-sm);
+  border: 0; background: none; text-align: left;
+  transition: background var(--dur) var(--ease);
+}
+.qm-qjson-toggle:hover { background: var(--chip); }
+.qm-qjson-head > .qm-btn { flex: none; }
 .qm-qjson-chev { flex: none; width: 11px; height: 11px; color: var(--text-3); transition: transform var(--dur) var(--ease); }
 .qm-qjson-panel.open .qm-qjson-chev { transform: rotate(90deg); }
 .qm-qjson-title { flex: none; font-size: 12px; font-weight: 600; }
@@ -997,7 +1089,6 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
 /* 解析成功后的回执沿用绿色的成功语义，与错误提示区分 */
 .qm-qjson-sub.ok { color: var(--ok); }
 .qm-qjson-body { padding: 0 10px 10px; }
-.qm-qjson-actions { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .qm-qoption { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 /* 输入框默认 width:100%，在 flex 行里会按比例挤压同行按钮，窄弹窗下「删除」被压成竖排；
    让输入框吃掉剩余宽度，按钮保持内容宽度且不换行。 */
@@ -1042,13 +1133,11 @@ html[data-theme="dark"] .qm-toast-action { color: #6fb2ff; }
   .qm-qdialog .qm-qrow,
   .qm-qdialog .qm-qrow-3 { grid-template-columns: 1fr; }
 }
-@media (prefers-color-scheme: dark) {
-  /* 深色下正误与归档底色要提亮，浅色的 8% / 6% 透明在深底上几乎看不见 */
-  .qm-qb-badge.archived { background: rgba(255, 69, 58, 0.16); }
-  .qm-qb-archived-note { background: rgba(255, 69, 58, 0.12); }
-  .qm-qb-option.wrong { background: rgba(255, 69, 58, 0.1); }
-  .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); }
-}
+/* 深色下正误与归档底色要提亮，浅色的 8% / 6% 透明在深底上几乎看不见 */
+html[data-theme="dark"] .qm-qb-badge.archived { background: rgba(255, 69, 58, 0.16); }
+html[data-theme="dark"] .qm-qb-archived-note { background: rgba(255, 69, 58, 0.12); }
+html[data-theme="dark"] .qm-qb-option.wrong { background: rgba(255, 69, 58, 0.1); }
+html[data-theme="dark"] .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); }
 /* 登录与初始化：单卡居中，复用字段与控制类，不引入新色盘 */
 .qm-auth { min-height: 100dvh; display: grid; place-items: center; background: var(--bg); padding: var(--space-6); }
 .qm-auth-card {

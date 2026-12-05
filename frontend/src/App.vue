@@ -1,7 +1,8 @@
-<!-- 应用根组件：先按登录态决定渲染登录页还是工作台；顶部栏切换「知识库 / 题库」，知识库视图常驻不卸载；回收站以抽屉挂在顶层；启动时消费 `?module=bank&question=` 深链并清理参数。 -->
+<!-- 应用根组件：先按登录态决定渲染登录页还是工作台；顶部栏切换「知识库 / 题库」，知识库视图常驻不卸载；回收站以抽屉、设置以弹窗挂在顶层；启动时消费 `?module=bank&question=` 深链并清理参数。 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import SettingsDialog from './components/SettingsDialog.vue'
 import ToastStack from './components/ToastStack.vue'
 import TopBar from './components/TopBar.vue'
 import TrashDrawer from './components/TrashDrawer.vue'
@@ -32,6 +33,7 @@ onMounted(() => {
 
 const active = ref<ModuleKey>('kb')
 const trashOpen = ref(false)
+const settingsOpen = ref(false)
 /** 回收站变更后自增：知识库视图据此重拉分类与当前目录，不用卸载组件换取一致性。 */
 const refreshToken = ref(0)
 /** 品牌点击回到知识库列表：自增触发视图退回列表页，未保存改动仍经它自己的确认框。 */
@@ -95,6 +97,7 @@ function handleSignOut(): void {
       @switch="active = $event"
       @home="goHome"
       @open-trash="trashOpen = true"
+      @open-settings="settingsOpen = true"
       @sign-out="handleSignOut"
     />
 
@@ -115,6 +118,12 @@ function handleSignOut(): void {
     </div>
 
     <TrashDrawer :open="trashOpen" @close="trashOpen = false" @changed="refreshToken += 1" />
+    <SettingsDialog
+      :open="settingsOpen"
+      :username="username"
+      @close="settingsOpen = false"
+      @sign-out="handleSignOut"
+    />
     <ConfirmDialog />
     <ToastStack />
   </div>

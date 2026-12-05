@@ -4,6 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>QMark</title>
+    <script>
+      // 首帧前落主题：与 useSettings 的存储键和取值保持一致，避免深色下闪白。
+      try {
+        var saved = JSON.parse(localStorage.getItem('qmark.settings') || '{}')
+        document.documentElement.dataset.theme =
+          saved.theme === 'light' || saved.theme === 'dark'
+            ? saved.theme
+            : window.matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+      } catch {
+        document.documentElement.dataset.theme = window.matchMedia('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light'
+      }
+    </script>
   </head>
   <body>
     <div id="app"></div>

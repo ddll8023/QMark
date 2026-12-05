@@ -24,9 +24,11 @@ import { requestConfirm } from '../composables/useConfirm'
 import { useFileDrop } from '../composables/useFileDrop'
 import { pushToast } from '../composables/useToast'
 import { useLibrary } from '../composables/useLibrary'
+import { useSettings } from '../composables/useSettings'
 import { formatWords, relativeTime } from '../utils/format'
 
 const lib = useLibrary()
+const { settings } = useSettings()
 
 /** 从题库页点关联跳回时携带的目标：文档、所属知识库与要定位的小标题锚点。 */
 interface OpenTarget {
@@ -78,8 +80,8 @@ const {
   categoryName,
 } = lib
 
-// 默认进入预览：知识库以阅读为主，编辑是显式动作；新建文档时再切到编辑。
-const mode = ref<'edit' | 'preview'>('preview')
+// 打开方式取设置里的默认值；新建文档仍强制进入编辑，题库跳回仍强制预览。
+const mode = ref<'edit' | 'preview'>(settings.defaultMode)
 const fileInput = ref<HTMLInputElement | null>(null)
 const folderInput = ref<HTMLInputElement | null>(null)
 /** 导入来源：单次多选文件，或整个笔记目录。 */
@@ -210,7 +212,10 @@ async function loadInitial(): Promise<void> {
   }
   if (saved === null || !categories.value.some((item) => item.id === saved)) return
   await lib.loadDocuments(saved)
-  if (documents.value.length) await lib.selectDocument(documents.value[0].id)
+  if (documents.value.length) {
+    mode.value = settings.defaultMode
+    await lib.selectDocument(documents.value[0].id)
+  }
 }
 
 /** 切换文档或知识库前，若存在未保存改动则先询问。 */
@@ -227,6 +232,7 @@ async function guardDiscard(): Promise<boolean> {
 async function pickDocument(id: number): Promise<void> {
   if (id === currentDocument.value?.id) return
   if (!(await guardDiscard())) return
+  mode.value = settings.defaultMode
   await lib.selectDocument(id)
 }
 
@@ -243,7 +249,10 @@ async function openCategory(id: number): Promise<void> {
   clearEditor()
   rememberCategory(id)
   await lib.loadDocuments(id)
-  if (documents.value.length) await lib.selectDocument(documents.value[0].id)
+  if (documents.value.length) {
+    mode.value = settings.defaultMode
+    await lib.selectDocument(documents.value[0].id)
+  }
 }
 
 /** 回到知识库列表页：清空目录与正文，列表页不保留打开状态。 */

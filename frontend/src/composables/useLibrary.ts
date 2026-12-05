@@ -4,6 +4,7 @@ import type { Ref } from 'vue'
 import { isAppError, messageOf } from '../api/client'
 import type { DocumentUpdatePayload } from '../api/workspace'
 import * as api from '../api/workspace'
+import { useSettings } from './useSettings'
 import type {
   Category,
   DocumentDetail,
@@ -33,6 +34,7 @@ export interface TreeNode {
 export type TreeMovePosition = 'child' | 'sibling'
 
 export function useLibrary() {
+  const { settings } = useSettings()
   const categories = ref<Category[]>([])
   const documents = ref<DocumentSummary[]>([])
   const currentCategoryId = ref<number | null>(null)
@@ -435,7 +437,7 @@ export function useLibrary() {
     importing.value = true
     error.value = null
     try {
-      const data = await api.importDocuments(markdown, currentCategoryId.value)
+      const data = await api.importDocuments(markdown, currentCategoryId.value, settings.skipExisting)
       const result: ImportResult = {
         imported: data.imported,
         skipped: [...ignored, ...data.skipped],

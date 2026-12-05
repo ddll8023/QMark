@@ -1,4 +1,4 @@
-<!-- 顶部栏：知识库与题库的模块切换，右侧个人菜单收纳回收站与退出登录；菜单锚定在按钮下方，点击外部或 Esc 关闭。 -->
+<!-- 顶部栏：知识库与题库的模块切换，右侧个人菜单收纳回收站、设置与退出登录；菜单锚定在按钮下方，点击外部或 Esc 关闭。 -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { useTrash } from '../composables/useTrash'
@@ -11,6 +11,7 @@ const emit = defineEmits<{
   switch: [key: NavKey]
   home: []
   'open-trash': []
+  'open-settings': []
   'sign-out': []
 }>()
 
@@ -48,7 +49,7 @@ function toggleMenu(): void {
   else void openMenu()
 }
 
-/** 菜单内可用项：禁用项（设置）不参与键盘循环。 */
+/** 菜单内可用项：跳过禁用项，参与键盘循环。 */
 function focusableItems(): HTMLElement[] {
   const nodes = menuRef.value?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])')
   return nodes ? [...nodes] : []
@@ -78,6 +79,12 @@ function onKeydown(event: KeyboardEvent): void {
 function openTrash(): void {
   closeMenu()
   emit('open-trash')
+}
+
+/** 设置与回收站同为全局入口：先收菜单再上报，避免菜单留在弹窗后面。 */
+function openSettings(): void {
+  closeMenu()
+  emit('open-settings')
 }
 
 /** 先收菜单再上报：退出后整个工作台卸载，菜单不应留在 DOM 里。 */
@@ -154,13 +161,12 @@ onBeforeUnmount(() => closeMenu())
             回收站
             <span v-if="count > 0" class="qm-count">{{ count }}</span>
           </button>
-          <button type="button" role="menuitem" class="qm-usermenu-item" disabled>
+          <button type="button" role="menuitem" class="qm-usermenu-item" @click="openSettings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3" />
               <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5 2 2 0 1 1-4 0 1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1 2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5 2 2 0 1 1 4 0 1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1 2 2 0 1 1 0 4 1.7 1.7 0 0 0-1.5 1z" />
             </svg>
             设置
-            <span class="qm-soon">即将上线</span>
           </button>
 
           <div class="qm-usermenu-sep" role="separator"></div>

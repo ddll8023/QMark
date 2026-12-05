@@ -108,9 +108,9 @@ function createQuestion(): void {
           <span class="qm-qpanel-top">
             <span class="qm-qb-badge" :data-type="item.type">{{ TYPE_LABEL[item.type] }}</span>
             <span v-if="item.links[0]?.section_title" class="qm-qpanel-sec">{{ item.links[0].section_title }}</span>
+            <span class="qm-qpanel-meta">{{ relativeTime(item.updated_at) }}</span>
           </span>
           <span class="qm-qpanel-stem">{{ item.stem }}</span>
-          <span class="qm-qpanel-meta">{{ relativeTime(item.updated_at) }}</span>
         </button>
         <QmTooltip class="qm-qpanel-jump-host" text="在题库中打开（可作答与编辑）">
           <button

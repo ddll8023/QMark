@@ -278,6 +278,36 @@ async function toggleJson(): Promise<void> {
   rawRef.value?.focus()
 }
 
+/**
+ * 粘贴并解析：输入框已有内容时直接解析；为空时尝试读剪贴板。
+ * 非安全上下文（HTTP）或未授权时读不到剪贴板，展开面板并聚焦输入框，
+ * 由用户手动粘贴后再点一次同一按钮——浏览器限制，无法绕过。
+ */
+async function pasteAndParse(): Promise<void> {
+  if (raw.value.trim()) {
+    await parseJson()
+    return
+  }
+  localError.value = null
+  jsonNotice.value = ''
+  let text = ''
+  try {
+    text = await navigator.clipboard.readText()
+  } catch {
+    text = ''
+  }
+  if (!text.trim()) {
+    jsonOpen.value = true
+    await nextTick()
+    rawRef.value?.focus()
+    localError.value = '无法读取剪贴板，请手动粘贴到输入框后再点「粘贴并解析」'
+    return
+  }
+  raw.value = text
+  jsonOpen.value = true
+  await parseJson()
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') emit('close')
 }
@@ -316,14 +346,17 @@ function submittableLinks(): QuestionLinkInput[] {
         <div class="qm-qdialog-body">
           <!-- JSON 只是录入方式：解析后回填下方字段，保存仍走同一个 submit 与同一个端点 -->
           <section class="qm-qjson-panel" :class="{ open: jsonOpen }">
-            <button type="button" class="qm-qjson-head" :aria-expanded="jsonOpen" @click="toggleJson">
-              <svg class="qm-qjson-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m9 5 7 7-7 7" />
-              </svg>
-              <span class="qm-qjson-title">从 JSON 粘贴</span>
-              <!-- 回执放在头部：解析后粘贴区收起，成功提示仍然可见 -->
-              <span class="qm-qjson-sub" :class="{ ok: jsonNotice }">{{ jsonNotice || '解析后回填下方表单，保存仍走同一套校验' }}</span>
-            </button>
+            <div class="qm-qjson-head">
+              <button type="button" class="qm-qjson-toggle" :aria-expanded="jsonOpen" @click="toggleJson">
+                <svg class="qm-qjson-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m9 5 7 7-7 7" />
+                </svg>
+                <span class="qm-qjson-title">从 JSON 粘贴</span>
+                <!-- 回执放在头部：解析后粘贴区收起，成功提示仍然可见 -->
+                <span class="qm-qjson-sub" :class="{ ok: jsonNotice }">{{ jsonNotice || '解析后回填下方表单，保存仍走同一套校验' }}</span>
+              </button>
+              <QmButton variant="primary" @click="pasteAndParse">粘贴并解析</QmButton>
+            </div>
             <div v-if="jsonOpen" class="qm-qjson-body">
               <textarea
                 ref="rawRef"
@@ -332,12 +365,9 @@ function submittableLinks(): QuestionLinkInput[] {
                 rows="6"
                 spellcheck="false"
                 :placeholder="JSON_TEMPLATE"
-                @keydown.enter.meta.prevent="parseJson"
-                @keydown.enter.ctrl.prevent="parseJson"
+                @keydown.enter.meta.prevent="pasteAndParse"
+                @keydown.enter.ctrl.prevent="pasteAndParse"
               ></textarea>
-              <div class="qm-qjson-actions">
-                <button type="button" class="qm-mini" @click="parseJson">解析并填入表单</button>
-              </div>
             </div>
           </section>
 

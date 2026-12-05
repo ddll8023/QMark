@@ -125,6 +125,7 @@ export function restoreDocument(id: number, signal?: AbortSignal): Promise<Docum
 export function importDocuments(
   files: File[],
   categoryId: number | null,
+  skipExisting: boolean,
   signal?: AbortSignal,
 ): Promise<ImportResult> {
   const formData = new FormData()
@@ -132,7 +133,6 @@ export function importDocuments(
   if (categoryId !== null && categoryId !== undefined) {
     formData.append('category_id', String(categoryId))
   }
-  // 同分类同名的文档直接跳过，避免同一批文件重复导入时标题成倍增长。
-  formData.append('skip_existing', 'true')
+  formData.append('skip_existing', skipExisting ? 'true' : 'false')
   return postForm<ImportResult>('/documents/import', formData, { signal })
 }

@@ -75,7 +75,7 @@ README 提到「大部分功能免费，部分功能需付费会员」，属商�
 | --- | --- | --- |
 | Markdown 文档存储与渲染（`frontend/src/components/DocumentEditor.vue`） | 所见即所得编辑器 + Lute 解析 | 对方边写边解析为块树并渲染；本项目存原文，预览时才用 markdown-it + markdown-it-texmath 渲染，编辑态是纯 textarea，无块级操作 |
 | 章节大纲（`backend/src/qmark/modules/documents/outline.py`） | 文档大纲 `outline` 与列表大纲 | 对方大纲来自块树的实时结构；本项目把标题解析成 `headings_json` 快照，并在源文注入 `<!-- qmark-anchor: <uuid> -->` 以固定章节身份。前者随内容实时变化，后者保证标题改字后章节身份不失效 |
-| 单个 `.md` 文件导入（`documents/service.py:import_documents`） | 导入 Markdown（`import` 子命令与 Web 端导入） | 本项目限制 2MB、要求 UTF-8、标题取一级标题或文件名，导入即注入锚点；对方走同一 Lute 解析链路，可带 assets 目录 |
+| 单个 `.md` 文件导入（`documents/service.py:import_documents`） | 导入 Markdown（`import` 子命令与 Web 端导入） | 本项目限制 2MB、要求 UTF-8、标题取文件名或一级标题，导入即注入锚点；对方走同一 Lute 解析链路，可带 assets 目录 |
 | 文档管理动作（改名、移动、删除） | `renameDoc`、`moveDocs`、`removeDoc(s)` | 本项目服务端支持标题改名、移动到分类与 `deleted_at` 软删除，管理视图已于 2026-11-29 移除，这些动作当前没有前端入口；对方在文档树上直接操作，删除前另存历史副本，本项目改用标记并在列表层过滤 |
 | 本地单机存储 | SQLite + 工作区目录 | 对方 `.sy` 文件与索引库分离，支持多设备同步与数据仓库快照；本项目 MySQL 单库，无快照与恢复 |
 
