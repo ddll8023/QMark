@@ -1,7 +1,7 @@
 <!-- 中栏正文：基于 CodeMirror 6 的实时预览（连续直编）与纯源码编辑器，外加 markdown-it 纯净阅读视图；支持行号与空行标记、格式化微工具条、大纲双向定位与锚点注释原子隐藏。 -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Compartment, EditorState, RangeSetBuilder } from '@codemirror/state'
+import { Compartment, EditorState, RangeSetBuilder, StateField } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown as markdownLang } from '@codemirror/lang-markdown'
@@ -14,7 +14,8 @@ import {
   lineNumbers,
 } from '@codemirror/view'
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
-import { createMarkdown } from '../utils/markdown'
+import katex from 'katex'
+import { createMarkdown, renderMarkdown } from '../utils/markdown'
 import type { Heading } from '../api/types'
 
 export type EditorMode = 'live' | 'source' | 'read'
@@ -107,51 +108,465 @@ class BulletWidget extends WidgetType {
   }
 }
 
-/** 小部件：围栏代码块顶栏（语言标签 + 一键复制）。 */
-class CodeFenceWidget extends WidgetType {
+/** 构造代码块卡片（语言头 + 一键复制 + pre/code），供纯净阅读与实时预览块级渲染复用。 */
+function buildCodeCard(lang: string, codeText: string, existingPre?: HTMLElement): HTMLElement {
+  const card = document.createElement('div')
+  card.className = 'qm-code-card'
+  const head = document.createElement('div')
+  head.className = 'qm-code-head'
+  const label = document.createElement('span')
+  label.textContent = lang || 'code'
+  const copy = document.createElement('button')
+  copy.type = 'button'
+  copy.className = 'qm-code-copy'
+  copy.textContent = '复制'
+  copy.addEventListener('click', (event) => {
+    event.stopPropagation()
+    navigator.clipboard?.writeText(codeText).catch(() => undefined)
+    copy.textContent = '已复制'
+    window.setTimeout(() => {
+      copy.textContent = '复制'
+    }, 1400)
+  })
+  head.append(label, copy)
+
+  if (existingPre) {
+    existingPre.replaceWith(card)
+    card.append(head, existingPre)
+  } else {
+    const pre = document.createElement('pre')
+    const code = document.createElement('code')
+    code.textContent = codeText
+    pre.appendChild(code)
+    card.append(head, pre)
+  }
+  return card
+}
+
+/** 点击非聚焦预览块时将光标移入源码起始位置以展开编辑。 */
+function bindClickToEdit(el: HTMLElement, editorView: EditorView, pos: number): void {
+  el.addEventListener('mousedown', (event) => {
+    const target = event.target as HTMLElement | null
+    if (target?.closest('button, a')) return
+    event.preventDefault()
+    const safePos = Math.min(pos, editorView.state.doc.length)
+    editorView.dispatch({ selection: { anchor: safePos } })
+    editorView.focus()
+  })
+}
+
+/** 小部件：块级 Markdown 预览（公式块、表格、SVG、引用、分割线等）。 */
+class BlockPreviewWidget extends WidgetType {
   constructor(
-    readonly lang: string,
-    readonly startLine: number,
+    readonly key: string,
+    readonly html: string,
+    readonly pos: number,
+    readonly extraClass = '',
   ) {
     super()
   }
 
-  override eq(other: CodeFenceWidget): boolean {
-    return other.lang === this.lang && other.startLine === this.startLine
+  override eq(other: BlockPreviewWidget): boolean {
+    return other.key === this.key && other.html === this.html && other.pos === this.pos
   }
 
   toDOM(editorView: EditorView): HTMLElement {
-    const bar = document.createElement('div')
-    bar.className = 'qm-cm-fence-bar'
-    const label = document.createElement('span')
-    label.textContent = this.lang || 'code'
-    const copy = document.createElement('button')
-    copy.type = 'button'
-    copy.className = 'qm-cm-fence-copy'
-    copy.textContent = '复制'
-    copy.addEventListener('mousedown', (event) => {
-      event.preventDefault()
-      const doc = editorView.state.doc
-      const buf: string[] = []
-      for (let ln = this.startLine + 1; ln <= doc.lines; ln += 1) {
-        const text = doc.line(ln).text
-        if (FENCE_LINE_RE.test(text)) break
-        buf.push(text)
-      }
-      navigator.clipboard?.writeText(buf.join('\n')).catch(() => undefined)
-      copy.textContent = '已复制'
-      window.setTimeout(() => {
-        copy.textContent = '复制'
-      }, 1400)
-    })
-    bar.append(label, copy)
-    return bar
+    const wrap = document.createElement('div')
+    wrap.className = `qm-cm-block-widget${this.extraClass ? ` ${this.extraClass}` : ''}`
+    wrap.innerHTML = this.html
+    bindClickToEdit(wrap, editorView, this.pos)
+    return wrap
   }
 
   override ignoreEvent(): boolean {
     return true
   }
 }
+
+/** 小部件：围栏代码块预览（与纯净阅读 .qm-code-card 一致）。 */
+class CodeBlockPreviewWidget extends WidgetType {
+  constructor(
+    readonly lang: string,
+    readonly code: string,
+    readonly pos: number,
+  ) {
+    super()
+  }
+
+  override eq(other: CodeBlockPreviewWidget): boolean {
+    return other.lang === this.lang && other.code === this.code && other.pos === this.pos
+  }
+
+  toDOM(editorView: EditorView): HTMLElement {
+    const wrap = document.createElement('div')
+    wrap.className = 'qm-cm-block-widget qm-cm-block-code'
+    wrap.appendChild(buildCodeCard(this.lang, this.code))
+    bindClickToEdit(wrap, editorView, this.pos)
+    return wrap
+  }
+
+  override ignoreEvent(): boolean {
+    return true
+  }
+}
+
+/** 小部件：独立图片行预览，加载失败时显示地址提示以便排查或点击编辑。 */
+class ImageBlockWidget extends WidgetType {
+  constructor(
+    readonly src: string,
+    readonly alt: string,
+    readonly title: string,
+    readonly pos: number,
+  ) {
+    super()
+  }
+
+  override eq(other: ImageBlockWidget): boolean {
+    return (
+      other.src === this.src &&
+      other.alt === this.alt &&
+      other.title === this.title &&
+      other.pos === this.pos
+    )
+  }
+
+  toDOM(editorView: EditorView): HTMLElement {
+    const wrap = document.createElement('div')
+    wrap.className = 'qm-cm-block-widget qm-cm-img-block'
+    const img = document.createElement('img')
+    img.src = this.src
+    img.alt = this.alt
+    if (this.title) img.title = this.title
+    img.loading = 'lazy'
+    img.addEventListener('error', () => {
+      img.style.display = 'none'
+      if (!wrap.querySelector('.qm-cm-img-fallback')) {
+        const tip = document.createElement('div')
+        tip.className = 'qm-cm-img-fallback'
+        tip.textContent = `图片加载失败：${this.alt || this.src}`
+        wrap.appendChild(tip)
+      }
+    })
+    wrap.appendChild(img)
+    bindClickToEdit(wrap, editorView, this.pos)
+    return wrap
+  }
+
+  override ignoreEvent(): boolean {
+    return true
+  }
+}
+
+/** 小部件：行内图片缩略图。 */
+class InlineImageWidget extends WidgetType {
+  constructor(
+    readonly src: string,
+    readonly alt: string,
+  ) {
+    super()
+  }
+
+  override eq(other: InlineImageWidget): boolean {
+    return other.src === this.src && other.alt === this.alt
+  }
+
+  toDOM(): HTMLElement {
+    const img = document.createElement('img')
+    img.className = 'qm-cm-inline-img'
+    img.src = this.src
+    img.alt = this.alt
+    img.loading = 'lazy'
+    return img
+  }
+}
+
+/** 小部件：行内 KaTeX 公式。 */
+class InlineMathWidget extends WidgetType {
+  constructor(readonly formula: string) {
+    super()
+  }
+
+  override eq(other: InlineMathWidget): boolean {
+    return other.formula === this.formula
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement('span')
+    span.className = 'qm-cm-inline-math'
+    span.innerHTML = katex.renderToString(this.formula, { displayMode: false, throwOnError: false })
+    return span
+  }
+}
+
+/** 小部件：行内安全 SVG。 */
+class InlineHtmlWidget extends WidgetType {
+  constructor(readonly html: string) {
+    super()
+  }
+
+  override eq(other: InlineHtmlWidget): boolean {
+    return other.html === this.html
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement('span')
+    span.innerHTML = this.html
+    return span
+  }
+}
+
+const IMAGE_LINE_RE = /^\s*!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)\s*$/
+const MATH_SINGLE_RE = /^\s*\$\$(.+)\$\$\s*$/
+const MATH_FENCE_RE = /^\s*\$\$\s*$/
+const TABLE_SEP_RE = /^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*(?::?-{3,}:?\s*)?\|?\s*$/
+const HR_LINE_RE = /^\s*(?:-\s*){3,}$|^\s*(?:\*\s*){3,}$|^\s*(?:_\s*){3,}$/
+const SVG_START_RE = /^\s*<svg(?:\s|>|\/|$)/i
+const SVG_END_RE = /<\/svg>/i
+
+function hasSelectionOverlap(state: EditorState, from: number, to: number): boolean {
+  for (const range of state.selection.ranges) {
+    if (range.from <= to && range.to >= from) return true
+  }
+  return false
+}
+
+/** 构建块级实时预览装饰（StateField 才能提供跨行 block replace）。 */
+function buildBlockDecorations(state: EditorState): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>()
+  const doc = state.doc
+  let ln = 1
+
+  while (ln <= doc.lines) {
+    const line = doc.line(ln)
+    const text = line.text
+
+    if (ANCHOR_LINE_RE.test(text) || !text.trim()) {
+      ln += 1
+      continue
+    }
+
+    // 1. 围栏代码块（仅闭合块替换，避免未闭合输入时误折叠后续内容）
+    const fenceMatch = FENCE_LINE_RE.exec(text)
+    if (fenceMatch) {
+      const fenceMarker = fenceMatch[1]
+      const lang = text.slice(text.indexOf(fenceMarker) + fenceMarker.length).trim()
+      let closeLn = -1
+      for (let k = ln + 1; k <= doc.lines; k += 1) {
+        const t = doc.line(k).text.trim()
+        if (t.startsWith(fenceMarker[0].repeat(fenceMarker.length)) && /^[`~]+\s*$/.test(t)) {
+          closeLn = k
+          break
+        }
+      }
+      if (closeLn > 0) {
+        const endLine = doc.line(closeLn)
+        if (!hasSelectionOverlap(state, line.from, endLine.to)) {
+          const codeLines: string[] = []
+          for (let k = ln + 1; k < closeLn; k += 1) codeLines.push(doc.line(k).text)
+          builder.add(
+            line.from,
+            endLine.to,
+            Decoration.replace({
+              block: true,
+              widget: new CodeBlockPreviewWidget(lang, codeLines.join('\n'), line.from),
+            }),
+          )
+        }
+        ln = closeLn + 1
+        continue
+      }
+    }
+
+    // 2. 单行 / 多行块级公式 $$...$$
+    const singleMath = MATH_SINGLE_RE.exec(text)
+    if (singleMath) {
+      if (!hasSelectionOverlap(state, line.from, line.to)) {
+        const rendered = katex.renderToString(singleMath[1].trim(), {
+          displayMode: true,
+          throwOnError: false,
+        })
+        builder.add(
+          line.from,
+          line.to,
+          Decoration.replace({
+            block: true,
+            widget: new BlockPreviewWidget('math', `<div class="katex-display">${rendered}</div>`, line.from),
+          }),
+        )
+      }
+      ln += 1
+      continue
+    }
+
+    if (MATH_FENCE_RE.test(text)) {
+      let closeLn = -1
+      for (let k = ln + 1; k <= doc.lines; k += 1) {
+        if (MATH_FENCE_RE.test(doc.line(k).text)) {
+          closeLn = k
+          break
+        }
+      }
+      if (closeLn > 0) {
+        const endLine = doc.line(closeLn)
+        if (!hasSelectionOverlap(state, line.from, endLine.to)) {
+          const buf: string[] = []
+          for (let k = ln + 1; k < closeLn; k += 1) buf.push(doc.line(k).text)
+          const rendered = katex.renderToString(buf.join('\n').trim(), {
+            displayMode: true,
+            throwOnError: false,
+          })
+          builder.add(
+            line.from,
+            endLine.to,
+            Decoration.replace({
+              block: true,
+              widget: new BlockPreviewWidget('math', `<div class="katex-display">${rendered}</div>`, line.from),
+            }),
+          )
+        }
+        ln = closeLn + 1
+        continue
+      }
+    }
+
+    // 3. 安全 SVG 块
+    if (SVG_START_RE.test(text)) {
+      let closeLn = SVG_END_RE.test(text) ? ln : -1
+      if (closeLn < 0) {
+        for (let k = ln + 1; k <= doc.lines; k += 1) {
+          if (SVG_END_RE.test(doc.line(k).text)) {
+            closeLn = k
+            break
+          }
+        }
+      }
+      if (closeLn > 0) {
+        const endLine = doc.line(closeLn)
+        if (!hasSelectionOverlap(state, line.from, endLine.to)) {
+          const raw = doc.sliceString(line.from, endLine.to)
+          const rendered = renderMarkdown(raw)
+          if (rendered.includes('qm-svg-wrap')) {
+            builder.add(
+              line.from,
+              endLine.to,
+              Decoration.replace({
+                block: true,
+                widget: new BlockPreviewWidget('svg', rendered, line.from),
+              }),
+            )
+          }
+        }
+        ln = closeLn + 1
+        continue
+      }
+    }
+
+    // 4. GFM 表格块
+    if (text.includes('|') && ln + 1 <= doc.lines && TABLE_SEP_RE.test(doc.line(ln + 1).text)) {
+      let endLn = ln + 1
+      while (endLn + 1 <= doc.lines) {
+        const nextText = doc.line(endLn + 1).text
+        if (!nextText.trim() || !nextText.includes('|') || ANCHOR_LINE_RE.test(nextText)) break
+        endLn += 1
+      }
+      const endLine = doc.line(endLn)
+      if (!hasSelectionOverlap(state, line.from, endLine.to)) {
+        const rendered = renderMarkdown(doc.sliceString(line.from, endLine.to))
+        builder.add(
+          line.from,
+          endLine.to,
+          Decoration.replace({
+            block: true,
+            widget: new BlockPreviewWidget('table', rendered, line.from),
+          }),
+        )
+      }
+      ln = endLn + 1
+      continue
+    }
+
+    // 5. 独立图片行
+    const imgMatch = IMAGE_LINE_RE.exec(text)
+    if (imgMatch) {
+      if (!hasSelectionOverlap(state, line.from, line.to)) {
+        builder.add(
+          line.from,
+          line.to,
+          Decoration.replace({
+            block: true,
+            widget: new ImageBlockWidget(imgMatch[2], imgMatch[1], imgMatch[3] || '', line.from),
+          }),
+        )
+      }
+      ln += 1
+      continue
+    }
+
+    // 6. 分割线（排除紧邻普通段落的 setext 二级标题）
+    if (HR_LINE_RE.test(text)) {
+      const prevText = ln > 1 ? doc.line(ln - 1).text.trim() : ''
+      const isSetext =
+        Boolean(prevText) &&
+        !ANCHOR_LINE_RE.test(prevText) &&
+        !HEADING_LINE_RE.test(prevText) &&
+        !HR_LINE_RE.test(prevText)
+      if (!isSetext && !hasSelectionOverlap(state, line.from, line.to)) {
+        builder.add(
+          line.from,
+          line.to,
+          Decoration.replace({
+            block: true,
+            widget: new BlockPreviewWidget('hr', '<hr />', line.from, 'qm-cm-block-hr'),
+          }),
+        )
+      }
+      ln += 1
+      continue
+    }
+
+    // 7. 连续引用块
+    if (/^\s*>\s?/.test(text)) {
+      let endLn = ln
+      while (endLn + 1 <= doc.lines) {
+        const nextText = doc.line(endLn + 1).text
+        if (!/^\s*>\s?/.test(nextText)) break
+        endLn += 1
+      }
+      const endLine = doc.line(endLn)
+      if (!hasSelectionOverlap(state, line.from, endLine.to)) {
+        const rendered = renderMarkdown(doc.sliceString(line.from, endLine.to))
+        builder.add(
+          line.from,
+          endLine.to,
+          Decoration.replace({
+            block: true,
+            widget: new BlockPreviewWidget('quote', rendered, line.from),
+          }),
+        )
+      }
+      ln = endLn + 1
+      continue
+    }
+
+    ln += 1
+  }
+
+  return builder.finish()
+}
+
+/** 块级实时预览 StateField。 */
+const liveBlockField = StateField.define<DecorationSet>({
+  create(state) {
+    return buildBlockDecorations(state)
+  },
+  update(decorations, tr) {
+    if (tr.docChanged || tr.selection) {
+      return buildBlockDecorations(tr.state)
+    }
+    return decorations
+  },
+  provide: (field) => EditorView.decorations.from(field),
+})
 
 /** 原子隐藏 <!-- qmark-anchor: uuid --> 标记行，保证大纲锚点不干扰写作且不被误删。 */
 const anchorHidePlugin = ViewPlugin.fromClass(
@@ -197,41 +612,132 @@ function activeLineSet(state: EditorState): Set<number> {
   return set
 }
 
-/** 对非激活行的行内 Markdown 语法应用实时预览装饰。 */
+/** 对非激活行的行内 Markdown 语法应用实时预览装饰，按优先级跳过已占用区间避免嵌套冲突。 */
 function decorateInline(
   lineFrom: number,
   text: string,
   items: { from: number; to: number; deco: Decoration }[],
 ): void {
-  const pushPair = (mFrom: number, mTo: number, len: number, cls: string) => {
-    items.push({ from: mFrom, to: mFrom + len, deco: Decoration.replace({}) })
-    items.push({ from: mFrom + len, to: mTo - len, deco: Decoration.mark({ class: cls }) })
-    items.push({ from: mTo - len, to: mTo, deco: Decoration.replace({}) })
+  const ranges: Array<[number, number]> = []
+  const isFree = (start: number, end: number) =>
+    ranges.every(([s, e]) => end <= s || start >= e)
+  const claim = (start: number, end: number) => {
+    ranges.push([start, end])
   }
 
-  for (const m of text.matchAll(/`([^`]+)`/g)) {
-    if (m.index === undefined) continue
-    pushPair(lineFrom + m.index, lineFrom + m.index + m[0].length, 1, 'qm-cm-inline-code')
+  const pushWrapped = (start: number, end: number, openLen: number, closeLen: number, cls: string) => {
+    items.push({ from: lineFrom + start, to: lineFrom + start + openLen, deco: Decoration.replace({}) })
+    items.push({
+      from: lineFrom + start + openLen,
+      to: lineFrom + end - closeLen,
+      deco: Decoration.mark({ class: cls }),
+    })
+    items.push({ from: lineFrom + end - closeLen, to: lineFrom + end, deco: Decoration.replace({}) })
   }
-  for (const m of text.matchAll(/\*\*([^*]+)\*\*/g)) {
+
+  // 1. 行内代码
+  for (const m of text.matchAll(/`([^`\n]+)`/g)) {
     if (m.index === undefined) continue
-    pushPair(lineFrom + m.index, lineFrom + m.index + m[0].length, 2, 'qm-cm-strong')
+    const s = m.index
+    const e = s + m[0].length
+    if (!isFree(s, e)) continue
+    claim(s, e)
+    pushWrapped(s, e, 1, 1, 'qm-cm-inline-code')
   }
-  for (const m of text.matchAll(/(?<!\*)\*([^*]+)\*(?!\*)/g)) {
+
+  // 2. 行内图片 ![alt](url)
+  for (const m of text.matchAll(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g)) {
     if (m.index === undefined) continue
-    pushPair(lineFrom + m.index, lineFrom + m.index + m[0].length, 1, 'qm-cm-em')
+    const s = m.index
+    const e = s + m[0].length
+    if (!isFree(s, e)) continue
+    claim(s, e)
+    items.push({
+      from: lineFrom + s,
+      to: lineFrom + e,
+      deco: Decoration.replace({ widget: new InlineImageWidget(m[2], m[1]) }),
+    })
   }
-  for (const m of text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
+
+  // 3. 行内 SVG
+  for (const m of text.matchAll(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi)) {
     if (m.index === undefined) continue
-    const start = lineFrom + m.index
+    const s = m.index
+    const e = s + m[0].length
+    if (!isFree(s, e)) continue
+    const rendered = renderMarkdown(m[0])
+    if (!rendered.includes('qm-svg-wrap')) continue
+    claim(s, e)
+    items.push({
+      from: lineFrom + s,
+      to: lineFrom + e,
+      deco: Decoration.replace({ widget: new InlineHtmlWidget(rendered) }),
+    })
+  }
+
+  // 4. 行内公式 $...$
+  for (const m of text.matchAll(/(?<!\$)\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\$)/g)) {
+    if (m.index === undefined) continue
+    const s = m.index
+    const e = s + m[0].length
+    if (!isFree(s, e)) continue
+    claim(s, e)
+    items.push({
+      from: lineFrom + s,
+      to: lineFrom + e,
+      deco: Decoration.replace({ widget: new InlineMathWidget(m[1]) }),
+    })
+  }
+
+  // 5. 链接 [text](url)，显式排除前置 ! 避免误伤图片
+  for (const m of text.matchAll(/(?<!!)\[([^\]]+)\]\(([^)\s]+)\)/g)) {
+    if (m.index === undefined) continue
+    const s = m.index
+    const e = s + m[0].length
+    if (!isFree(s, e)) continue
+    claim(s, e)
     const labelLen = m[1].length
-    items.push({ from: start, to: start + 1, deco: Decoration.replace({}) })
-    items.push({ from: start + 1, to: start + 1 + labelLen, deco: Decoration.mark({ class: 'qm-cm-link' }) })
-    items.push({ from: start + 1 + labelLen, to: start + m[0].length, deco: Decoration.replace({}) })
+    items.push({ from: lineFrom + s, to: lineFrom + s + 1, deco: Decoration.replace({}) })
+    items.push({
+      from: lineFrom + s + 1,
+      to: lineFrom + s + 1 + labelLen,
+      deco: Decoration.mark({ class: 'qm-cm-link' }),
+    })
+    items.push({ from: lineFrom + s + 1 + labelLen, to: lineFrom + e, deco: Decoration.replace({}) })
+  }
+
+  // 6. 删除线 ~~text~~
+  for (const m of text.matchAll(/~~([^~\n]+)~~/g)) {
+    if (m.index === undefined) continue
+    const s = m.index
+    const e = s + m[0].length
+    if (!isFree(s, e)) continue
+    claim(s, e)
+    pushWrapped(s, e, 2, 2, 'qm-cm-strike')
+  }
+
+  // 7. 加粗 **text**
+  for (const m of text.matchAll(/\*\*([^*\n]+)\*\*/g)) {
+    if (m.index === undefined) continue
+    const s = m.index
+    const e = s + m[0].length
+    if (!isFree(s, e)) continue
+    claim(s, e)
+    pushWrapped(s, e, 2, 2, 'qm-cm-strong')
+  }
+
+  // 8. 斜体 *text*
+  for (const m of text.matchAll(/(?<!\*)\*([^*\n]+)\*(?!\*)/g)) {
+    if (m.index === undefined) continue
+    const s = m.index
+    const e = s + m[0].length
+    if (!isFree(s, e)) continue
+    claim(s, e)
+    pushWrapped(s, e, 1, 1, 'qm-cm-em')
   }
 }
 
-/** 实时预览装饰插件：非光标行渲染排版，光标移入立即显露源码。 */
+/** 实时预览装饰插件：处理单行与行内语法（跨行块级元素由 liveBlockField 接管）。 */
 const livePreviewPlugin = ViewPlugin.fromClass(
   class {
     decorations: DecorationSet
@@ -248,8 +754,8 @@ const livePreviewPlugin = ViewPlugin.fromClass(
       const active = activeLineSet(editorView.state)
       const items: { from: number; to: number; deco: Decoration }[] = []
 
-      // 扫描围栏代码块状态（从文档起点到可视末尾，保证跨页代码块状态准确）
       let fence = ''
+      let inMathBlock = false
       const maxLine = editorView.visibleRanges.reduce(
         (acc, r) => Math.max(acc, doc.lineAt(r.to).number),
         1,
@@ -264,18 +770,24 @@ const livePreviewPlugin = ViewPlugin.fromClass(
         const text = line.text
         const fenceMatch = FENCE_LINE_RE.exec(text)
         const wasInFence = Boolean(fence)
-        let isFenceOpen = false
-        let isFenceClose = false
+        let isFenceLine = false
 
         if (fenceMatch) {
           const marker = fenceMatch[1].slice(0, 3)
           if (!fence) {
             fence = marker
-            isFenceOpen = true
+            isFenceLine = true
           } else if (marker === fence) {
             fence = ''
-            isFenceClose = true
+            isFenceLine = true
           }
+        }
+
+        const wasInMath = inMathBlock
+        let isMathFence = false
+        if (!wasInFence && !isFenceLine && MATH_FENCE_RE.test(text)) {
+          inMathBlock = !inMathBlock
+          isMathFence = true
         }
 
         if (ln < visibleMin) continue
@@ -288,24 +800,13 @@ const livePreviewPlugin = ViewPlugin.fromClass(
           continue
         }
 
-        if (isFenceOpen) {
-          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-code-fence' }) })
-          if (!isActive) {
-            const lang = text.trim().slice(3).trim()
-            items.push({
-              from: line.from,
-              to: line.to,
-              deco: Decoration.replace({ widget: new CodeFenceWidget(lang, ln) }),
-            })
-          }
-          continue
-        }
-        if (isFenceClose) {
-          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-code-fence-end' }) })
-          continue
-        }
-        if (wasInFence) {
+        // 聚焦展开源码时的代码块与公式块内部行仅保留源码样式，不解析行内 Markdown
+        if (isFenceLine || wasInFence) {
           items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-code' }) })
+          continue
+        }
+        if (isMathFence || wasInMath) {
+          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-math-source' }) })
           continue
         }
 
@@ -328,16 +829,6 @@ const livePreviewPlugin = ViewPlugin.fromClass(
             items.push({ from: line.from, to: line.from + quoteMatch[1].length, deco: Decoration.replace({}) })
             decorateInline(line.from, text, items)
           }
-          continue
-        }
-
-        if (/^\s*(---|\*\*\*|___)\s*$/.test(text)) {
-          if (!isActive) items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-hr' }) })
-          continue
-        }
-
-        if (/^\s*\$\$.*\$\$\s*$/.test(text)) {
-          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-math' }) })
           continue
         }
 
@@ -375,10 +866,24 @@ const livePreviewPlugin = ViewPlugin.fromClass(
           continue
         }
 
+        const olMatch = /^(\s*)(\d+\.\s+)(.+)$/.exec(text)
+        if (olMatch) {
+          if (!isActive) {
+            const numStart = line.from + olMatch[1].length
+            items.push({
+              from: numStart,
+              to: numStart + olMatch[2].length,
+              deco: Decoration.mark({ class: 'qm-cm-ol-num' }),
+            })
+            decorateInline(line.from, text, items)
+          }
+          continue
+        }
+
         if (!isActive) decorateInline(line.from, text, items)
       }
 
-      // RangeSetBuilder 要求按 from 升序、同起点按 startSide 排列
+      // RangeSetBuilder 要求按 from 升序、同起点按 to 升序排列
       items.sort((a, b) => a.from - b.from || a.to - b.to)
       const builder = new RangeSetBuilder<Decoration>()
       for (const item of items) {
@@ -438,26 +943,7 @@ function renderReadHtml(): void {
       const code = pre.querySelector('code')
       const langClass = [...(code?.classList ?? [])].find((c) => c.startsWith('language-'))
       const lang = langClass ? langClass.replace('language-', '') : 'code'
-      const card = document.createElement('div')
-      card.className = 'qm-code-card'
-      const head = document.createElement('div')
-      head.className = 'qm-code-head'
-      const label = document.createElement('span')
-      label.textContent = lang
-      const copy = document.createElement('button')
-      copy.type = 'button'
-      copy.className = 'qm-code-copy'
-      copy.textContent = '复制'
-      copy.addEventListener('click', () => {
-        navigator.clipboard?.writeText(code?.textContent ?? '').catch(() => undefined)
-        copy.textContent = '已复制'
-        window.setTimeout(() => {
-          copy.textContent = '复制'
-        }, 1400)
-      })
-      head.append(label, copy)
-      pre.replaceWith(card)
-      card.append(head, pre)
+      buildCodeCard(lang, code?.textContent ?? '', pre)
     })
   })
 }
@@ -478,7 +964,7 @@ function mountEditor(): void {
       EditorView.lineWrapping,
       gutterComp.of(gutterExtension()),
       anchorComp.of(props.mode === 'live' ? anchorHidePlugin : []),
-      liveComp.of(props.mode === 'live' ? livePreviewPlugin : []),
+      liveComp.of(props.mode === 'live' ? [liveBlockField, livePreviewPlugin] : []),
       EditorView.updateListener.of((update) => {
         if (!update.docChanged || syncingExternal) return
         emit('update:modelValue', update.state.doc.toString())
@@ -636,7 +1122,7 @@ watch(
       view.dispatch({
         effects: [
           anchorComp.reconfigure(next === 'live' ? anchorHidePlugin : []),
-          liveComp.reconfigure(next === 'live' ? livePreviewPlugin : []),
+          liveComp.reconfigure(next === 'live' ? [liveBlockField, livePreviewPlugin] : []),
         ],
       })
     }
