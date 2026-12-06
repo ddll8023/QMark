@@ -1,18 +1,34 @@
-<!-- 中栏：Markdown 源码编辑与预览切换，标题注入锚点 id，滚动时上报当前章节，切换时按锚点对齐两侧位置；大纲跳转按当前视图换算目标位置；预览态单击块即原位替换为同款排版的文本域就地编辑。 -->
+<!-- 中栏正文：基于 CodeMirror 6 的实时预览（连续直编）与纯源码编辑器，外加 markdown-it 纯净阅读视图；支持行号与空行标记、格式化微工具条、大纲双向定位与锚点注释原子隐藏。 -->
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Compartment, EditorState, RangeSetBuilder } from '@codemirror/state'
+import type { Extension } from '@codemirror/state'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { markdown as markdownLang } from '@codemirror/lang-markdown'
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  WidgetType,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view'
+import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import { createMarkdown } from '../utils/markdown'
 import type { Heading } from '../api/types'
+
+export type EditorMode = 'live' | 'source' | 'read'
 
 const props = withDefaults(
   defineProps<{
     modelValue?: string
     headings?: Heading[]
-    mode?: 'edit' | 'preview'
+    mode?: EditorMode
+    showLineNumbers?: boolean
     /** 大纲跳转请求：token 让连续点击同一章也能触发一次定位。 */
     focus?: { anchor: string; token: number } | null
   }>(),
-  { modelValue: '', headings: () => [], mode: 'edit', focus: null },
+  { modelValue: '', headings: () => [], mode: 'live', showLineNumbers: true, focus: null },
 )
 
 const emit = defineEmits<{
@@ -21,83 +37,360 @@ const emit = defineEmits<{
   'visible-anchor': [anchor: string]
 }>()
 
-const markdown = createMarkdown()
-
-// 给块级起点 token 打上源码行范围，供预览里单击定位要编辑的块；闭合 token 无 map，跳过。
-const renderToken = markdown.renderer.renderToken.bind(markdown.renderer)
-markdown.renderer.renderToken = (tokens, index, options) => {
-  const token = tokens[index]
-  if (token.map && token.block && token.nesting !== -1) {
-    token.attrSet('data-line', `${token.map[0]},${token.map[1]}`)
-  }
-  return renderToken(tokens, index, options)
-}
-
-const canvasRef = ref<HTMLDivElement | null>(null)
+const md = createMarkdown()
+const cmHostRef = ref<HTMLDivElement | null>(null)
 const previewRef = ref<HTMLElement | null>(null)
-const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const html = ref('')
+
+let view: EditorView | null = null
+let syncingExternal = false
 let scrollFrame = 0
 let lastAnchor: string | null = null
-/** 切换模式时记录的位置：编辑与预览是两个不同的滚动容器，必须跨视图换算。 */
-let pendingRestore: ViewPosition | null = null
 
-/** 阅读位置的定位方式：章节内比例 / 首个标题之前 / 全篇进度兜底。 */
-type PositionKind = 'section' | 'prelude' | 'progress'
+const gutterComp = new Compartment()
+const liveComp = new Compartment()
+const anchorComp = new Compartment()
 
-/** 阅读位置：kind 决定 ratio 与 anchor 的语义。 */
-interface ViewPosition {
-  kind: PositionKind
-  anchor: string | null
-  ratio: number
-  /** 全篇滚动进度，仅在章节无法对应时使用。 */
-  progress: number
-}
-
-/** 章节纵向位置表：tops 与 props.headings 一一对应，end 为正文末尾。 */
-interface Layout {
-  tops: number[]
-  end: number
-}
-
-const HEADING_LINE_RE = /^#{1,6}\s+\S/
+const ANCHOR_LINE_RE = /^[ \t]*<!--\s*qmark-anchor:[^>]*-->[ \t]*$/
+const HEADING_LINE_RE = /^(#{1,6})\s+\S/
 const FENCE_LINE_RE = /^\s*(```+|~~~+)/
 
-function render(): void {
-  // 锚点标记是持久化元数据：置空而非删行，否则行号偏移会让块的 data-line 与源码对不上。
-  const source = (props.modelValue || '').replace(/^[ \t]*<!--\s*qmark-anchor:[^>]*-->[ \t]*$/gm, '')
-  html.value = markdown.render(source)
-  nextTick(() => {
-    const root = previewRef.value
-    if (root) {
-      const titles = root.querySelectorAll('h1, h2, h3, h4, h5, h6')
-      props.headings.forEach((heading, index) => {
-        const element = titles[index] as HTMLElement | undefined
-        if (element) element.id = heading.anchor
-      })
-    }
-    // 锚点 id 就位后再回填位置，预览态才有可用的标题坐标。
-    const pending = pendingRestore
-    pendingRestore = null
-    if (pending) applyPosition(pending)
-  })
+const isEditing = computed<boolean>(() => props.mode === 'live' || props.mode === 'source')
+
+/** 小部件：任务列表复选框，点击直接切换源文 [ ] / [x]。 */
+class TaskCheckboxWidget extends WidgetType {
+  constructor(
+    readonly checked: boolean,
+    readonly lineFrom: number,
+  ) {
+    super()
+  }
+
+  override eq(other: TaskCheckboxWidget): boolean {
+    return other.checked === this.checked && other.lineFrom === this.lineFrom
+  }
+
+  toDOM(editorView: EditorView): HTMLElement {
+    const box = document.createElement('button')
+    box.type = 'button'
+    box.className = `qm-cm-task${this.checked ? ' is-done' : ''}`
+    box.setAttribute('aria-label', this.checked ? '标记为未完成' : '标记为已完成')
+    box.textContent = this.checked ? '✓' : ''
+    box.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+      const line = editorView.state.doc.lineAt(this.lineFrom)
+      const match = /^(\s*[-*]\s+\[)( |x|X)(\])/.exec(line.text)
+      if (!match) return
+      const markFrom = line.from + match[1].length
+      const nextMark = this.checked ? ' ' : 'x'
+      editorView.dispatch({ changes: { from: markFrom, to: markFrom + 1, insert: nextMark } })
+    })
+    return box
+  }
+
+  override ignoreEvent(): boolean {
+    return true
+  }
 }
 
-/**
- * 捕获必须早于重建渲染：flush 'pre' 且先于下方 render 监视器声明，
- * 此时 DOM 仍是切换前的视图，才能量到旧视图的滚动位置。
- */
-watch(
-  () => props.mode,
-  () => {
-    pendingRestore = capturePosition()
+/** 小部件：无序列表圆点。 */
+class BulletWidget extends WidgetType {
+  override eq(): boolean {
+    return true
+  }
+
+  toDOM(): HTMLElement {
+    const dot = document.createElement('span')
+    dot.className = 'qm-cm-bullet'
+    dot.textContent = '•'
+    return dot
+  }
+}
+
+/** 小部件：围栏代码块顶栏（语言标签 + 一键复制）。 */
+class CodeFenceWidget extends WidgetType {
+  constructor(
+    readonly lang: string,
+    readonly startLine: number,
+  ) {
+    super()
+  }
+
+  override eq(other: CodeFenceWidget): boolean {
+    return other.lang === this.lang && other.startLine === this.startLine
+  }
+
+  toDOM(editorView: EditorView): HTMLElement {
+    const bar = document.createElement('div')
+    bar.className = 'qm-cm-fence-bar'
+    const label = document.createElement('span')
+    label.textContent = this.lang || 'code'
+    const copy = document.createElement('button')
+    copy.type = 'button'
+    copy.className = 'qm-cm-fence-copy'
+    copy.textContent = '复制'
+    copy.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+      const doc = editorView.state.doc
+      const buf: string[] = []
+      for (let ln = this.startLine + 1; ln <= doc.lines; ln += 1) {
+        const text = doc.line(ln).text
+        if (FENCE_LINE_RE.test(text)) break
+        buf.push(text)
+      }
+      navigator.clipboard?.writeText(buf.join('\n')).catch(() => undefined)
+      copy.textContent = '已复制'
+      window.setTimeout(() => {
+        copy.textContent = '复制'
+      }, 1400)
+    })
+    bar.append(label, copy)
+    return bar
+  }
+
+  override ignoreEvent(): boolean {
+    return true
+  }
+}
+
+/** 原子隐藏 <!-- qmark-anchor: uuid --> 标记行，保证大纲锚点不干扰写作且不被误删。 */
+const anchorHidePlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+    constructor(editorView: EditorView) {
+      this.decorations = this.build(editorView)
+    }
+    update(update: ViewUpdate): void {
+      if (update.docChanged || update.viewportChanged) {
+        this.decorations = this.build(update.view)
+      }
+    }
+    build(editorView: EditorView): DecorationSet {
+      const builder = new RangeSetBuilder<Decoration>()
+      const doc = editorView.state.doc
+      for (const { from, to } of editorView.visibleRanges) {
+        let ln = doc.lineAt(from).number
+        const endLn = doc.lineAt(to).number
+        while (ln <= endLn) {
+          const line = doc.line(ln)
+          if (ANCHOR_LINE_RE.test(line.text)) {
+            builder.add(line.from, line.from, Decoration.line({ class: 'qm-cm-anchor-line' }))
+            if (line.length > 0) builder.add(line.from, line.to, Decoration.replace({}))
+          }
+          ln += 1
+        }
+      }
+      return builder.finish()
+    }
   },
-  { flush: 'pre' },
+  { decorations: (v) => v.decorations },
 )
 
-watch(() => [props.modelValue, props.headings, props.mode], render, { immediate: true, deep: true })
+/** 计算当前选区覆盖的行号集合：光标所在行自动显露原始 Markdown 源码。 */
+function activeLineSet(state: EditorState): Set<number> {
+  const set = new Set<number>()
+  for (const range of state.selection.ranges) {
+    const start = state.doc.lineAt(range.from).number
+    const end = state.doc.lineAt(range.to).number
+    for (let ln = start; ln <= end; ln += 1) set.add(ln)
+  }
+  return set
+}
 
-/** 按后端 outline 的规则扫描源码标题行号，顺序与 props.headings 一致。 */
+/** 对非激活行的行内 Markdown 语法应用实时预览装饰。 */
+function decorateInline(
+  lineFrom: number,
+  text: string,
+  items: { from: number; to: number; deco: Decoration }[],
+): void {
+  const pushPair = (mFrom: number, mTo: number, len: number, cls: string) => {
+    items.push({ from: mFrom, to: mFrom + len, deco: Decoration.replace({}) })
+    items.push({ from: mFrom + len, to: mTo - len, deco: Decoration.mark({ class: cls }) })
+    items.push({ from: mTo - len, to: mTo, deco: Decoration.replace({}) })
+  }
+
+  for (const m of text.matchAll(/`([^`]+)`/g)) {
+    if (m.index === undefined) continue
+    pushPair(lineFrom + m.index, lineFrom + m.index + m[0].length, 1, 'qm-cm-inline-code')
+  }
+  for (const m of text.matchAll(/\*\*([^*]+)\*\*/g)) {
+    if (m.index === undefined) continue
+    pushPair(lineFrom + m.index, lineFrom + m.index + m[0].length, 2, 'qm-cm-strong')
+  }
+  for (const m of text.matchAll(/(?<!\*)\*([^*]+)\*(?!\*)/g)) {
+    if (m.index === undefined) continue
+    pushPair(lineFrom + m.index, lineFrom + m.index + m[0].length, 1, 'qm-cm-em')
+  }
+  for (const m of text.matchAll(/\[([^\]]+)\]\(([^)]+)\)/g)) {
+    if (m.index === undefined) continue
+    const start = lineFrom + m.index
+    const labelLen = m[1].length
+    items.push({ from: start, to: start + 1, deco: Decoration.replace({}) })
+    items.push({ from: start + 1, to: start + 1 + labelLen, deco: Decoration.mark({ class: 'qm-cm-link' }) })
+    items.push({ from: start + 1 + labelLen, to: start + m[0].length, deco: Decoration.replace({}) })
+  }
+}
+
+/** 实时预览装饰插件：非光标行渲染排版，光标移入立即显露源码。 */
+const livePreviewPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet
+    constructor(editorView: EditorView) {
+      this.decorations = this.build(editorView)
+    }
+    update(update: ViewUpdate): void {
+      if (update.docChanged || update.selectionSet || update.viewportChanged) {
+        this.decorations = this.build(update.view)
+      }
+    }
+    build(editorView: EditorView): DecorationSet {
+      const doc = editorView.state.doc
+      const active = activeLineSet(editorView.state)
+      const items: { from: number; to: number; deco: Decoration }[] = []
+
+      // 扫描围栏代码块状态（从文档起点到可视末尾，保证跨页代码块状态准确）
+      let fence = ''
+      const maxLine = editorView.visibleRanges.reduce(
+        (acc, r) => Math.max(acc, doc.lineAt(r.to).number),
+        1,
+      )
+      const visibleMin = editorView.visibleRanges.reduce(
+        (acc, r) => Math.min(acc, doc.lineAt(r.from).number),
+        maxLine,
+      )
+
+      for (let ln = 1; ln <= maxLine; ln += 1) {
+        const line = doc.line(ln)
+        const text = line.text
+        const fenceMatch = FENCE_LINE_RE.exec(text)
+        const wasInFence = Boolean(fence)
+        let isFenceOpen = false
+        let isFenceClose = false
+
+        if (fenceMatch) {
+          const marker = fenceMatch[1].slice(0, 3)
+          if (!fence) {
+            fence = marker
+            isFenceOpen = true
+          } else if (marker === fence) {
+            fence = ''
+            isFenceClose = true
+          }
+        }
+
+        if (ln < visibleMin) continue
+        if (ANCHOR_LINE_RE.test(text)) continue
+
+        const isActive = active.has(ln)
+
+        if (!text.trim()) {
+          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-blank' }) })
+          continue
+        }
+
+        if (isFenceOpen) {
+          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-code-fence' }) })
+          if (!isActive) {
+            const lang = text.trim().slice(3).trim()
+            items.push({
+              from: line.from,
+              to: line.to,
+              deco: Decoration.replace({ widget: new CodeFenceWidget(lang, ln) }),
+            })
+          }
+          continue
+        }
+        if (isFenceClose) {
+          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-code-fence-end' }) })
+          continue
+        }
+        if (wasInFence) {
+          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-code' }) })
+          continue
+        }
+
+        const headingMatch = /^(#{1,6})(\s+)(.+)$/.exec(text)
+        if (headingMatch) {
+          const level = headingMatch[1].length
+          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: `qm-cm-h${level}` }) })
+          if (!isActive) {
+            const prefixLen = headingMatch[1].length + headingMatch[2].length
+            items.push({ from: line.from, to: line.from + prefixLen, deco: Decoration.replace({}) })
+            decorateInline(line.from, text, items)
+          }
+          continue
+        }
+
+        const quoteMatch = /^(\s*>\s?)/.exec(text)
+        if (quoteMatch) {
+          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-quote' }) })
+          if (!isActive) {
+            items.push({ from: line.from, to: line.from + quoteMatch[1].length, deco: Decoration.replace({}) })
+            decorateInline(line.from, text, items)
+          }
+          continue
+        }
+
+        if (/^\s*(---|\*\*\*|___)\s*$/.test(text)) {
+          if (!isActive) items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-hr' }) })
+          continue
+        }
+
+        if (/^\s*\$\$.*\$\$\s*$/.test(text)) {
+          items.push({ from: line.from, to: line.from, deco: Decoration.line({ class: 'qm-cm-math' }) })
+          continue
+        }
+
+        const taskMatch = /^(\s*[-*]\s+\[( |x|X)\]\s+)(.*)$/.exec(text)
+        if (taskMatch) {
+          if (!isActive) {
+            const done = taskMatch[2].toLowerCase() === 'x'
+            items.push({
+              from: line.from,
+              to: line.from + taskMatch[1].length,
+              deco: Decoration.replace({ widget: new TaskCheckboxWidget(done, line.from) }),
+            })
+            if (done) {
+              items.push({
+                from: line.from + taskMatch[1].length,
+                to: line.to,
+                deco: Decoration.mark({ class: 'qm-cm-task-done' }),
+              })
+            }
+            decorateInline(line.from, text, items)
+          }
+          continue
+        }
+
+        const bulletMatch = /^(\s*[-*]\s+)(.+)$/.exec(text)
+        if (bulletMatch) {
+          if (!isActive) {
+            items.push({
+              from: line.from,
+              to: line.from + bulletMatch[1].length,
+              deco: Decoration.replace({ widget: new BulletWidget() }),
+            })
+            decorateInline(line.from, text, items)
+          }
+          continue
+        }
+
+        if (!isActive) decorateInline(line.from, text, items)
+      }
+
+      // RangeSetBuilder 要求按 from 升序、同起点按 startSide 排列
+      items.sort((a, b) => a.from - b.from || a.to - b.to)
+      const builder = new RangeSetBuilder<Decoration>()
+      for (const item of items) {
+        if (item.from <= item.to) builder.add(item.from, item.to, item.deco)
+      }
+      return builder.finish()
+    }
+  },
+  { decorations: (v) => v.decorations },
+)
+
+/** 按源码扫描标题行号（0-based），顺序与 props.headings 一致。 */
 function headingLines(source: string): number[] {
   const lines: number[] = []
   let fence = ''
@@ -114,162 +407,6 @@ function headingLines(source: string): number[] {
   return lines
 }
 
-/** 取章节起点到下一章节起点的距离，末章延到正文末尾。 */
-function sectionEnd(layout: Layout, index: number): number {
-  const start = layout.tops[index]
-  const next = layout.tops[index + 1]
-  return next === undefined ? Math.max(layout.end, start + 1) : Math.max(next, start + 1)
-}
-
-/**
- * 文本域不暴露标题子元素，用同宽同字体的隐藏镜像排版源码，
- * 再用 Range 取每个标题首字符的位置，得到编辑态的章节位置表。
- */
-function sourceLayout(textarea: HTMLTextAreaElement, lines: number[]): Layout | null {
-  const style = getComputedStyle(textarea)
-  const width = textarea.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
-  const source = textarea.value
-  if (width <= 0 || !source) return null
-  const padTop = parseFloat(style.paddingTop)
-  const mirror = document.createElement('div')
-  Object.assign(mirror.style, {
-    position: 'fixed',
-    top: '0',
-    left: '-10000px',
-    width: `${width}px`,
-    visibility: 'hidden',
-    whiteSpace: 'pre-wrap',
-    overflowWrap: 'break-word',
-    fontFamily: style.fontFamily,
-    fontSize: style.fontSize,
-    fontWeight: style.fontWeight,
-    fontStyle: style.fontStyle,
-    letterSpacing: style.letterSpacing,
-    lineHeight: style.lineHeight,
-  })
-  mirror.textContent = source
-  document.body.appendChild(mirror)
-  try {
-    const node = mirror.firstChild
-    if (!node) return null
-    const base = mirror.getBoundingClientRect().top
-    const starts: number[] = []
-    let offset = 0
-    source.split('\n').forEach((line) => {
-      starts.push(offset)
-      offset += line.length + 1
-    })
-    const range = document.createRange()
-    const tops = lines.map((line) => {
-      const at = starts[line] ?? 0
-      range.setStart(node, at)
-      range.setEnd(node, Math.min(at + 1, source.length))
-      return range.getBoundingClientRect().top - base + padTop
-    })
-    return { tops, end: mirror.getBoundingClientRect().height + padTop }
-  } finally {
-    mirror.remove()
-  }
-}
-
-/** 预览态章节位置表；标题 id 尚未写入时返回 null，交由进度兜底。 */
-function previewLayout(): Layout | null {
-  const canvas = canvasRef.value
-  if (!canvas) return null
-  const base = canvas.getBoundingClientRect().top - canvas.scrollTop
-  const tops: number[] = []
-  for (const heading of props.headings) {
-    const element = document.getElementById(heading.anchor)
-    if (!element || !canvas.contains(element)) return null
-    tops.push(element.getBoundingClientRect().top - base)
-  }
-  return { tops, end: canvas.scrollHeight }
-}
-
-/** 读取当前视图的阅读位置；章节表缺失（如标题改动尚未保存）时只回落到全篇进度。 */
-function capturePosition(): ViewPosition | null {
-  const canvas = canvasRef.value
-  if (!canvas) return null
-  // 以 DOM 为准判断视图：捕获发生在 props 已更新、DOM 尚未重建的时机。
-  const textarea = textareaRef.value
-  const scroller: HTMLElement = textarea ?? canvas
-  const top = scroller.scrollTop
-  const progress = top / Math.max(1, scroller.scrollHeight - scroller.clientHeight)
-  const layout = textarea ? sourceLayout(textarea, headingLines(textarea.value)) : previewLayout()
-  if (!layout || !layout.tops.length || layout.tops.length !== props.headings.length) {
-    return { kind: 'progress', anchor: null, ratio: 0, progress }
-  }
-  let index = -1
-  layout.tops.forEach((value, position) => {
-    if (value <= top) index = position
-  })
-  // 首个标题之前（含前言）按标题前区域的比例还原，避免直接跳到首个章节起点。
-  if (index < 0) {
-    return { kind: 'prelude', anchor: null, ratio: layout.tops[0] > 0 ? top / layout.tops[0] : 0, progress }
-  }
-  const start = layout.tops[index]
-  const ratio = (top - start) / Math.max(1, sectionEnd(layout, index) - start)
-  return {
-    kind: 'section',
-    anchor: props.headings[index].anchor,
-    ratio: Math.min(1, Math.max(0, ratio)),
-    progress,
-  }
-}
-
-/** 把阅读位置回填到当前视图：先定位章节起点，再按比例推进章节内偏移。 */
-function applyPosition(position: ViewPosition): void {
-  const canvas = canvasRef.value
-  if (!canvas) return
-  const textarea = textareaRef.value
-  // 编辑态由文本域自身滚动：画布回到顶端，避免残留预览态累计的滚动量。
-  if (textarea) canvas.scrollTop = 0
-  const scroller: HTMLElement = textarea ?? canvas
-  const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-  const layout = textarea ? sourceLayout(textarea, headingLines(textarea.value)) : previewLayout()
-  const matched = layout !== null && layout.tops.length === props.headings.length ? layout : null
-  let target: number | null = null
-  if (matched && position.kind === 'section') {
-    const index = props.headings.findIndex((item) => item.anchor === position.anchor)
-    if (index >= 0) {
-      const start = matched.tops[index]
-      target = start + position.ratio * (sectionEnd(matched, index) - start)
-    }
-  } else if (matched && position.kind === 'prelude') {
-    target = position.ratio * matched.tops[0]
-  }
-  scroller.scrollTop = Math.min(Math.max(0, target ?? position.progress * max), max)
-}
-
-function onInput(event: Event): void {
-  const target = event.target as HTMLTextAreaElement | null
-  emit('update:modelValue', target?.value ?? '')
-}
-
-/**
- * 大纲跳转：预览态把标题元素滚到画布顶端；编辑态文本域没有标题元素，
- * 用同宽镜像量出源码行位置后设置文本域自身的滚动量。
- */
-function scrollToAnchor(anchor: string): void {
-  const canvas = canvasRef.value
-  if (!canvas) return
-  const textarea = textareaRef.value
-  if (!textarea) {
-    const element = document.getElementById(anchor)
-    if (element && canvas.contains(element)) element.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    return
-  }
-  const lines = headingLines(textarea.value)
-  const index = sourceHeadingIndex(anchor, textarea.value, lines)
-  if (index < 0) return
-  const top = sourceLayout(textarea, lines)?.tops[index]
-  if (top === undefined) return
-  // 编辑态由文本域自身滚动：画布先回顶端，避免与残留位移叠加。
-  canvas.scrollTop = 0
-  textarea.scrollTop = Math.max(0, top - 8)
-}
-
-/** 锚点在源码标题序列里的序号：先按标题文字对齐，草稿改过标题时再退回锚点序号。 */
 function sourceHeadingIndex(anchor: string, source: string, lines: number[]): number {
   const position = props.headings.findIndex((item) => item.anchor === anchor)
   if (position < 0) return -1
@@ -282,173 +419,155 @@ function sourceHeadingIndex(anchor: string, source: string, lines: number[]): nu
   return position < lines.length ? position : -1
 }
 
-watch(
-  () => props.focus?.token,
-  async () => {
-    if (!props.focus) return
-    // 预览态的标题 id 在渲染后的 nextTick 才写入，等 DOM 就位再定位。
-    await nextTick()
-    scrollToAnchor(props.focus.anchor)
-  },
-)
+/** 渲染纯净阅读 HTML，并为代码块注入语言头与复制按钮。 */
+function renderReadHtml(): void {
+  if (props.mode !== 'read') return
+  const source = (props.modelValue || '').replace(/^[ \t]*<!--\s*qmark-anchor:[^>]*-->[ \t]*$/gm, '')
+  html.value = md.render(source)
+  nextTick(() => {
+    const root = previewRef.value
+    if (!root) return
+    const titles = root.querySelectorAll('h1, h2, h3, h4, h5, h6')
+    props.headings.forEach((heading, index) => {
+      const element = titles[index] as HTMLElement | undefined
+      if (element) element.id = heading.anchor
+    })
+    // 为代码块包装头部栏与复制按钮
+    root.querySelectorAll('pre').forEach((pre) => {
+      if (pre.parentElement?.classList.contains('qm-code-card')) return
+      const code = pre.querySelector('code')
+      const langClass = [...(code?.classList ?? [])].find((c) => c.startsWith('language-'))
+      const lang = langClass ? langClass.replace('language-', '') : 'code'
+      const card = document.createElement('div')
+      card.className = 'qm-code-card'
+      const head = document.createElement('div')
+      head.className = 'qm-code-head'
+      const label = document.createElement('span')
+      label.textContent = lang
+      const copy = document.createElement('button')
+      copy.type = 'button'
+      copy.className = 'qm-code-copy'
+      copy.textContent = '复制'
+      copy.addEventListener('click', () => {
+        navigator.clipboard?.writeText(code?.textContent ?? '').catch(() => undefined)
+        copy.textContent = '已复制'
+        window.setTimeout(() => {
+          copy.textContent = '复制'
+        }, 1400)
+      })
+      head.append(label, copy)
+      pre.replaceWith(card)
+      card.append(head, pre)
+    })
+  })
+}
 
-/** 预览态单击：命中链接则跳转，否则把该块就地换成同款排版的文本域编辑源码。 */
-function onPreviewClick(event: MouseEvent): void {
-  const target = event.target as HTMLElement | null
-  if (!target) return
-  const link = target.closest('a[href]')
-  if (link) {
-    const href = link.getAttribute('href') || ''
-    if (href.startsWith('#')) {
-      event.preventDefault()
-      emit('navigate', decodeURIComponent(href.slice(1)))
+function gutterExtension(): Extension {
+  return props.showLineNumbers ? lineNumbers() : []
+}
+
+function mountEditor(): void {
+  const host = cmHostRef.value
+  if (!host || view) return
+  const state = EditorState.create({
+    doc: props.modelValue || '',
+    extensions: [
+      history(),
+      keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+      markdownLang(),
+      EditorView.lineWrapping,
+      gutterComp.of(gutterExtension()),
+      anchorComp.of(props.mode === 'live' ? anchorHidePlugin : []),
+      liveComp.of(props.mode === 'live' ? livePreviewPlugin : []),
+      EditorView.updateListener.of((update) => {
+        if (!update.docChanged || syncingExternal) return
+        emit('update:modelValue', update.state.doc.toString())
+      }),
+    ],
+  })
+  view = new EditorView({ state, parent: host })
+}
+
+function destroyEditor(): void {
+  view?.destroy()
+  view = null
+}
+
+/** 格式化微工具条插入片段。 */
+function insertSnippet(kind: 'h2' | 'h3' | 'bold' | 'italic' | 'code' | 'codeblock' | 'quote' | 'task' | 'math'): void {
+  if (!view) return
+  const { from, to } = view.state.selection.main
+  const selected = view.state.sliceDoc(from, to)
+  const line = view.state.doc.lineAt(from)
+  let insert = ''
+  let anchorOffset = 0
+
+  if (kind === 'h2') {
+    insert = (line.text.trim() ? '\n' : '') + '## ' + (selected || '章节标题')
+    anchorOffset = insert.length
+  } else if (kind === 'h3') {
+    insert = (line.text.trim() ? '\n' : '') + '### ' + (selected || '小节标题')
+    anchorOffset = insert.length
+  } else if (kind === 'bold') {
+    insert = `**${selected || '重点'}**`
+    anchorOffset = selected ? insert.length : 4
+  } else if (kind === 'italic') {
+    insert = `*${selected || '斜体'}*`
+    anchorOffset = selected ? insert.length : 3
+  } else if (kind === 'code') {
+    insert = `\`${selected || 'code'}\``
+    anchorOffset = selected ? insert.length : 5
+  } else if (kind === 'codeblock') {
+    insert = `${line.text.trim() ? '\n' : ''}\`\`\`\n${selected || ''}\n\`\`\``
+    anchorOffset = insert.indexOf('\n```')
+  } else if (kind === 'quote') {
+    insert = `${line.text.trim() ? '\n' : ''}> ${selected || '引用内容'}`
+    anchorOffset = insert.length
+  } else if (kind === 'task') {
+    insert = `${line.text.trim() ? '\n' : ''}- [ ] ${selected || '待办事项'}`
+    anchorOffset = insert.length
+  } else if (kind === 'math') {
+    insert = `${line.text.trim() ? '\n' : ''}$$${selected || 'E = mc^2'}$$`
+    anchorOffset = insert.length - 2
+  }
+
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + anchorOffset },
+  })
+  view.focus()
+}
+
+function scrollToAnchor(anchor: string): void {
+  if (props.mode === 'read') {
+    const root = previewRef.value
+    const element = document.getElementById(anchor)
+    if (root && element && root.contains(element)) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
     return
   }
-  openBlockEdit(target)
+  if (!view) return
+  const docText = view.state.doc.toString()
+  const lines = headingLines(docText)
+  const index = sourceHeadingIndex(anchor, docText, lines)
+  if (index < 0) return
+  const lineNumber = lines[index] + 1
+  if (lineNumber > view.state.doc.lines) return
+  const pos = view.state.doc.line(lineNumber).from
+  view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start', yMargin: 84 }) })
 }
 
-/** 就地编辑中的块：源码行范围、被替换的原节点与替身文本域。 */
-interface BlockEdit {
-  start: number
-  end: number
-  node: HTMLElement
-  input: HTMLTextAreaElement
-}
-
-const editingBlock = ref<BlockEdit | null>(null)
-
-/** 取块的排版来源：代码块的等宽字体落在子级 `code` 上，其余取自身。 */
-function paintSource(block: HTMLElement): HTMLElement {
-  return block.tagName === 'PRE' ? (block.querySelector('code') ?? block) : block
-}
-
-/**
- * 把块原位换成 textarea：不覆盖、不做绝对定位，下方内容随编辑高度自然让位。
- * 字体、字号、行高、颜色与外边距全部拷贝自原块，避免进入编辑的瞬间跳版。
- */
-function openBlockEdit(target: HTMLElement): void {
-  if (editingBlock.value) commitBlock()
-  const block = target.closest<HTMLElement>('[data-line]')
-  if (!block || !previewRef.value) return
-  const [start, end] = (block.dataset.line || '').split(',').map(Number)
-  const lines = (props.modelValue || '').split('\n')
-  const stop = Math.min(Number.isFinite(end) ? end : 0, lines.length)
-  if (!Number.isFinite(start) || stop <= start) return
-
-  const paint = getComputedStyle(paintSource(block))
-  const own = getComputedStyle(block)
-  const box = block.getBoundingClientRect()
-  const parent = block.parentElement
-  const parentStyle = parent ? getComputedStyle(parent) : null
-  const parentLeft = parent && parentStyle
-    ? parent.getBoundingClientRect().left + parseFloat(parentStyle.paddingLeft)
-    : box.left
-
-  const input = document.createElement('textarea')
-  input.className = 'qm-block-edit'
-  input.value = lines.slice(start, stop).join('\n')
-  input.spellcheck = false
-  input.setAttribute('aria-label', '就地编辑当前段落源码')
-  input.style.fontFamily = paint.fontFamily
-  input.style.fontSize = paint.fontSize
-  input.style.fontWeight = paint.fontWeight
-  input.style.lineHeight = paint.lineHeight
-  input.style.letterSpacing = paint.letterSpacing
-  input.style.color = paint.color
-  input.style.marginTop = own.marginTop
-  input.style.marginBottom = own.marginBottom
-  input.style.marginLeft = `${Math.max(0, box.left - parentLeft)}px`
-  input.style.width = `${box.width}px`
-  input.style.minHeight = `${box.height}px`
-
-  block.replaceWith(input)
-  editingBlock.value = { start, end: stop, node: block, input }
-  input.addEventListener('input', onBlockInput)
-  input.addEventListener('blur', commitBlock)
-  input.addEventListener('keydown', onBlockKeydown)
-  input.focus()
-  input.setSelectionRange(input.value.length, input.value.length)
-  fitBlockHeight(input)
-}
-
-/** 文本域撑到内容高度；最小高度由原块高度兜底。 */
-function fitBlockHeight(input: HTMLTextAreaElement): void {
-  input.style.height = 'auto'
-  input.style.height = `${input.scrollHeight}px`
-}
-
-function onBlockInput(event: Event): void {
-  const input = event.target as HTMLTextAreaElement | null
-  if (!editingBlock.value || !input) return
-  fitBlockHeight(input)
-}
-
-/** Enter 提交、Shift+Enter 段内换行；输入法组合中的回车不算提交。 */
-function onBlockKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    cancelBlock()
-    return
-  }
-  if (event.key !== 'Enter' || event.isComposing) return
-  if (!event.shiftKey) {
-    event.preventDefault()
-    commitBlock()
-  }
-}
-
-/** 退出编辑：解绑监听、按需还原原节点，返回文本域里的最新源码。 */
-function leaveBlock(restore: boolean): { start: number; end: number; text: string } | null {
-  const block = editingBlock.value
-  if (!block) return null
-  editingBlock.value = null
-  const { input, node } = block
-  input.removeEventListener('input', onBlockInput)
-  input.removeEventListener('blur', commitBlock)
-  input.removeEventListener('keydown', onBlockKeydown)
-  const text = input.value
-  // 外部改动后 Vue 已重设 innerHTML，此时文本域已脱离文档，不能再做 replaceWith。
-  if (restore && input.isConnected) input.replaceWith(node)
-  return { start: block.start, end: block.end, text }
-}
-
-/** 提交：按行范围替换源码片段，并沿用阅读位置的记住与回填，避免整页跳动。 */
-function commitBlock(): void {
-  const left = leaveBlock(true)
-  if (!left) return
-  const lines = (props.modelValue || '').split('\n')
-  const value = [...lines.slice(0, left.start), ...left.text.split('\n'), ...lines.slice(left.end)].join('\n')
-  if (value === (props.modelValue || '')) return
-  pendingRestore = capturePosition()
-  emit('update:modelValue', value)
-}
-
-/** Esc 放弃：还原原块，不写回草稿。 */
-function cancelBlock(): void {
-  leaveBlock(true)
-}
-
-/**
- * 块编辑期间按 ⌘/Ctrl+S：必须在窗口级保存监听之前提交，
- * 否则保存读到的是尚未回写的 draft，正在编辑的这一块会丢。
- */
-function onSaveKeydown(event: KeyboardEvent): void {
-  if (!editingBlock.value) return
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') commitBlock()
-}
-
-/** 取最后一个顶端越过参考线的标题作为当前章节；rAF 合并连续滚动事件。 */
 function measureVisibleAnchor(): void {
-  const root = canvasRef.value
+  if (props.mode !== 'read') return
+  const root = previewRef.value
   if (!root) return
-  // 一级标题不参与章节高亮：它与中栏标题同义，没有独立章节语义。
-  const titles = [...root.querySelectorAll<HTMLElement>('h2, h3, h4, h5, h6')].filter((element) => element.id)
+  const titles = [...root.querySelectorAll<HTMLElement>('h2, h3, h4, h5, h6')].filter((el) => el.id)
   if (!titles.length) return
-  const line = root.getBoundingClientRect().top + 24
+  const line = 96
   let current: string | null = null
-  titles.forEach((element) => {
-    if (element.getBoundingClientRect().top <= line) current = element.id
+  titles.forEach((el) => {
+    if (el.getBoundingClientRect().top <= line) current = el.id
   })
   const anchor = current || titles[0].id
   if (anchor === lastAnchor) return
@@ -456,7 +575,18 @@ function measureVisibleAnchor(): void {
   emit('visible-anchor', anchor)
 }
 
-function onScroll(): void {
+function onPreviewClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null
+  const link = target?.closest('a[href]')
+  if (!link) return
+  const href = link.getAttribute('href') || ''
+  if (href.startsWith('#')) {
+    event.preventDefault()
+    emit('navigate', decodeURIComponent(href.slice(1)))
+  }
+}
+
+function onStageScroll(): void {
   if (scrollFrame) return
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0
@@ -465,49 +595,102 @@ function onScroll(): void {
 }
 
 watch(
+  () => props.modelValue,
+  (next) => {
+    if (props.mode === 'read') {
+      renderReadHtml()
+      return
+    }
+    if (!view) return
+    const current = view.state.doc.toString()
+    if (next === current) return
+    syncingExternal = true
+    view.dispatch({ changes: { from: 0, to: current.length, insert: next || '' } })
+    syncingExternal = false
+  },
+)
+
+watch(
+  () => props.headings,
+  () => {
+    if (props.mode === 'read') renderReadHtml()
+  },
+  { deep: true },
+)
+
+watch(
   () => props.mode,
-  (mode) => {
-    // 切走前先提交，原位替换的文本域随视图销毁不会再派发 blur。
-    if (editingBlock.value) commitBlock()
-    // 编辑态没有可测量的标题位置，保持上一次高亮即可；回填位置在本轮渲染之后完成，此处测量的是回填结果。
-    if (mode === 'preview') {
+  async (next) => {
+    if (next === 'read') {
+      destroyEditor()
+      renderReadHtml()
       lastAnchor = null
-      nextTick(measureVisibleAnchor)
+      await nextTick()
+      measureVisibleAnchor()
+      return
+    }
+    await nextTick()
+    if (!view) {
+      mountEditor()
+    } else {
+      view.dispatch({
+        effects: [
+          anchorComp.reconfigure(next === 'live' ? anchorHidePlugin : []),
+          liveComp.reconfigure(next === 'live' ? livePreviewPlugin : []),
+        ],
+      })
     }
   },
 )
 
-// 外部改动（切换文档、保存回填）会让行范围失效：还原节点并收起，避免编辑态残留。
 watch(
-  () => props.modelValue,
+  () => props.showLineNumbers,
   () => {
-    if (editingBlock.value) leaveBlock(true)
+    if (!view) return
+    view.dispatch({ effects: gutterComp.reconfigure(gutterExtension()) })
   },
 )
 
-// 捕获阶段抢在视图层的 ⌘S 之前提交块编辑，保证保存拿到完整草稿。
-onMounted(() => window.addEventListener('keydown', onSaveKeydown, true))
+watch(
+  () => props.focus?.token,
+  async () => {
+    if (!props.focus) return
+    await nextTick()
+    scrollToAnchor(props.focus.anchor)
+  },
+)
+
+onMounted(() => {
+  if (isEditing.value) mountEditor()
+  else renderReadHtml()
+  // 监听外层滚动画布以在纯净阅读时同步高亮大纲
+  cmHostRef.value?.closest('.qm-stage')?.addEventListener('scroll', onStageScroll, { passive: true })
+  previewRef.value?.closest('.qm-stage')?.addEventListener('scroll', onStageScroll, { passive: true })
+})
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onSaveKeydown, true)
   if (scrollFrame) cancelAnimationFrame(scrollFrame)
-  // 卸载时文本域随视图一起销毁，只需解绑监听，不再还原节点。
-  if (editingBlock.value) leaveBlock(false)
+  destroyEditor()
 })
 </script>
 
 <template>
-  <div ref="canvasRef" class="qm-canvas" :class="{ 'is-edit': props.mode === 'edit' }" @scroll.passive="onScroll">
-    <textarea
-      v-if="props.mode === 'edit'"
-      ref="textareaRef"
-      class="qm-editor"
-      :value="props.modelValue"
-      aria-label="Markdown 源码编辑区"
-      placeholder="从这里开始写…支持 Markdown 与 $...$ 公式"
-      spellcheck="false"
-      @input="onInput"
-    ></textarea>
+  <div class="qm-doc-editor" :class="{ 'no-lines': !props.showLineNumbers }">
+    <div v-if="isEditing" class="qm-format-bar" role="toolbar" aria-label="Markdown 格式工具">
+      <button type="button" class="qm-fmt-btn" title="二级标题" @click="insertSnippet('h2')">H2</button>
+      <button type="button" class="qm-fmt-btn" title="三级标题" @click="insertSnippet('h3')">H3</button>
+      <button type="button" class="qm-fmt-btn" title="加粗" @click="insertSnippet('bold')">B</button>
+      <button type="button" class="qm-fmt-btn" title="斜体" @click="insertSnippet('italic')">I</button>
+      <button type="button" class="qm-fmt-btn" title="行内代码" @click="insertSnippet('code')">`</button>
+      <button type="button" class="qm-fmt-btn" title="代码块" @click="insertSnippet('codeblock')">{ }</button>
+      <span class="qm-fmt-sep" aria-hidden="true"></span>
+      <button type="button" class="qm-fmt-btn" title="引用块" @click="insertSnippet('quote')">&gt;</button>
+      <button type="button" class="qm-fmt-btn" title="任务项" @click="insertSnippet('task')">[ ]</button>
+      <button type="button" class="qm-fmt-btn" title="公式块" @click="insertSnippet('math')">∑</button>
+      <span class="qm-fmt-tip">⌘E 切模式 · ⌘\ 专注 · ⌘S 保存</span>
+    </div>
+
+    <div v-if="isEditing" ref="cmHostRef" class="qm-cm-host" aria-label="Markdown 连续直编区"></div>
     <article
       v-else
       ref="previewRef"

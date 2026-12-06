@@ -49,8 +49,8 @@ const categoryId = ref<number | null>(null)
 const links = ref<LocalLink[]>([])
 const raw = ref('')
 const localError = ref<string | null>(null)
-/** JSON 粘贴区默认收起：多数录入是手填，展开态只在粘贴时占用高度。 */
-const jsonOpen = ref(false)
+/** 新建题目时默认展开 JSON 粘贴区，编辑已有题目时默认收起。 */
+const jsonOpen = ref(props.question === null)
 /** 解析成功后的回填提示，与错误提示分开，避免成功态被判成失败。 */
 const jsonNotice = ref('')
 const stemRef = ref<HTMLTextAreaElement | null>(null)

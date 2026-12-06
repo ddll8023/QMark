@@ -1,7 +1,7 @@
 <!-- 轻提示：替代原生 title，hover 与键盘聚焦双触发，延时出现避免扫过时连闪。
      用 fixed 定位，避免被目录栏、抽屉等 overflow 容器裁剪。 -->
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -18,6 +18,7 @@ const props = withDefaults(
 )
 
 const hostEl = ref<HTMLElement | null>(null)
+const tipEl = ref<HTMLElement | null>(null)
 const visible = ref(false)
 const position = ref({ left: 0, top: 0 })
 let timer: ReturnType<typeof setTimeout> | null = null
@@ -36,6 +37,16 @@ function place(): void {
     left: rect.left + rect.width / 2,
     top: props.placement === 'top' ? rect.top - 6 : rect.bottom + 6,
   }
+  // 夹取到视口内，避免贴近左右边缘的按钮提示被裁掉半截。
+  nextTick(() => {
+    const tip = tipEl.value
+    if (!tip) return
+    const width = tip.offsetWidth
+    const half = width / 2
+    const min = half + 8
+    const max = Math.max(min, window.innerWidth - half - 8)
+    position.value.left = Math.min(Math.max(position.value.left, min), max)
+  })
 }
 
 function show(immediate = false): void {
@@ -86,6 +97,7 @@ onBeforeUnmount(() => {
     <slot />
     <span
       v-if="visible"
+      ref="tipEl"
       class="qm-tip"
       :class="placement"
       role="tooltip"

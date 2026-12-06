@@ -27,13 +27,13 @@
 | `frontend/src/components/ContextMenu.vue` | 上下文菜单定位与关闭（由行尾「⋯」或右键触发；外部点击、Esc、滚动、缩放），溢出视口翻转 |
 | `frontend/src/components/DocumentDialog.vue` | 文档弹窗：属性态编辑标题、分类与上级文档；移动态选目标文档与同级/子级；左下删除入口。下拉走 `QmSelect`，位置为 `.qm-seg` 平铺 |
 | `frontend/src/components/CategoryDialog.vue` | 分类弹窗：新建与重命名共用，编辑态提供删除 |
-| `frontend/src/components/DocumentEditor.vue` | 源码编辑与预览切换；渲染前把锚点注释置空（保留行号）并按大纲顺序给标题注入 `id=anchor`；渲染时给块级 token 注入 `data-line`，预览态单击块即原位替换为同款排版的文本域就地编辑源码；`focus` 接收大纲跳转请求，预览态 `scrollIntoView` 到标题元素，编辑态用同宽镜像量出标题行位置后设文本域滚动量 |
+| `frontend/src/components/DocumentEditor.vue` | 基于 CodeMirror 6 承载 `live`（实时预览连续直编）与 `source`（纯源码）态，`read`（纯净阅读）态由 `markdown-it` 渲染并按大纲顺序为标题注入 `id=anchor`、为代码块注入复制栏；支持行号沟槽与空行标记、光标移入显露源码/移开渲染、`<!-- qmark-anchor: ... -->` 原子隐藏、格式化微工具条、`focus` 大纲定位与滚动章节上报 |
 | `frontend/src/components/OutlinePanel.vue` | 大纲含表头（标题 + 章节数）、筛选行（28px 输入框 + 右侧 28px 批量折叠开关：未全收起时显示「收起全部」，已全收起时切换为「展开全部」；无子节或筛选期间置灰）与按层级的折叠（按锚点存 `localStorage`）；按源文实际层级递归建树，任何带子节的层级都显示三角，层级由缩进与相对层级字阶表达，单行截断；三角只切换折叠，点击标题通知父级定位到锚点 |
 | `frontend/src/composables/useFileDrop.ts` | 文档区拖拽导入：同步取 `DataTransferItem` 条目后递归展开目录（跳过隐藏目录），回传文件列表供视图复用导入流程 |
 
 前端状态由 `frontend/src/composables/useLibrary.ts` 承载（草稿、保存、目录树构建、层级移动与同级排序，文档请求持有序号隔离过期响应）。全局单例为确认框、轻提示、回收站与界面设置（`useConfirm.ts`、`useToast.ts`、`useTrash.ts`、`useSettings.ts`）。
 
-Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML 与 KaTeX `trust` 均禁用。
+Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，KaTeX `trust` 禁用；原始 HTML 保持 `html: false` 拦截，仅放行 `data:image/svg+xml` 链接与经 `DOMParser` 清洗的内联 `<svg>`。
 
 ### 跨模块与公共能力
 
@@ -55,11 +55,11 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，原始 HTML �
 
 拖拽排序：`DocumentList` 按落点算出 `{ id, parentId, orderedIds }` → `POST /documents/reorder` → `service.reorder_document()` 在一个事务内改父级、校验同级集合、按序写 `sort_order`。集合与库内不一致时返回「目录已变化，请刷新后重试」，前端保留原顺序而不做乐观更新。
 
-章节定位：大纲点击标题 → 视图记录 `activeAnchor` 并下发 `focus{anchor,token}` → `DocumentEditor` 按当前视图换算：预览态 `scrollIntoView()` 到标题 `id`，编辑态用同宽镜像（`sourceLayout`）量出该标题源码行的纵向位置，直接设文本域 `scrollTop`；锚点先按标题文字匹配源码行，草稿改过标题时退回大纲序号。
+章节定位：大纲点击标题 → 视图记录 `activeAnchor` 并下发 `focus{anchor,token}` → `DocumentEditor` 按当前视图换算：`read` 态 `scrollIntoView()` 到标题 `id`，`live` / `source` 态按源码标题行号经 CodeMirror `EditorView.scrollIntoView()` 定位；锚点先按标题文字匹配源码行，草稿改过标题时退回大纲序号。
 
-大纲跟随：预览滚动 → `DocumentEditor` 用 rAF 合并事件，取顶端越过参考线的最后一个 h2–h6 标题 → 上报 `visible-anchor` → 视图只更新 `activeAnchor`；当前章节若被任一层折叠遮挡，大纲先展开整条祖先链再高亮；点击大纲后的 600ms 内忽略滚动上报，避免平滑滚动经过中间章节导致高亮跳变。
+大纲跟随：`read` 态滚动 → `DocumentEditor` 用 rAF 合并事件，取顶端越过参考线的最后一个 h2–h6 标题 → 上报 `visible-anchor` → 视图只更新 `activeAnchor`；当前章节若被任一层折叠遮挡，大纲先展开整条祖先链再高亮；点击大纲后的 600ms 内忽略滚动上报，避免平滑滚动经过中间章节导致高亮跳变。
 
-预览就地编辑：markdown-it 渲染时给块级起点 token（段落、标题、代码块、表格、列表项等）注入 `data-line="start,end"`；**单击**命中带该属性的元素 → 取其行范围的源码，把该元素**原位替换**为 `textarea`（字体、字号、行高、颜色、外边距由脚本从原块拷贝，样式表只负责剥掉控件外观）→ Enter 提交、Shift+Enter 段内换行、Esc 放弃、失焦提交；提交按行范围替换 `modelValue` 片段并重新渲染，退出时用 `replaceWith` 还原原节点。锚点注释行必须**置空而非删除**，否则行号偏移会让 `data-line` 与源码错位。原位入流可让下方内容随编辑高度让位，不做绝对定位覆盖；提交前后沿用阅读位置的记住与回填，避免整页跳动；编辑中不逐字符渲染，提交后退回预览形态。单击命中 `a[href^="#"]` 时仍走锚点跳转，不进编辑。
+编辑与阅读模式：中栏采用「画布底 + 悬浮毛玻璃胶囊工具条 + 居中纸面卡片」，`.qm-seg` 切换 `实时预览（live）/ 纯源码（source）/ 纯净阅读（read）`（快捷键 `⌘E`），支持「行号」开关、「专注」模式（`⌘\`）及左右侧边栏独立动画收缩。`live` 态以 CodeMirror 6 连续直编：行号与空行 `↵` 可见、支持跨空行拖选删除、光标移入显露源码/移开渲染，且原子隐藏 `<!-- qmark-anchor: ... -->` 标记行。
 
 `.md` 导入：`POST /api/documents/import` 一次接收多个 `files` → 逐篇校验扩展名、2MB 上限与 UTF-8 → 走同一套 `normalize()` 与入库流程，标题取文件名（去扩展名）、一级标题或占位名并裁剪到 200 字 → 正文首个一级标题与最终标题相同时删去该行及其锚点，标题只由字段承载 → `skip_existing` 由设置页的「跳过同名文件」控制（默认开），为真时同分类同名（未删除）直接跳过。响应分 `imported` / `skipped` / `failed` 三组，单篇失败不回滚已写入的文档；前端新建菜单可选多个文件或整个笔记目录（按相对路径剔除 `.obsidian`、`.git` 等隐藏目录），导入后刷新列表、选中首篇并提示汇总。
 

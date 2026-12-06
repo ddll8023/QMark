@@ -8,6 +8,7 @@ import type { ContextMenuItem } from '../components/ContextMenu.vue'
 import DocumentDialog from '../components/DocumentDialog.vue'
 import type { DocumentDialogTarget, DocumentMetaDraft, DocumentMoveDraft } from '../components/DocumentDialog.vue'
 import DocumentEditor from '../components/DocumentEditor.vue'
+import type { EditorMode } from '../components/DocumentEditor.vue'
 import DocumentList from '../components/DocumentList.vue'
 import LibraryListView from '../components/LibraryListView.vue'
 import OutlinePanel from '../components/OutlinePanel.vue'
@@ -16,6 +17,7 @@ import type { QuestionPreset } from '../components/QuestionDialog.vue'
 import QuestionPanel from '../components/QuestionPanel.vue'
 import QuestionPreviewDialog from '../components/QuestionPreviewDialog.vue'
 import QmButton from '../components/QmButton.vue'
+import QmTooltip from '../components/QmTooltip.vue'
 import { createQuestion } from '../api/questions'
 import type { QuestionPayload } from '../api/questions'
 import type { Category, ImportResult } from '../api/types'
@@ -80,8 +82,11 @@ const {
   categoryName,
 } = lib
 
-// 打开方式取设置里的默认值；新建文档仍强制进入编辑，题库跳回仍强制预览。
-const mode = ref<'edit' | 'preview'>(settings.defaultMode)
+// 打开方式取设置里的默认值；新建文档进入实时预览，题库跳回进入纯净阅读。
+const defaultEditorMode = (): EditorMode => (settings.defaultMode === 'preview' ? 'read' : 'live')
+const mode = ref<EditorMode>(defaultEditorMode())
+const showLineNumbers = ref(true)
+const focusMode = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const folderInput = ref<HTMLInputElement | null>(null)
 /** 导入来源：单次多选文件，或整个笔记目录。 */
@@ -147,6 +152,7 @@ const dialogSaving = ref(false)
 const docDialogError = ref<string | null>(null)
 const categoryDialogError = ref<string | null>(null)
 
+const leftOpen = ref(true)
 // 大纲在 < 1280px 默认收起；列表页不使用大纲状态。
 const OUTLINE_HIDE_AT = 1280
 const outlineOpen = ref(window.innerWidth >= OUTLINE_HIDE_AT)
@@ -213,7 +219,7 @@ async function loadInitial(): Promise<void> {
   if (saved === null || !categories.value.some((item) => item.id === saved)) return
   await lib.loadDocuments(saved)
   if (documents.value.length) {
-    mode.value = settings.defaultMode
+    mode.value = defaultEditorMode()
     await lib.selectDocument(documents.value[0].id)
   }
 }
@@ -232,7 +238,7 @@ async function guardDiscard(): Promise<boolean> {
 async function pickDocument(id: number): Promise<void> {
   if (id === currentDocument.value?.id) return
   if (!(await guardDiscard())) return
-  mode.value = settings.defaultMode
+  mode.value = defaultEditorMode()
   await lib.selectDocument(id)
 }
 
@@ -250,7 +256,7 @@ async function openCategory(id: number): Promise<void> {
   rememberCategory(id)
   await lib.loadDocuments(id)
   if (documents.value.length) {
-    mode.value = settings.defaultMode
+    mode.value = defaultEditorMode()
     await lib.selectDocument(documents.value[0].id)
   }
 }
@@ -401,7 +407,7 @@ function openMoveDialog(doc: DocumentDialogTarget, position: 'sibling' | 'child'
 async function createChild(parentId: number): Promise<void> {
   if (!(await guardDiscard())) return
   const created = await lib.createChildDocument(parentId)
-  if (created) mode.value = 'edit'
+  if (created) mode.value = 'live'
 }
 
 /** 新建分组后直接打开属性弹窗改名，避免留下一个「新建分组」占位。 */
@@ -563,14 +569,31 @@ function deleteDocumentFromDialog(): void {
   removeDocument(target)
 }
 
+function toggleLeft(): void {
+  if (focusMode.value) focusMode.value = false
+  leftOpen.value = !leftOpen.value
+}
+
 function toggleOutline(): void {
+  if (focusMode.value) focusMode.value = false
   outlineOpen.value = !outlineOpen.value
 }
+
+function toggleFocus(): void {
+  focusMode.value = !focusMode.value
+}
+
+function cycleMode(): void {
+  const order: EditorMode[] = ['live', 'source', 'read']
+  mode.value = order[(order.indexOf(mode.value) + 1) % order.length]
+}
+
+const draftLineCount = computed<number>(() => (draft.value ? draft.value.split('\n').length : 1))
 
 async function createDocument(): Promise<void> {
   if (!(await guardDiscard())) return
   const created = await lib.createNewDocument()
-  if (created) mode.value = 'edit'
+  if (created) mode.value = 'live'
 }
 
 function triggerImport(source: ImportSource): void {
@@ -649,7 +672,7 @@ async function openFromQuestion(target: OpenTarget): Promise<void> {
     await lib.loadDocuments(target.categoryId)
   }
   await lib.selectDocument(target.documentId)
-  mode.value = 'preview'
+  mode.value = 'read'
   rightTab.value = 'questions'
   if (!target.anchor) return
   scrollLockUntil = Date.now() + 600
@@ -709,9 +732,17 @@ async function syncVisibleAnchor(anchor: string): Promise<void> {
 
 function onKeydown(event: KeyboardEvent): void {
   if (!props.active) return
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+  if (!(event.metaKey || event.ctrlKey)) return
+  const key = event.key.toLowerCase()
+  if (key === 's') {
     event.preventDefault()
     if (currentDocument.value && !saving.value) save()
+  } else if (key === 'e') {
+    event.preventDefault()
+    if (currentDocument.value) cycleMode()
+  } else if (event.key === '\\') {
+    event.preventDefault()
+    if (currentDocument.value) toggleFocus()
   }
 }
 
@@ -755,8 +786,11 @@ onBeforeUnmount(() => {
     />
 
     <!-- 工作台：目录、正文与大纲同一容器，拖拽遮罩只覆盖这里。 -->
-    <div v-else ref="docsArea" class="qm-docs-area">
+    <div v-else ref="docsArea" class="qm-docs-area" :class="{ 'is-focus': focusMode }">
       <DocumentList
+        :class="{ 'is-collapsed': !leftOpen || focusMode }"
+        :aria-hidden="!leftOpen || focusMode"
+        :inert="!leftOpen || focusMode"
         :tree="tree"
         :current-document-id="currentDocument?.id ?? null"
         :category-name="listScope"
@@ -771,45 +805,89 @@ onBeforeUnmount(() => {
       />
 
       <main class="qm-main">
-        <div class="qm-toolbar">
-          <div class="qm-modes" role="group" aria-label="阅读编辑切换">
-            <button type="button" class="qm-mode" :class="{ active: mode === 'edit' }" :aria-pressed="mode === 'edit'" @click="mode = 'edit'">编辑</button>
-            <button type="button" class="qm-mode" :class="{ active: mode === 'preview' }" :aria-pressed="mode === 'preview'" @click="mode = 'preview'">预览</button>
+        <div class="qm-toolbar-wrap">
+          <div class="qm-toolbar">
+            <QmTooltip :text="leftOpen && !focusMode ? '收起目录' : '展开目录'" placement="bottom">
+              <QmButton
+                icon-only
+                :class="{ 'is-on': leftOpen && !focusMode }"
+                :aria-label="leftOpen && !focusMode ? '收起目录' : '展开目录'"
+                :aria-pressed="leftOpen && !focusMode"
+                @click="toggleLeft"
+              >
+                <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
+                  <path d="M6 2.8v10.4" />
+                </svg>
+              </QmButton>
+            </QmTooltip>
+            <div class="qm-seg" role="group" aria-label="编辑与阅读模式">
+              <button type="button" class="qm-seg-item" :class="{ active: mode === 'live' }" :aria-pressed="mode === 'live'" @click="mode = 'live'">实时预览</button>
+              <button type="button" class="qm-seg-item" :class="{ active: mode === 'source' }" :aria-pressed="mode === 'source'" @click="mode = 'source'">纯源码</button>
+              <button type="button" class="qm-seg-item" :class="{ active: mode === 'read' }" :aria-pressed="mode === 'read'" @click="mode = 'read'">纯净阅读</button>
+            </div>
+            <span class="qm-spacer"></span>
+            <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
+            <span v-else class="qm-save-state" :data-state="saving ? 'saving' : dirty ? 'dirty' : 'saved'">{{ saveLabel }}</span>
+            <QmButton v-if="mode !== 'read'" :class="{ 'is-on': showLineNumbers }" :aria-pressed="showLineNumbers" @click="showLineNumbers = !showLineNumbers">行号</QmButton>
+            <QmButton :class="{ 'is-on': focusMode }" :aria-pressed="focusMode" @click="toggleFocus">专注</QmButton>
+            <QmTooltip :text="outlineOpen && !focusMode ? '收起大纲' : '展开大纲'" placement="bottom">
+              <QmButton
+                icon-only
+                :class="{ 'is-on': outlineOpen && !focusMode }"
+                :aria-label="outlineOpen && !focusMode ? '收起大纲' : '展开大纲'"
+                :aria-pressed="outlineOpen && !focusMode"
+                @click="toggleOutline"
+              >
+                <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
+                  <path d="M10 2.8v10.4" />
+                </svg>
+              </QmButton>
+            </QmTooltip>
+            <QmButton variant="primary" :loading="saving" :disabled="!currentDocument" @click="save">保存</QmButton>
+            <input ref="fileInput" type="file" accept=".md" multiple class="qm-sr-only" aria-label="选择 Markdown 文件" @change="onFileChange($event, 'files')" />
+            <input ref="folderInput" type="file" multiple class="qm-sr-only" aria-label="选择笔记文件夹" @change="onFileChange($event, 'folder')" />
           </div>
-          <span class="qm-spacer"></span>
-          <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
-          <span v-else class="qm-save-state" :data-state="saving ? 'saving' : dirty ? 'dirty' : 'saved'">{{ saveLabel }}</span>
-          <QmButton :class="{ 'is-on': outlineOpen }" :aria-pressed="outlineOpen" @click="toggleOutline">大纲</QmButton>
-          <QmButton variant="primary" :loading="saving" :disabled="!currentDocument" @click="save">保存</QmButton>
-          <input ref="fileInput" type="file" accept=".md" multiple class="qm-sr-only" aria-label="选择 Markdown 文件" @change="onFileChange($event, 'files')" />
-          <input ref="folderInput" type="file" multiple class="qm-sr-only" aria-label="选择笔记文件夹" @change="onFileChange($event, 'folder')" />
         </div>
 
-        <!-- 文档头只在编辑态出现：预览以正文为主，标题已在左侧目录可见。 -->
-        <div v-if="currentDocument && mode === 'edit'" class="qm-doc-head">
-          <input v-model="title" class="qm-doc-title-input" aria-label="文档标题" spellcheck="false" />
-          <p class="qm-doc-meta">
-            <span>{{ categoryName }}</span>
-            <span>{{ relativeTime(currentDocument.updated_at) }}更新</span>
-            <span>{{ formatWords(currentDocument.word_count) }}</span>
-            <span>{{ currentDocument.headings.length }} 节</span>
-          </p>
-        </div>
+        <div v-if="currentDocument" class="qm-stage">
+          <div class="qm-sheet">
+            <div class="qm-doc-head">
+              <div class="qm-doc-kicker">
+                <span class="qm-doc-kicker-tag">{{ categoryName }}</span>
+                <span>{{ relativeTime(currentDocument.updated_at) }}更新</span>
+              </div>
+              <input v-model="title" class="qm-doc-title-input" aria-label="文档标题" spellcheck="false" />
+              <div class="qm-doc-meta">
+                <span class="qm-meta-pill">{{ draftLineCount }} 行</span>
+                <span class="qm-meta-pill">{{ formatWords(currentDocument.word_count) }}</span>
+                <span class="qm-meta-pill">{{ currentDocument.headings.length }} 节</span>
+              </div>
+            </div>
 
-        <DocumentEditor
-          v-if="currentDocument"
-          v-model="draft"
-          :headings="currentDocument.headings"
-          :mode="mode"
-          :focus="scrollTarget"
-          @navigate="navigate"
-          @visible-anchor="syncVisibleAnchor"
-        />
+            <DocumentEditor
+              v-model="draft"
+              :headings="currentDocument.headings"
+              :mode="mode"
+              :show-line-numbers="showLineNumbers"
+              :focus="scrollTarget"
+              @navigate="navigate"
+              @visible-anchor="syncVisibleAnchor"
+            />
+          </div>
+        </div>
         <p v-else-if="status === 'loading'" class="qm-empty">加载中…</p>
         <p v-else class="qm-empty">选择或新建一篇文档开始</p>
       </main>
 
-      <aside v-if="outlineOpen" class="qm-right" aria-label="阅读辅助">
+      <aside
+        class="qm-right"
+        :class="{ 'is-collapsed': !outlineOpen || focusMode }"
+        :aria-hidden="!outlineOpen || focusMode"
+        :inert="!outlineOpen || focusMode"
+        aria-label="阅读辅助"
+      >
         <div class="qm-right-tabs" role="tablist">
           <button
             type="button"
