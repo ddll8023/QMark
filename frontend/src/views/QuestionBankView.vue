@@ -1,4 +1,4 @@
-<!-- 题库视图：双栏——左列筛选（3 行）与题目列表，右侧作答区按 720 版心居中；单选即时判对错，主观题先展开再对照。 -->
+<!-- 题库视图：桌面端双栏（左列筛选 3 行与题目列表，右侧作答区按 720 版心居中），< 768px 切换为列表与作答两段式全屏视图；单选即时判对错，主观题先展开再对照。 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
@@ -36,9 +36,10 @@ const TYPE_LABEL: Record<QuestionType, string> = {
   concept_derivation: '概念/推导',
 }
 
-/** 作答状态按题重置：换题即清空选择与展开状态。 */
+/** 作答状态按题重置：换题即清空选择与展开状态；移动端默认停留在列表，深链直达时进入作答视图。 */
 const chosen = ref<string | null>(null)
 const revealed = ref(false)
+const mobilePane = ref<'list' | 'reader'>(props.focus ? 'reader' : 'list')
 const dialogOpen = ref(false)
 const editing = ref(false)
 const dialogSaving = ref(false)
@@ -71,9 +72,10 @@ const isChoice = computed<boolean>(() => current.value?.type === 'single_choice'
 const showAnswer = computed<boolean>(() => revealed.value || (isChoice.value && chosen.value !== null))
 const isCorrect = computed<boolean>(() => chosen.value !== null && chosen.value === current.value?.answer)
 
-watch(current, () => {
+watch(current, (value) => {
   chosen.value = null
   revealed.value = false
+  if (!value) mobilePane.value = 'list'
 })
 
 /** 关联标签：有小标题时显示到小节，整篇文档时标注「整篇」；已删文档只展示不跳转。 */
@@ -94,6 +96,11 @@ function choose(key: string): void {
 
 function toggleAnswer(): void {
   revealed.value = !revealed.value
+}
+
+async function openQuestion(id: number): Promise<void> {
+  await bank.select(id)
+  mobilePane.value = 'reader'
 }
 
 async function move(step: -1 | 1): Promise<void> {
@@ -178,6 +185,7 @@ watch(keyword, (value) => {
 watch(() => props.focus?.token, async () => {
   if (!props.focus) return
   await bank.select(props.focus.id)
+  mobilePane.value = 'reader'
 })
 
 onMounted(async () => {
@@ -185,12 +193,15 @@ onMounted(async () => {
   await bank.load()
   // 入口计数与列表并行：不阻塞首屏，也不改当前选中题
   void bank.refreshArchiveCount()
-  if (props.focus) await bank.select(props.focus.id)
+  if (props.focus) {
+    await bank.select(props.focus.id)
+    mobilePane.value = 'reader'
+  }
 })
 </script>
 
 <template>
-  <div class="qm-qb">
+  <div class="qm-qb" :data-mobile-pane="mobilePane">
     <section class="qm-qb-list" aria-label="题目列表">
       <div class="qm-qb-head">
         <h1>{{ filter.archived ? '归档待删除' : filterLabel() }}</h1>
@@ -254,7 +265,7 @@ onMounted(async () => {
           type="button"
           class="qm-qb-item"
           :class="{ active: item.id === current?.id }"
-          @click="bank.select(item.id)"
+          @click="openQuestion(item.id)"
         >
           <span class="qm-qb-item-top">
             <span class="qm-qb-badge" :data-type="item.type">{{ TYPE_LABEL[item.type] }}</span>
@@ -284,6 +295,12 @@ onMounted(async () => {
       <template v-if="current">
         <div class="qm-qb-reader-head">
           <div class="qm-qb-col qm-qb-head-main">
+            <button type="button" class="qm-qb-back" aria-label="返回题目列表" @click="mobilePane = 'list'">
+              <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M10 3.5L5.5 8 10 12.5" />
+              </svg>
+              <span>列表</span>
+            </button>
             <span class="qm-qb-badge" :data-type="current.type">{{ TYPE_LABEL[current.type] }}</span>
             <span class="qm-qb-meta-item">{{ current.category_name || '未分类' }}</span>
             <span class="qm-qb-spacer"></span>

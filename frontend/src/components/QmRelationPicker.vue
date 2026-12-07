@@ -1,4 +1,4 @@
-<!-- 关联位置选择器：三栏面板承载「知识库 → 文档 → 小节」。
+<!-- 关联位置选择器：桌面端三栏面板承载「知识库 → 文档 → 小节」，< 768px 降级为单栏三步切换（知识库 / 文档 / 小节）。
      弹窗内的三级下拉在知识库与文档都很多时，每级都要先缩小范围才能看到目标，路径太长；
      这里把三级并排，文档栏可搜索，点小节即完成添加。
      初始值来自阅读侧上下文（当前文档与当前小节），题库页新建时为空，从知识库开始浏览。 -->
@@ -36,8 +36,11 @@ interface TreeNode {
   children: TreeNode[]
 }
 
+type MobileStep = 'category' | 'document' | 'section'
+
 const categoryId = ref<number | null>(props.initialCategoryId ?? props.categories[0]?.id ?? null)
 const documentId = ref<number | null>(props.initialDocumentId)
+const step = ref<MobileStep>(props.initialDocumentId ? 'section' : props.initialCategoryId ? 'document' : 'category')
 const documents = ref<DocumentSummary[]>([])
 const headings = ref<Heading[]>([])
 const expanded = ref<Set<string>>(new Set())
@@ -166,6 +169,16 @@ function toggleNode(anchor: string): void {
   expanded.value = next
 }
 
+function pickCategory(id: number): void {
+  categoryId.value = id
+  step.value = 'document'
+}
+
+function pickDocument(id: number): void {
+  documentId.value = id
+  step.value = 'section'
+}
+
 function pickSection(anchor: string, title: string): void {
   const doc = currentDocument.value
   if (!doc) return
@@ -221,8 +234,36 @@ watch(documentId, (id) => {
         </QmButton>
       </div>
 
-      <div class="qm-rp-cols">
-        <section class="qm-rp-col">
+      <div class="qm-rp-steps" role="tablist" aria-label="选择步骤">
+        <button
+          type="button"
+          role="tab"
+          class="qm-rp-step"
+          :class="{ active: step === 'category' }"
+          :aria-selected="step === 'category'"
+          @click="step = 'category'"
+        >1. 知识库</button>
+        <button
+          type="button"
+          role="tab"
+          class="qm-rp-step"
+          :class="{ active: step === 'document' }"
+          :aria-selected="step === 'document'"
+          @click="step = 'document'"
+        >2. 文档</button>
+        <button
+          type="button"
+          role="tab"
+          class="qm-rp-step"
+          :class="{ active: step === 'section' }"
+          :aria-selected="step === 'section'"
+          :disabled="documentId === null"
+          @click="step = 'section'"
+        >3. 小节</button>
+      </div>
+
+      <div class="qm-rp-cols" :data-step="step">
+        <section class="qm-rp-col" :class="{ 'is-step-active': step === 'category' }">
           <p class="qm-rp-col-h">知识库 · {{ categoryList.length }}</p>
           <div class="qm-rp-list">
             <button
@@ -231,7 +272,7 @@ watch(documentId, (id) => {
               type="button"
               class="qm-rp-row"
               :class="{ on: item.id === categoryId }"
-              @click="categoryId = item.id"
+              @click="pickCategory(item.id)"
             >
               <span class="qm-rp-t">{{ item.name }}</span>
               <span class="qm-rp-n">{{ item.doc_count }}</span>
@@ -239,7 +280,7 @@ watch(documentId, (id) => {
           </div>
         </section>
 
-        <section class="qm-rp-col">
+        <section class="qm-rp-col" :class="{ 'is-step-active': step === 'document' }">
           <p class="qm-rp-col-h">文档 · {{ visibleDocuments.length }}</p>
           <input v-model="query" class="qm-input qm-rp-search" type="text" spellcheck="false" placeholder="搜索文档标题" aria-label="搜索文档标题" />
           <div class="qm-rp-list">
@@ -249,7 +290,7 @@ watch(documentId, (id) => {
               type="button"
               class="qm-rp-row"
               :class="{ on: item.id === documentId }"
-              @click="documentId = item.id"
+              @click="pickDocument(item.id)"
             >
               <span class="qm-rp-t">{{ item.title }}</span>
               <span class="qm-rp-n">{{ item.section_count }}</span>
@@ -258,7 +299,7 @@ watch(documentId, (id) => {
           </div>
         </section>
 
-        <section class="qm-rp-col qm-rp-col-tree">
+        <section class="qm-rp-col qm-rp-col-tree" :class="{ 'is-step-active': step === 'section' }">
           <p class="qm-rp-col-h">{{ currentDocument ? `${currentDocument.title} · ${headings.length} 节` : '小节' }}</p>
           <div class="qm-rp-list">
             <template v-if="documentId !== null">

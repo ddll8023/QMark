@@ -34,9 +34,13 @@ async function place(): Promise<void> {
   if (!element) return
   const { width, height } = element.getBoundingClientRect()
   const margin = 8
+  const maxLeft = Math.max(margin, window.innerWidth - width - margin)
+  const maxTop = Math.max(margin, window.innerHeight - height - margin)
+  const rawLeft = props.x + width + margin > window.innerWidth ? props.x - width : props.x
+  const rawTop = props.y + height + margin > window.innerHeight ? props.y - height : props.y
   position.value = {
-    left: props.x + width + margin > window.innerWidth ? Math.max(margin, props.x - width) : props.x,
-    top: props.y + height + margin > window.innerHeight ? Math.max(margin, props.y - height) : props.y,
+    left: Math.min(maxLeft, Math.max(margin, rawLeft)),
+    top: Math.min(maxTop, Math.max(margin, rawTop)),
   }
   element.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
 }
@@ -66,7 +70,7 @@ function onScroll(): void {
 }
 
 function cleanup(): void {
-  window.removeEventListener('mousedown', onPointerDown, true)
+  window.removeEventListener('pointerdown', onPointerDown, true)
   window.removeEventListener('keydown', onKeydown, true)
   window.removeEventListener('scroll', onScroll, true)
   window.removeEventListener('resize', onScroll)
@@ -77,7 +81,7 @@ watch(
   (open) => {
     if (open) {
       place()
-      window.addEventListener('mousedown', onPointerDown, true)
+      window.addEventListener('pointerdown', onPointerDown, true)
       window.addEventListener('keydown', onKeydown, true)
       window.addEventListener('scroll', onScroll, true)
       window.addEventListener('resize', onScroll)

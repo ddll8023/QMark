@@ -1,4 +1,4 @@
-<!-- 知识库视图：知识库列表页与目录工作台两态；选定知识库后进入「目录 + 正文 + 大纲/题目」，切换文档前拦截未保存改动。由根组件常驻（切到题库时不卸载），active 为假时停用全局快捷键，refreshToken / homeToken 分别接收回收站变更与回首页信号，openTarget 接收题库跳回的目标（文档 + 小标题锚点）。 -->
+<!-- 知识库视图：知识库列表页与目录工作台两态；选定知识库后进入「目录 + 正文 + 大纲/题目」（< 1024px 右栏转为滑出抽屉，< 768px 左栏转为滑出抽屉且精简工具条），切换文档前拦截未保存改动。由根组件常驻（切到题库时不卸载），active 为假时停用全局快捷键，refreshToken / homeToken 分别接收回收站变更与回首页信号，openTarget 接收题库跳回的目标（文档 + 小标题锚点）。 -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import CategoryDialog from '../components/CategoryDialog.vue'
@@ -152,10 +152,18 @@ const dialogSaving = ref(false)
 const docDialogError = ref<string | null>(null)
 const categoryDialogError = ref<string | null>(null)
 
-const leftOpen = ref(true)
+const LEFT_DRAWER_AT = 768
+const RIGHT_DRAWER_AT = 1024
 // 大纲在 < 1280px 默认收起；列表页不使用大纲状态。
 const OUTLINE_HIDE_AT = 1280
+const viewportWidth = ref(window.innerWidth)
+const isMobile = computed(() => viewportWidth.value < LEFT_DRAWER_AT)
+const isRightDrawer = computed(() => viewportWidth.value < RIGHT_DRAWER_AT)
+const leftOpen = ref(window.innerWidth >= LEFT_DRAWER_AT)
 const outlineOpen = ref(window.innerWidth >= OUTLINE_HIDE_AT)
+const drawerBackdropOpen = computed(
+  () => !focusMode.value && ((isMobile.value && leftOpen.value) || (isRightDrawer.value && outlineOpen.value)),
+)
 
 /** 右栏两页签：大纲与题目共用同一列宽，切换不改变正文区。 */
 const rightTab = ref<'outline' | 'questions'>('outline')
@@ -236,10 +244,14 @@ async function guardDiscard(): Promise<boolean> {
 }
 
 async function pickDocument(id: number): Promise<void> {
-  if (id === currentDocument.value?.id) return
+  if (id === currentDocument.value?.id) {
+    if (isMobile.value) leftOpen.value = false
+    return
+  }
   if (!(await guardDiscard())) return
   mode.value = defaultEditorMode()
   await lib.selectDocument(id)
+  if (isMobile.value) leftOpen.value = false
 }
 
 /** 换知识库或回到列表页时清空正文区，避免旧文档残留在新目录下。 */
@@ -571,12 +583,21 @@ function deleteDocumentFromDialog(): void {
 
 function toggleLeft(): void {
   if (focusMode.value) focusMode.value = false
-  leftOpen.value = !leftOpen.value
+  const next = !leftOpen.value
+  leftOpen.value = next
+  if (next && isMobile.value) outlineOpen.value = false
 }
 
 function toggleOutline(): void {
   if (focusMode.value) focusMode.value = false
-  outlineOpen.value = !outlineOpen.value
+  const next = !outlineOpen.value
+  outlineOpen.value = next
+  if (next && isMobile.value) leftOpen.value = false
+}
+
+function closeDrawers(): void {
+  if (isMobile.value) leftOpen.value = false
+  if (isRightDrawer.value) outlineOpen.value = false
 }
 
 function toggleFocus(): void {
@@ -658,6 +679,7 @@ async function navigate(anchor: string): Promise<void> {
   scrollToken += 1
   scrollTarget.value = { anchor, token: scrollToken }
   await lib.setActiveAnchor(anchor)
+  if (isRightDrawer.value) outlineOpen.value = false
 }
 
 /**
@@ -674,6 +696,8 @@ async function openFromQuestion(target: OpenTarget): Promise<void> {
   await lib.selectDocument(target.documentId)
   mode.value = 'read'
   rightTab.value = 'questions'
+  if (isMobile.value) leftOpen.value = false
+  if (isRightDrawer.value) outlineOpen.value = false
   if (!target.anchor) return
   scrollLockUntil = Date.now() + 600
   lib.setActiveAnchor(target.anchor)
@@ -732,6 +756,10 @@ async function syncVisibleAnchor(anchor: string): Promise<void> {
 
 function onKeydown(event: KeyboardEvent): void {
   if (!props.active) return
+  if (event.key === 'Escape' && drawerBackdropOpen.value) {
+    closeDrawers()
+    return
+  }
   if (!(event.metaKey || event.ctrlKey)) return
   const key = event.key.toLowerCase()
   if (key === 's') {
@@ -752,9 +780,12 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
   event.returnValue = ''
 }
 
-/** 窗口变窄时收起大纲；变宽不自动展开，尊重用户的显式开关。 */
+/** 窗口变窄时收起侧栏与大纲；变宽不自动展开，尊重用户的显式开关。 */
 function onResize(): void {
-  if (window.innerWidth < OUTLINE_HIDE_AT) outlineOpen.value = false
+  const prevWidth = viewportWidth.value
+  viewportWidth.value = window.innerWidth
+  if (prevWidth >= LEFT_DRAWER_AT && viewportWidth.value < LEFT_DRAWER_AT) leftOpen.value = false
+  if (viewportWidth.value < OUTLINE_HIDE_AT) outlineOpen.value = false
 }
 
 onMounted(() => {
@@ -804,6 +835,8 @@ onBeforeUnmount(() => {
         @back="goBackToList"
       />
 
+      <div v-if="drawerBackdropOpen" class="qm-drawer-backdrop" aria-hidden="true" @click="closeDrawers"></div>
+
       <main class="qm-main">
         <div class="qm-toolbar-wrap">
           <div class="qm-toolbar">
@@ -829,8 +862,8 @@ onBeforeUnmount(() => {
             <span class="qm-spacer"></span>
             <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
             <span v-else class="qm-save-state" :data-state="saving ? 'saving' : dirty ? 'dirty' : 'saved'">{{ saveLabel }}</span>
-            <QmButton v-if="mode !== 'read'" :class="{ 'is-on': showLineNumbers }" :aria-pressed="showLineNumbers" @click="showLineNumbers = !showLineNumbers">行号</QmButton>
-            <QmButton :class="{ 'is-on': focusMode }" :aria-pressed="focusMode" @click="toggleFocus">专注</QmButton>
+            <QmButton v-if="mode !== 'read'" class="qm-hide-mobile" :class="{ 'is-on': showLineNumbers }" :aria-pressed="showLineNumbers" @click="showLineNumbers = !showLineNumbers">行号</QmButton>
+            <QmButton class="qm-hide-mobile" :class="{ 'is-on': focusMode }" :aria-pressed="focusMode" @click="toggleFocus">专注</QmButton>
             <QmTooltip :text="outlineOpen && !focusMode ? '收起大纲' : '展开大纲'" placement="bottom">
               <QmButton
                 icon-only
@@ -878,7 +911,10 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <p v-else-if="status === 'loading'" class="qm-empty">加载中…</p>
-        <p v-else class="qm-empty">选择或新建一篇文档开始</p>
+        <div v-else class="qm-empty qm-empty-stack">
+          <span>选择或新建一篇文档开始</span>
+          <QmButton v-if="!leftOpen" @click="toggleLeft">打开目录</QmButton>
+        </div>
       </main>
 
       <aside

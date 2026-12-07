@@ -20,9 +20,9 @@
 | `backend/src/qmark/modules/questions/schemas.py` | 请求与响应模型；列表响应不含答案与解析 |
 | `backend/src/qmark/modules/questions/service.py` | 题目 CRUD、关联校验与全量替换、三级筛选、知识库删除时迁题、文档彻底删除时解绑、归档重算（`refresh_archive_for_*`） |
 | `backend/src/qmark/modules/questions/router.py` | `/list`、`/detail`、`/create`、`/update`、`/delete`，全部 POST；JSON 录入由前端解析后走 `/create`，无独立端点 |
-| `frontend/src/views/QuestionBankView.vue` | 双栏题库：左栏 300px，三级下拉 + 题型 chips + 关键词搜索压到 3 行（知识库与文档、小标题与搜索各占一列，题型整行）；「归档 N」入口与正常题目互斥（带待清理计数），归档态收起筛选区、头部换「全部删除」、阅读区提示条可「去回收站恢复原文」；左栏题目为常驻卡片（`surface` 底 + 发丝线 + 轻投影，7px 间距；选中用强调色浅底与实线描边）；右侧作答区按 720 版心居中（`.qm-qb-col`），题头分两行——题型 / 知识库 / 编辑删除固定一行，关联位置以 chips 单独成行（超长截断、悬浮全文，原文在回收站时置灰不可点）；底栏同列，单选点选即判对错，主观题先展开参考答案 |
+| `frontend/src/views/QuestionBankView.vue` | 双栏题库（`< 768px` 转为列表与作答两段式切换）：左栏 300px，三级下拉 + 题型 chips + 关键词搜索压到 3 行（知识库与文档、小标题与搜索各占一列，题型整行）；「归档 N」入口与正常题目互斥（带待清理计数），归档态收起筛选区、头部换「全部删除」、阅读区提示条可「去回收站恢复原文」；左栏题目为常驻卡片（`surface` 底 + 发丝线 + 轻投影，7px 间距；选中用强调色浅底与实线描边）；右侧作答区按 720 版心居中（`.qm-qb-col`），题头分两行——题型 / 知识库 / 编辑删除固定一行，关联位置以 chips 单独成行（超长截断、悬浮全文，原文在回收站时置灰不可点）；底栏同列，单选点选即判对错，主观题先展开参考答案 |
 | `frontend/src/components/QmTreeSelect.vue` | 小标题选择器：居中面板（560px，带搜索与路径底栏）承载层级大纲；触发器显示完整路径，祖先次级色、末段主色。层级数据量大，未用 185px 触发器下的 Popover |
-| `frontend/src/components/QmRelationPicker.vue` | 关联位置选择面板：知识库 / 文档（可搜索）/ 小节三栏并排，点小节即回填；支持带入阅读侧初始值 |
+| `frontend/src/components/QmRelationPicker.vue` | 关联位置选择面板：桌面端知识库 / 文档（可搜索）/ 小节三栏并排，`< 768px` 转为单栏三步切换，点小节即回填；支持带入阅读侧初始值 |
 | `frontend/src/components/QuestionDialog.vue` | 新建 / 编辑弹窗：JSON 粘贴区置顶（新建态默认展开、编辑态默认收起；头部常驻填充式「粘贴并解析」按钮：输入框有内容直接解析，为空时读剪贴板，HTTP 等不可读环境下展开并聚焦、手动粘贴后再点一次；解析成功后自动收起并在头部回执结果）、表单、关联用 chips 展示并由面板添加；题型为 `.qm-seg` 平铺 |
 | `frontend/src/components/QuestionPanel.vue` | 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；条目为 `surface-2` 卡片（6px 间距），时间并入顶部行右端，小节名用次级色；点条目就地打开预览弹窗（不切模块），条目右上角「↗」另开标签页到题库作答；底部「＋ 新建题目」带当前文档与小节 |
 | `frontend/src/components/QuestionPreviewDialog.vue`、`QuestionPreview.vue` | 阅读侧题目预览：620 宽三段弹窗、固定 `min(680px, calc(100dvh - 72px))`，打开即定尺寸，Esc 与遮罩关闭并把焦点还给触发条目；默认收起答案，点「先自己想一遍」才标出正确选项并展开解析（不判对、不记作答），「在题库打开」交接给题库页 |
