@@ -71,6 +71,13 @@ class QuestionIdRequest(BaseModel):
     id: int
 
 
+class QuestionImportanceRequest(BaseModel):
+    """调整题目重要性：只接受 ±1 的增量，取值范围由后续加权方决定，这里不做夹取。"""
+
+    id: int
+    delta: Literal[-1, 1]
+
+
 class OptionOut(BaseModel):
     """选项响应模型。"""
 
@@ -99,6 +106,8 @@ class QuestionSummary(BaseModel):
     type: QuestionType
     stem: str
     links: list[LinkOut]
+    # 重要性评判：默认 0，供随机出题等后续模块加权参考。
+    importance: int = 0
     # 非空表示已归档待删除：关联文档全部进了回收站。
     archived_at: datetime | None = None
     created_at: datetime

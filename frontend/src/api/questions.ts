@@ -1,4 +1,4 @@
-/** 题库端点封装：题目读写，字段保持后端 snake_case。 */
+/** 题库端点封装：题目读写与重要性调整，字段保持后端 snake_case。 */
 import { post } from './client'
 import type { QuestionDetail, QuestionSummary, QuestionType } from './types'
 
@@ -67,4 +67,9 @@ export function updateQuestion(payload: QuestionUpdatePayload, signal?: AbortSig
 
 export function deleteQuestion(id: number, signal?: AbortSignal): Promise<null> {
   return post<null>('/questions/delete', { id }, { signal })
+}
+
+/** 按 ±1 增量调整题目重要性；服务端不夹取范围，返回调整后的详情。 */
+export function bumpImportance(id: number, delta: 1 | -1, signal?: AbortSignal): Promise<QuestionDetail> {
+  return post<QuestionDetail>('/questions/importance', { id, delta }, { signal })
 }

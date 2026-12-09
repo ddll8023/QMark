@@ -1,4 +1,4 @@
-"""题库业务用例：题目 CRUD、关联维护、层级失效、小节标题快照同步与归档重算。"""
+"""题库业务用例：题目 CRUD、关联维护、层级失效、小节标题快照同步、重要性调整与归档重算。"""
 
 import json
 from collections import defaultdict
@@ -187,6 +187,7 @@ def _to_summary(question: Question, category_name: str | None, links: list[LinkO
         type=question.type,  # type: ignore[arg-type]
         stem=question.stem,
         links=links,
+        importance=question.importance,
         archived_at=question.archived_at,
         created_at=question.created_at,
         updated_at=question.updated_at,
@@ -295,6 +296,19 @@ def update_question(session: Session, payload: QuestionUpdateRequest) -> Questio
             _replace_links(
                 session, question.id, _normalize_links(session, payload.links, question.id)
             )
+    return question
+
+
+def bump_importance(session: Session, question_id: int, delta: int) -> Question:
+    """按增量调整题目重要性，返回调整后的题目。
+
+    不夹取范围：这里只忠实记录用户的 ±1 调整，怎么加权由随机出题等消费方决定。
+    """
+    with session.begin():
+        question = session.get(Question, question_id)
+        if question is None:
+            raise NotFoundError("题目不存在")
+        question.importance += delta
     return question
 
 

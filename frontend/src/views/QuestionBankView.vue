@@ -1,8 +1,9 @@
-<!-- 题库视图：桌面端双栏（左列筛选 3 行与题目列表，右侧作答区按 720 版心居中），< 768px 切换为列表与作答两段式全屏视图；单选即时判对错，主观题先展开再对照。 -->
+<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；≤ 760px 切换为列表与作答两段式全屏视图；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
 import QmButton from '../components/QmButton.vue'
+import QmFilterPopover from '../components/QmFilterPopover.vue'
 import QmTooltip from '../components/QmTooltip.vue'
 import QmSelect from '../components/QmSelect.vue'
 import QmTreeSelect from '../components/QmTreeSelect.vue'
@@ -68,6 +69,17 @@ const currentIndex = computed<number>(() =>
   questions.value.findIndex((item) => item.id === current.value?.id),
 )
 
+/** 筛选触发器上的计数：让收进 Popover 的条件仍能在工具条上看出是否生效。 */
+const activeFilterCount = computed<number>(() => {
+  let count = 0
+  if (filter.categoryId !== null) count += 1
+  if (filter.documentId !== null) count += 1
+  if (filter.sectionAnchor) count += 1
+  if (filter.type !== null) count += 1
+  if (keyword.value.trim()) count += 1
+  return count
+})
+
 const isChoice = computed<boolean>(() => current.value?.type === 'single_choice')
 const showAnswer = computed<boolean>(() => revealed.value || (isChoice.value && chosen.value !== null))
 const isCorrect = computed<boolean>(() => chosen.value !== null && chosen.value === current.value?.answer)
@@ -96,6 +108,13 @@ function choose(key: string): void {
 
 function toggleAnswer(): void {
   revealed.value = !revealed.value
+}
+
+/** 调整当前题重要性：服务端原子 ±1，界面数值以返回结果为准；失败只提示。 */
+async function bump(delta: 1 | -1): Promise<void> {
+  if (!current.value) return
+  const ok = await bank.bumpImportance(current.value.id, delta)
+  if (!ok) pushToast({ message: error.value || '重要性调整失败', duration: 2600 })
 }
 
 async function openQuestion(id: number): Promise<void> {
@@ -202,6 +221,60 @@ onMounted(async () => {
 
 <template>
   <div class="qm-qb" :data-mobile-pane="mobilePane">
+    <!-- 工具条：三级筛选收进锚定 Popover，题型与搜索常驻，题量与序号方向靠右；
+         归档题的三级筛选与题型恒为空，直接收起触发器、题型与搜索，只留题量与排序 -->
+    <div class="qm-qb-bar">
+      <QmFilterPopover v-if="!filter.archived" :active-count="activeFilterCount">
+        <div class="qm-qb-filters">
+          <QmSelect
+            :model-value="filter.categoryId"
+            :options="categoryFilterOptions"
+            aria-label="按知识库筛选"
+            @update:model-value="(value) => bank.pickCategory(value as number | null)"
+          />
+          <QmSelect
+            :model-value="filter.documentId"
+            :options="documentFilterOptions"
+            aria-label="按文档筛选"
+            :disabled="filter.categoryId === null"
+            searchable
+            search-placeholder="搜索文档标题"
+            @update:model-value="(value) => bank.pickDocument(value as number | null)"
+          />
+          <QmTreeSelect
+            :model-value="filter.sectionAnchor ?? ''"
+            :headings="headings"
+            :source-label="filterDocumentTitle"
+            whole-label="全部小标题"
+            aria-label="按小标题筛选"
+            :disabled="filter.documentId === null"
+            @update:model-value="(value) => bank.pickSection((value as string) || null)"
+          />
+        </div>
+      </QmFilterPopover>
+      <div v-if="!filter.archived" class="qm-seg qm-qb-types" role="group" aria-label="按题型筛选">
+        <button type="button" class="qm-seg-item" :class="{ active: filter.type === null }" @click="bank.setType(null)">全部</button>
+        <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'single_choice' }" @click="bank.setType('single_choice')">单选</button>
+        <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'short_answer' }" @click="bank.setType('short_answer')">简答</button>
+        <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'concept_derivation' }" @click="bank.setType('concept_derivation')">概念/推导</button>
+      </div>
+      <input v-if="!filter.archived" v-model="keyword" class="qm-input qm-qb-search" type="search" placeholder="搜索题干" />
+      <span class="qm-qb-spacer"></span>
+      <span class="qm-qb-count">{{ questions.length }} 题</span>
+      <!-- 排序与列表同源：题量即当前筛选结果量，序号方向决定列表与上一题 / 下一题的顺序 -->
+      <button
+        type="button"
+        class="qm-qb-sort"
+        :aria-label="`当前按题目序号${filter.order === 'asc' ? '升序' : '降序'}排列，点击切换为${filter.order === 'asc' ? '降序' : '升序'}`"
+        @click="bank.setOrder(filter.order === 'asc' ? 'desc' : 'asc')"
+      >
+        <span>序号</span>
+        <svg class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path :d="filter.order === 'asc' ? 'M8 12.5V3.5M4.5 7 8 3.5 11.5 7' : 'M8 3.5v9M4.5 9 8 12.5 11.5 9'" />
+        </svg>
+      </button>
+    </div>
+
     <section class="qm-qb-list" aria-label="题目列表">
       <div class="qm-qb-head">
         <h1>{{ filter.archived ? '归档待删除' : filterLabel() }}</h1>
@@ -216,61 +289,6 @@ onMounted(async () => {
           全部删除
         </QmButton>
         <QmButton v-else @click="openCreate">＋ 新建</QmButton>
-      </div>
-
-      <!-- 排序条与列表同源：题量即当前筛选结果量，序号方向决定列表与上一题 / 下一题的顺序 -->
-      <div class="qm-qb-sortbar">
-        <span class="qm-qb-count">{{ questions.length }} 题</span>
-        <button
-          type="button"
-          class="qm-qb-sort"
-          :aria-label="`当前按题目序号${filter.order === 'asc' ? '升序' : '降序'}排列，点击切换为${filter.order === 'asc' ? '降序' : '升序'}`"
-          @click="bank.setOrder(filter.order === 'asc' ? 'desc' : 'asc')"
-        >
-          <span>序号</span>
-          <svg class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path :d="filter.order === 'asc' ? 'M8 12.5V3.5M4.5 7 8 3.5 11.5 7' : 'M8 3.5v9M4.5 9 8 12.5 11.5 9'" />
-          </svg>
-        </button>
-      </div>
-
-      <!-- 归档题都是「原文已进回收站」的残留，三级筛选与题型在这些题上恒为空，直接收起 -->
-      <div v-if="!filter.archived" class="qm-qb-filters">
-        <QmSelect
-          class="qm-qb-select"
-          :model-value="filter.categoryId"
-          :options="categoryFilterOptions"
-          aria-label="按知识库筛选"
-          @update:model-value="(value) => bank.pickCategory(value as number | null)"
-        />
-        <QmSelect
-          class="qm-qb-select"
-          :model-value="filter.documentId"
-          :options="documentFilterOptions"
-          aria-label="按文档筛选"
-          :disabled="filter.categoryId === null"
-          searchable
-          search-placeholder="搜索文档标题"
-          @update:model-value="(value) => bank.pickDocument(value as number | null)"
-        />
-        <QmTreeSelect
-          class="qm-qb-select"
-          :model-value="filter.sectionAnchor ?? ''"
-          :headings="headings"
-          :source-label="filterDocumentTitle"
-          whole-label="全部小标题"
-          aria-label="按小标题筛选"
-          :disabled="filter.documentId === null"
-          @update:model-value="(value) => bank.pickSection((value as string) || null)"
-        />
-        <!-- 搜索与小标题同排、题型单独一行：300px 栏宽下把 5 行控件压到 3 行 -->
-        <input v-model="keyword" class="qm-input qm-qb-search" type="search" placeholder="搜索题干" />
-        <div class="qm-qb-chips" role="group" aria-label="按题型筛选">
-          <button type="button" class="qm-qb-chip" :class="{ active: filter.type === null }" @click="bank.setType(null)">全部</button>
-          <button type="button" class="qm-qb-chip" :class="{ active: filter.type === 'single_choice' }" @click="bank.setType('single_choice')">单选</button>
-          <button type="button" class="qm-qb-chip" :class="{ active: filter.type === 'short_answer' }" @click="bank.setType('short_answer')">简答</button>
-          <button type="button" class="qm-qb-chip" :class="{ active: filter.type === 'concept_derivation' }" @click="bank.setType('concept_derivation')">概念/推导</button>
-        </div>
       </div>
 
       <div class="qm-qb-items" :aria-busy="loading">
@@ -320,6 +338,13 @@ onMounted(async () => {
             <span class="qm-qb-badge" :data-type="current.type">{{ TYPE_LABEL[current.type] }}</span>
             <span class="qm-qb-id">#{{ current.id }}</span>
             <span class="qm-qb-meta-item">{{ current.category_name || '未分类' }}</span>
+            <!-- 重要性步进器：题头唯一入口，±1 由服务端原子加减，不设上下限 -->
+            <div class="qm-qb-importance" role="group" aria-label="题目重要性">
+              <span class="qm-qb-importance-label">重要性</span>
+              <button type="button" class="qm-qb-step" aria-label="降低重要性" @click="bump(-1)">−</button>
+              <span class="qm-qb-importance-value">{{ current.importance }}</span>
+              <button type="button" class="qm-qb-step" aria-label="提高重要性" @click="bump(1)">＋</button>
+            </div>
             <span class="qm-qb-spacer"></span>
             <div class="qm-qb-actions">
               <button type="button" class="qm-mini" @click="openEdit">编辑</button>

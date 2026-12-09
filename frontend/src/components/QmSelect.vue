@@ -1,8 +1,10 @@
 <!-- 下拉选择：替代原生 select，触发器与 .qm-input 同观感，选项列表以 listbox 浮层承载。
      菜单 Teleport 到 body 并用 fixed 定位——弹窗正文是滚动容器，菜单留在原地会被 overflow 裁掉。
-     searchable 用于选项多的场景（如文档列表）：浮层顶部给一个过滤输入，列表随之收窄。 -->
+     searchable 用于选项多的场景（如文档列表）：浮层顶部给一个过滤输入，列表随之收窄。
+     定位与关闭统一走 useAnchoredLayer，与其他锚定浮层共用同一份实现。 -->
 <script setup lang="ts" generic="T extends string | number | null">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useAnchoredLayer } from '../composables/useAnchoredLayer'
 
 const props = withDefaults(
   defineProps<{
@@ -20,22 +22,26 @@ const props = withDefaults(
 
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 
-/** 菜单层级：高于弹窗遮罩（100），低于确认框（110）。 */
-const MENU_Z = 105
 /** 菜单最大高与项高取自 form/select.md：232px 上限、项高不低于 32px。 */
 const MENU_MAX_HEIGHT = 232
 const OPTION_HEIGHT = 32
-const GAP = 6
-const EDGE = 8
 
-const open = ref(false)
+const { open, triggerRef, layerRef, layerStyle, show, hide, toggle } = useAnchoredLayer({
+  maxHeight: MENU_MAX_HEIGHT,
+  // 搜索框（含下边距）占 40px，需要在可用高度里预留
+  contentHeight: () => {
+    const rows = Math.min(props.options.length, Math.floor(MENU_MAX_HEIGHT / OPTION_HEIGHT))
+    return rows * OPTION_HEIGHT + 10 + (props.searchable ? 40 : 0)
+  },
+  minHeight: OPTION_HEIGHT + 12,
+  /** 菜单层级：高于弹窗遮罩（100），低于确认框（110）。 */
+  zIndex: 105,
+})
+
 const active = ref(0)
 const query = ref('')
-const triggerRef = ref<HTMLButtonElement | null>(null)
-const menuRef = ref<HTMLDivElement | null>(null)
 const listRef = ref<HTMLUListElement | null>(null)
 const searchRef = ref<HTMLInputElement | null>(null)
-const position = ref({ left: 0, top: 0, width: 0, up: false, maxHeight: MENU_MAX_HEIGHT })
 
 /** 过滤只影响浮层内的候选集，触发器回显始终按全量选项查找。 */
 const visibleOptions = computed<{ value: T; label: string }[]>(() => {
@@ -55,41 +61,6 @@ const activeFromSelected = computed(() =>
   visibleOptions.value.findIndex((item) => item.value === props.modelValue),
 )
 
-const menuStyle = computed(() => {
-  const box = position.value
-  return {
-    left: `${box.left}px`,
-    top: `${box.top}px`,
-    width: `${box.width}px`,
-    maxHeight: `${box.maxHeight}px`,
-    zIndex: MENU_Z,
-    // 向上展开用自身高度回退，避免先渲染再测量造成跳动。
-    transform: box.up ? 'translateY(-100%)' : 'none',
-  }
-})
-
-/** 按触发器位置定位；下方放不下且上方更宽裕时向上展开，上限取两侧可用高度的较大值。 */
-function measure(): void {
-  const trigger = triggerRef.value
-  if (!trigger) return
-  const rect = trigger.getBoundingClientRect()
-  const rows = Math.min(props.options.length, Math.floor(MENU_MAX_HEIGHT / OPTION_HEIGHT))
-  // 搜索框（含下边距）占 40px，需要在可用高度里预留
-  const contentHeight = Math.min(MENU_MAX_HEIGHT, rows * OPTION_HEIGHT + 10 + (props.searchable ? 40 : 0))
-  const below = window.innerHeight - rect.bottom - GAP - EDGE
-  const above = rect.top - GAP - EDGE
-  const up = below < contentHeight && above > below
-  // 两侧都不足时收缩为列表滚动，而不是先渲染再溢出视口
-  const maxHeight = Math.max(OPTION_HEIGHT + 12, Math.min(MENU_MAX_HEIGHT, Math.max(below, above)))
-  position.value = {
-    left: Math.min(Math.max(EDGE, rect.left), Math.max(EDGE, window.innerWidth - rect.width - EDGE)),
-    top: up ? rect.top - GAP : rect.bottom + GAP,
-    width: rect.width,
-    up,
-    maxHeight,
-  }
-}
-
 function focusOption(index: number): void {
   if (!visibleOptions.value.length) return
   active.value = (index + visibleOptions.value.length) % visibleOptions.value.length
@@ -100,31 +71,18 @@ function focusOption(index: number): void {
 async function openMenu(startIndex?: number): Promise<void> {
   if (props.disabled || !props.options.length) return
   query.value = ''
-  measure()
-  open.value = true
   active.value = startIndex ?? (activeFromSelected.value >= 0 ? activeFromSelected.value : 0)
-  await nextTick()
+  await show()
   // searchable 时先落焦点在输入框，按 ↓ 再移入列表
   if (props.searchable) searchRef.value?.focus()
   else focusOption(active.value)
-}
-
-function closeMenu(restoreFocus: boolean): void {
-  if (!open.value) return
-  open.value = false
-  if (restoreFocus) triggerRef.value?.focus()
-}
-
-function toggle(): void {
-  if (open.value) closeMenu(true)
-  else void openMenu()
 }
 
 function pick(index: number): void {
   const option = visibleOptions.value[index]
   if (!option) return
   emit('update:modelValue', option.value)
-  closeMenu(true)
+  hide(true)
 }
 
 function onTriggerKey(event: KeyboardEvent): void {
@@ -154,13 +112,13 @@ function onSearchKey(event: KeyboardEvent): void {
   }
   if (event.key === 'Escape') {
     event.preventDefault()
-    closeMenu(true)
+    hide(true)
   }
 }
 
 function onMenuKey(event: KeyboardEvent): void {
   if (event.key === 'Tab') {
-    closeMenu(false)
+    hide(false)
     return
   }
   const actions: Record<string, () => void> = {
@@ -170,29 +128,20 @@ function onMenuKey(event: KeyboardEvent): void {
     End: () => focusOption(visibleOptions.value.length - 1),
     Enter: () => pick(active.value),
     ' ': () => pick(active.value),
-    Escape: () => closeMenu(true),
+    Escape: () => hide(true),
   }
   const action = actions[event.key]
   if (!action) return
   event.preventDefault()
+  // 菜单已 Teleport 到 body：Esc 不拦住的话会继续冒泡到 document，外层浮层的监听器会把外层一起关掉
+  if (event.key === 'Escape') event.stopPropagation()
   action()
-}
-
-function onPointerDown(event: PointerEvent): void {
-  if (!open.value) return
-  const target = event.target as Node
-  if (triggerRef.value?.contains(target) || menuRef.value?.contains(target)) return
-  closeMenu(false)
-}
-
-function onViewportChange(): void {
-  if (open.value) measure()
 }
 
 watch(
   () => props.disabled,
   (disabled) => {
-    if (disabled) closeMenu(false)
+    if (disabled) hide(false)
   },
 )
 
@@ -200,19 +149,6 @@ watch(
 watch(visibleOptions, () => {
   const last = visibleOptions.value.length - 1
   if (active.value > last) active.value = Math.max(0, last)
-})
-
-onMounted(() => {
-  document.addEventListener('pointerdown', onPointerDown)
-  // capture 阶段接滚动：弹窗正文滚动不会冒泡到 window。
-  window.addEventListener('scroll', onViewportChange, true)
-  window.addEventListener('resize', onViewportChange)
-})
-
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onPointerDown)
-  window.removeEventListener('scroll', onViewportChange, true)
-  window.removeEventListener('resize', onViewportChange)
 })
 
 /** 供父级弹窗打开时聚焦，语义与原生控件一致。 */
@@ -241,10 +177,10 @@ defineExpose({ focus: () => triggerRef.value?.focus() })
     <Teleport to="body">
       <div
         v-if="open"
-        ref="menuRef"
+        ref="layerRef"
         class="qm-select-menu"
         :class="{ 'has-search': searchable }"
-        :style="menuStyle"
+        :style="layerStyle"
         @keydown="onMenuKey"
       >
         <input

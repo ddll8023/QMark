@@ -853,7 +853,7 @@ select.qm-input { cursor: pointer; }
   animation: qm-fade-in 140ms var(--ease);
 }
 @keyframes qm-fade-in { from { opacity: 0; } to { opacity: 1; } }
-/* 列表独立滚动：菜单高度上限由触发点可用空间推导（见 QmSelect.measure），搜索框常驻在列表之上 */
+/* 列表独立滚动：菜单高度上限由触发点可用空间推导（见 useAnchoredLayer.measure），搜索框常驻在列表之上 */
 .qm-select-list { margin: 0; padding: 0; list-style: none; flex: 1; min-height: 0; overflow-y: auto; }
 .qm-select-search { flex: none; height: 32px; margin-bottom: 5px; }
 .qm-select-empty { margin: 0; padding: 12px 8px; text-align: center; font-size: 11.5px; color: var(--text-3); }
@@ -1081,14 +1081,24 @@ select.qm-input { cursor: pointer; }
 .qm-empty-stack { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); }
 .qm-drawer-backdrop { position: fixed; inset: 0; z-index: 45; background: rgba(0, 0, 0, 0.28); }
 
-/* 题库：双栏——左列三级筛选与题目列表，右侧作答区；判对依赖 --ok / --ok-soft */
-.qm-qb { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
-.qm-qb-list { min-height: 0; display: flex; flex-direction: column; background: var(--sidebar-bg); border-right: 1px solid var(--line); }
+/* 题库：工具条横跨两列，其下左列题目列表、右侧作答区；判对依赖 --ok / --ok-soft */
+.qm-qb {
+  flex: 1; min-width: 0; min-height: 0; display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "bar bar" "list reader";
+}
+.qm-qb-list { grid-area: list; min-height: 0; display: flex; flex-direction: column; background: var(--sidebar-bg); border-right: 1px solid var(--line); }
 .qm-qb-head { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: 14px 12px 10px 16px; }
 .qm-qb-head h1 { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qm-qb-count { margin-right: auto; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-/* 排序条：题量在左、序号方向在右；方向只影响列表与上一题 / 下一题的顺序，不新增筛选项 */
-.qm-qb-sortbar { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: 0 12px 8px 16px; }
+.qm-qb-count { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* 工具条：筛选触发器、题型与搜索在左，题量与序号方向靠右；方向只影响列表与上一题 / 下一题的顺序，不新增筛选项 */
+.qm-qb-bar {
+  grid-area: bar; flex: none; display: flex; align-items: center; gap: var(--space-2);
+  padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2);
+}
+.qm-qb-types { flex: none; }
+.qm-qb-types .qm-seg-item { min-height: 26px; padding: 0 10px; font-size: 12px; }
 .qm-qb-sort {
   flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px;
   border: 0; border-radius: var(--radius-pill); background: var(--chip); color: var(--text-2);
@@ -1096,15 +1106,23 @@ select.qm-input { cursor: pointer; }
 }
 .qm-qb-sort:hover { color: var(--text); background: var(--surface-2); }
 .qm-qb-sort-icon { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.qm-qb-filters { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 0 12px 10px; }
-.qm-qb-filters > * { min-width: 0; }
-.qm-qb-select .qm-select-trigger { min-height: 28px; padding: 4px 8px; font-size: 12px; }
-.qm-qb-select .qm-select-caret { width: 11px; height: 11px; }
-/* 题型整行，其余按两列自动流：知识库 + 文档、小标题 + 搜索 */
-.qm-qb-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
-.qm-qb-chip { height: 22px; padding: 0 9px; border: 0; border-radius: var(--radius-pill); background: var(--chip); color: var(--text-2); font-size: 11.5px; }
-.qm-qb-chip.active { background: var(--text); color: var(--surface); }
-.qm-qb-search { min-height: 28px; font-size: 12px; }
+/* 筛选浮层：三级筛选纵向堆叠；宽度与高度上限由 QmFilterPopover 按触发点可用空间决定 */
+.qm-qb-filters { display: flex; flex-direction: column; gap: 8px; }
+.qm-qb-filters .qm-select-trigger { min-height: 30px; font-size: 12.5px; }
+.qm-qb-search { flex: 0 1 220px; min-height: 28px; font-size: 12px; }
+.qm-filter-trigger { width: auto; min-height: 28px; padding: 4px 9px; font-size: 12px; }
+.qm-filter-icon { flex: none; width: 13px; height: 13px; color: var(--text-3); }
+.qm-filter-count {
+  flex: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill);
+  background: var(--accent); color: #fff; font-size: 10.5px; line-height: 16px; text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.qm-filter-pop {
+  position: fixed; display: flex; flex-direction: column; overflow-y: auto; padding: 12px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.14), 0 1px 2px rgba(0, 0, 0, 0.06);
+  animation: qm-fade-in 140ms var(--ease);
+}
 /* 列表只允许纵向滚动：卡片正文用 -webkit-line-clamp + overflow:hidden 截断，WebKit 下被截掉的整行仍会
    计入滚动内容宽度，一旦容器 overflow 为两个方向的 auto，整列就能被横向拖走且位置会保留（移动端整个列表
    左移、卡片左缘被屏幕切掉）。这里只掐容器横向滚动；卡片不能加 overflow:hidden——flex 子项的 overflow
@@ -1138,13 +1156,24 @@ select.qm-input { cursor: pointer; }
 .qm-qb-empty { margin: 0; padding: var(--space-8) var(--space-4); text-align: center; font-size: 12px; color: var(--text-3); }
 .qm-qb-foot { flex: none; margin: 0; padding: 7px 16px; border-top: 1px solid var(--line); font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 
-.qm-qb-reader { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
-/* 阅读列：题头、正文、底栏的内容统一收进 720 版心并居中，操作不再跨整屏分布 */
-.qm-qb-col { width: min(720px, 100%); margin: 0 auto; }
+.qm-qb-reader { grid-area: reader; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+/* 阅读列：题头、正文、底栏的内容统一收进 760 版心并居中，操作不再跨整屏分布 */
+.qm-qb-col { width: min(760px, 100%); margin: 0 auto; }
 .qm-qb-reader-head { flex: none; padding: 10px 24px 9px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--text-3); }
 .qm-qb-head-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .qm-qb-back { display: none; }
 .qm-qb-meta-item { display: inline-flex; align-items: center; min-width: 0; }
+/* 重要性步进器：题头里的低权重控件，沿用次级色与发丝线，不与题型徽章争注意力 */
+.qm-qb-importance { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-2); }
+.qm-qb-importance-label { font-size: 11px; color: var(--text-3); }
+.qm-qb-importance-value { min-width: 18px; text-align: center; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.qm-qb-step {
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
+  font-size: 12px; line-height: 1; color: var(--text-2);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.qm-qb-step:hover { background: var(--chip); color: var(--text); }
+.qm-qb-step:active { transform: scale(0.94); }
 .qm-qb-actions { display: flex; align-items: center; gap: 2px; flex: none; }
 /* 关联位置独立一行：长路径不与「编辑 / 删除」争行，chips 可换行 */
 .qm-qb-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
@@ -1350,9 +1379,6 @@ select.qm-input { cursor: pointer; }
 @media (max-width: 560px) {
   .qm-brand-name { display: none; }
 }
-@media (max-width: 1080px) {
-  .qm-qb { grid-template-columns: 288px minmax(0, 1fr); }
-}
 @media (max-width: 760px) {
   .qm-qb-reader-body { padding: var(--space-5) var(--space-4) var(--space-2); }
   .qm-qdialog .qm-qrow,
@@ -1450,7 +1476,7 @@ html[data-theme="dark"] .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); 
   }
   .qm-qdialog { height: min(720px, calc(100dvh - 24px - env(safe-area-inset-bottom))); }
   .qm-rp { height: min(620px, calc(100dvh - 24px - env(safe-area-inset-bottom))); }
-  .qm-qb { grid-template-columns: minmax(0, 1fr); }
+  .qm-qb { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "list" "reader"; }
   .qm-qb[data-mobile-pane="list"] .qm-qb-reader { display: none; }
   .qm-qb[data-mobile-pane="reader"] .qm-qb-list { display: none; }
   .qm-qb-back {
@@ -1459,9 +1485,13 @@ html[data-theme="dark"] .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); 
     border: 0; border-radius: var(--radius-sm); color: var(--accent);
     font-size: 12.5px; font-weight: 500; cursor: pointer;
   }
-  .qm-qb-chip { min-height: 30px; padding: 0 11px; }
+  /* 窄屏工具条换行：题型与搜索各占一行，题量与序号方向留在首行右端 */
+  .qm-qb-bar { flex-wrap: wrap; padding: 8px var(--space-4); }
+  .qm-qb-search { flex: 1 1 100%; min-height: 32px; }
   .qm-qb-sort { min-height: 30px; padding: 0 11px; }
   .qm-qb-reader-head { padding: 10px var(--space-4) 9px; }
+  /* 窄屏题头放不下「重要性」三字：按钮的 aria-label 已说明含义，只留数值与 ± */
+  .qm-qb-importance-label { display: none; }
   .qm-qb-reader-foot { padding: 9px var(--space-4) calc(9px + env(safe-area-inset-bottom)); }
   .qm-qb-reader-foot .qm-btn { min-height: 40px; }
   .qm-qb-reader-foot .qm-btn.is-icon { width: 40px; min-width: 40px; }

@@ -1,7 +1,8 @@
-/** 题库视图状态：三级筛选（知识库 / 文档 / 小标题）、归档范围与入口计数、题目列表与当前题详情。 */
+/** 题库视图状态：三级筛选（知识库 / 文档 / 小标题）、归档范围与入口计数、题目列表、当前题详情与重要性调整。 */
 import { reactive, ref } from 'vue'
 import { fetchCategories, fetchDocument, fetchDocuments } from '../api/workspace'
 import {
+  bumpImportance as requestImportance,
   createQuestion,
   deleteQuestion,
   fetchQuestion,
@@ -195,6 +196,22 @@ export function useQuestionBank() {
     }
   }
 
+  /** 调整题目重要性：只改当前题与列表项上的数值，不重拉列表、不动顺序。
+   *  逐字段赋值而非整体替换 current，否则会触发视图对 current 的监听、把已选的作答状态清空。 */
+  async function bumpImportance(id: number, delta: 1 | -1): Promise<boolean> {
+    error.value = null
+    try {
+      const saved = await requestImportance(id, delta)
+      if (current.value?.id === saved.id) current.value.importance = saved.importance
+      const row = questions.value.find((item) => item.id === saved.id)
+      if (row) row.importance = saved.importance
+      return true
+    } catch (cause) {
+      error.value = messageOf(cause, '重要性调整失败')
+      return false
+    }
+  }
+
   async function remove(id: number): Promise<boolean> {
     error.value = null
     try {
@@ -254,6 +271,7 @@ export function useQuestionBank() {
     setKeyword,
     setOrder,
     save,
+    bumpImportance,
     remove,
     removeArchived,
   }

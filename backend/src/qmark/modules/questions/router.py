@@ -1,4 +1,4 @@
-"""题库接口：列表、详情、增删改；全部 POST，与既有模块一致。"""
+"""题库接口：列表、详情、增删改与重要性调整；全部 POST，与既有模块一致。"""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -10,6 +10,7 @@ from qmark.modules.questions.schemas import (
     QuestionCreateRequest,
     QuestionFilterRequest,
     QuestionIdRequest,
+    QuestionImportanceRequest,
     QuestionUpdateRequest,
 )
 
@@ -47,6 +48,15 @@ def update_question(
 ) -> dict[str, object]:
     """更新题目字段；links 传空数组即解绑全部关联。"""
     question = service.update_question(session, payload)
+    return success(service.question_to_out(session, question).model_dump())
+
+
+@router.post("/importance", summary="调整题目重要性")
+def bump_importance(
+    payload: QuestionImportanceRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """按 ±1 增量调整重要性；不夹取范围，返回调整后的题目详情。"""
+    question = service.bump_importance(session, payload.id, payload.delta)
     return success(service.question_to_out(session, question).model_dump())
 
 

@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { Heading } from '../api/types'
+import { occupyLayer } from '../composables/useAnchoredLayer'
 import QmButton from './QmButton.vue'
 
 /** 树节点：由后端扁平的 headings（anchor + level + title）按 level 归位得到。 */
@@ -56,6 +57,8 @@ const expanded = ref<Set<string>>(new Set())
 const triggerRef = ref<HTMLButtonElement | null>(null)
 const searchRef = ref<HTMLInputElement | null>(null)
 const listRef = ref<HTMLDivElement | null>(null)
+/** 浮层栈占位：面板打开时持有，关闭或卸载时释放。 */
+let releaseLayer: (() => void) | null = null
 
 /** 扁平 headings → 树：按 level 弹栈归位，保持源文顺序。 */
 const tree = computed<TreeNode[]>(() => {
@@ -158,6 +161,8 @@ function openPanel(): void {
   query.value = ''
   resetExpanded()
   open.value = true
+  // 登记到浮层栈：面板打开期间，外层浮层（如筛选 Popover）不响应 Esc
+  releaseLayer = occupyLayer()
   activeIndex.value = selectedRowIndex.value
   void nextTick(() => searchRef.value?.focus())
 }
@@ -165,6 +170,8 @@ function openPanel(): void {
 function closePanel(restoreFocus: boolean): void {
   if (!open.value) return
   open.value = false
+  releaseLayer?.()
+  releaseLayer = null
   if (restoreFocus) triggerRef.value?.focus()
 }
 
@@ -208,6 +215,8 @@ function onSearchKey(event: KeyboardEvent): void {
   }
   if (event.key === 'Escape') {
     event.preventDefault()
+    // 面板已 Teleport 到 body：不拦住的话 Esc 会冒泡到 document，把外层浮层一起关掉
+    event.stopPropagation()
     closePanel(true)
   }
 }
@@ -237,6 +246,7 @@ function onListKey(event: KeyboardEvent): void {
   const action = actions[event.key]
   if (!action) return
   event.preventDefault()
+  if (event.key === 'Escape') event.stopPropagation()
   action()
 }
 
@@ -268,7 +278,7 @@ watch(
   },
 )
 
-/** 弹窗层用 document 级 Esc：焦点在搜索框或列表上都能关闭。 */
+/** document 级 Esc 兜底：焦点落在面板外时关闭。焦点在搜索框或列表上时由各自的键位处理关闭并拦住冒泡，走不到这里。 */
 function onDocumentKey(event: KeyboardEvent): void {
   if (event.key === 'Escape' && open.value) {
     event.stopPropagation()
@@ -277,7 +287,12 @@ function onDocumentKey(event: KeyboardEvent): void {
 }
 
 onMounted(() => document.addEventListener('keydown', onDocumentKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onDocumentKey))
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onDocumentKey)
+  // 面板开着就被卸载时也要让出栈位，否则外层浮层会一直收不到 Esc
+  releaseLayer?.()
+  releaseLayer = null
+})
 
 defineExpose({ focus: () => triggerRef.value?.focus() })
 </script>

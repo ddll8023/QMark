@@ -52,6 +52,7 @@
 | `frontend/src/components/TopBar.vue`、`TrashDrawer.vue` | 顶部栏（模块切换 + 个人菜单：回收站/设置/退出登录）与回收站抽屉视图 | 调整全局导航、个人菜单或回收站交互时 |
 | `frontend/src/components/QmSelect.vue` | 统一下拉选择：触发器与 `.qm-input` 同高，选项列表为 listbox 浮层并 Teleport 到 body（固定定位，避开弹窗滚动裁剪），`max-height` 按触发点上下可用空间的较大值推导，两侧都不足时收缩为列表滚动；泛型 `T extends string \| number \| null`，`defineExpose({ focus })` 供弹窗打开时聚焦；`searchable` 在浮层内开过滤输入，仅作用于本次展开 | 需要单选下拉时；禁止再裸写原生 `<select>` |
 | `frontend/src/components/QmTreeSelect.vue` | 层级数据下拉：居中面板承载搜索与路径底栏，触发器按路径分段显示（祖先次级色、末段主色）；`modelValue` 为锚点，`null` 表示未选、空串表示整篇 | 需要层级选项（如文档小标题）时 |
+| `frontend/src/composables/useAnchoredLayer.ts` | 锚定浮层的定位与关闭：触发器测量、上下可用空间夹取、fixed 定位、外部 pointerdown 与 Esc 关闭、滚动与 resize 跟随、关闭后焦点归还；Esc 只关闭浮层栈顶层，`occupyLayer()` 供居中面板等非锚定浮层登记占位 | 新增或改造锚定浮层时；不要再各写一套定位 |
 | `frontend/src/components/QmButton.vue` | 统一按钮：`primary` / `secondary` / `text` / `danger` 四种语义 × `sm` 28 / `md` 34 / `lg` 44 三档，圆角与字号随档；`loading` 保留宽度并在原位显示 spinner，`iconOnly` 为方形热区且必须给 `ariaLabel`；`defineExpose({ focus })` 供父级取焦点 | 任何按钮场景；禁止再裸写原生 `<button>` 并自定义样式 |
 | `frontend/src/components/QmTooltip.vue` | 轻提示：替代原生 `title`，hover 延时出现、键盘聚焦立即出现；`position: fixed` 定位，避开目录栏等 overflow 容器裁剪，视口滚动或缩放时自动收起；`disabled` 期间不展示 | 图标按钮或禁用控件的补充说明；禁止再用原生 `title` |
 | `frontend/src/composables/useConfirm.ts`、`useToast.ts` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
@@ -62,7 +63,7 @@
 
 ### 浮层高度契约（弹窗 / 抽屉 / 下拉）
 
-内容变化不得改变浮层外框尺寸，规则集中在 `tokens.css` 的 `.qm-scrim` / `.qm-dialog` / `.qm-drawer` 与 `QmSelect.measure()`：
+内容变化不得改变浮层外框尺寸，规则集中在 `tokens.css` 的 `.qm-scrim` / `.qm-dialog` / `.qm-drawer` 与 `useAnchoredLayer.measure()`：
 
 - 弹窗按「头部 / 正文 / 操作区」三段拆分（`.qm-dialog-head` / `-body` / `-actions`），只有正文 `min-height:0; flex:1; overflow-y:auto`，头部与操作区 `flex:none`。
 - 外框高度上限由视口可用高度推导，单位一律 `dvh`：Modal `min(640px, calc(100dvh - 48px))`；题目弹窗内容长且可折叠粘贴区，改用固定高度 `min(720px, calc(100dvh - 72px))`，展开与收起只改变正文滚动量。
