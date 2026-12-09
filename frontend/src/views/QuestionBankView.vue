@@ -1,4 +1,4 @@
-<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；≤ 760px 切换为列表与作答两段式全屏视图；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
+<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
@@ -46,6 +46,8 @@ const editing = ref(false)
 const dialogSaving = ref(false)
 const dialogError = ref<string | null>(null)
 const keyword = ref('')
+/** 窄屏把搜索框收成开关，展开后插入工具条第二行；桌面下输入框常驻、开关不显示。 */
+const searchOpen = ref(false)
 /** 批量清理进行中：按钮置灰，避免重复提交。 */
 const cleaning = ref(false)
 
@@ -258,7 +260,27 @@ onMounted(async () => {
         <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'short_answer' }" @click="bank.setType('short_answer')">简答</button>
         <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'concept_derivation' }" @click="bank.setType('concept_derivation')">概念/推导</button>
       </div>
-      <input v-if="!filter.archived" v-model="keyword" class="qm-input qm-qb-search" type="search" placeholder="搜索题干" />
+      <button
+        v-if="!filter.archived"
+        type="button"
+        class="qm-qb-search-toggle"
+        :aria-expanded="searchOpen"
+        aria-label="搜索题干"
+        @click="searchOpen = !searchOpen"
+      >
+        <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.2" />
+          <path d="M10.3 10.3 14 14" />
+        </svg>
+      </button>
+      <input
+        v-if="!filter.archived"
+        v-model="keyword"
+        class="qm-input qm-qb-search"
+        :class="{ 'is-open': searchOpen }"
+        type="search"
+        placeholder="搜索题干"
+      />
       <span class="qm-qb-spacer"></span>
       <span class="qm-qb-count">{{ questions.length }} 题</span>
       <!-- 排序与列表同源：题量即当前筛选结果量，序号方向决定列表与上一题 / 下一题的顺序 -->

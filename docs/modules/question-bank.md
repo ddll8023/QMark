@@ -20,7 +20,7 @@
 | `backend/src/qmark/modules/questions/schemas.py` | 请求与响应模型；列表响应不含答案与解析 |
 | `backend/src/qmark/modules/questions/service.py` | 题目 CRUD、关联校验与全量替换、三级筛选、按序号升序 / 倒序排序、重要性增减（`bump_importance`）、知识库删除时迁题、文档彻底删除时解绑、归档重算（`refresh_archive_for_*`） |
 | `backend/src/qmark/modules/questions/router.py` | `/list`、`/detail`、`/create`、`/update`、`/importance`、`/delete`，全部 POST；JSON 录入由前端解析后走 `/create`，无独立端点 |
-| `frontend/src/views/QuestionBankView.vue` | 题库页（`≤ 760px` 转为列表与作答两段式切换）：顶部工具条横跨两列，左起筛选触发器（打开锚定 Popover 承载知识库 / 文档 / 小标题三级下拉，触发器带生效条件计数）、题型 `.qm-seg`、题干搜索，右端题量与序号方向开关；工具条下左列 288px 题目列表、右列作答区。「归档 N」入口与正常题目互斥（带待清理计数），归档态收起筛选触发器、题型与搜索，只留题量与排序，阅读区提示条可「去回收站恢复原文」；左栏题目为常驻卡片（`surface` 底 + 发丝线 + 轻投影，7px 间距；选中用强调色浅底与实线描边），卡片顶行右端显示 `#id` 序号；右侧作答区按 760 版心居中（`.qm-qb-col`），题头分两行——题型 / 序号 / 知识库 / 重要性步进器 / 编辑删除固定一行，关联位置以 chips 单独成行（超长截断、悬浮全文，原文在回收站时置灰不可点）；底栏同列，单选点选即判对错，主观题先展开参考答案。列表与作答区滚动都只走纵向：`.qm-qb-items` 与 `.qm-qb-reader-body` 均为 `overflow-y: auto` + `overflow-x: hidden`，卡片以 `flex: none` 固定高度（**不能**给卡片加 `overflow: hidden`：flex 子项 overflow 非 visible 时 `min-height: auto` 退化为 0，几十张卡片会被压成一行、题干与元信息被裁掉）；作答区内的代码块、表格、独立公式与内联 SVG 各自 `overflow-x: auto`，宽内容在块内滚动而不是把整屏拖成可横移的画布。否则 WebKit 会把被截掉的整行计入滚动内容宽度，移动端整列可被横向拖走并留在左移位置 |
+| `frontend/src/views/QuestionBankView.vue` | 题库页（`< 768px` 转为列表与作答两段式切换，工具条压成单行：筛选触发器只留图标、题干搜索折叠为开关、题量隐藏、题型分段可内部横滚）：顶部工具条横跨两列，左起筛选触发器（打开锚定 Popover 承载知识库 / 文档 / 小标题三级下拉，触发器带生效条件计数）、题型 `.qm-seg`、题干搜索，右端题量与序号方向开关；工具条下左列 288px 题目列表、右列作答区。「归档 N」入口与正常题目互斥（带待清理计数），归档态收起筛选触发器、题型与搜索，只留题量与排序（窄屏题量隐藏，仅剩排序），阅读区提示条可「去回收站恢复原文」；左栏题目为常驻卡片（`surface` 底 + 发丝线 + 轻投影，7px 间距；选中用强调色浅底与实线描边），卡片顶行右端显示 `#id` 序号；右侧作答区按 760 版心居中（`.qm-qb-col`），题头分两行——题型 / 序号 / 知识库 / 重要性步进器 / 编辑删除固定一行，关联位置以 chips 单独成行（超长截断、悬浮全文，原文在回收站时置灰不可点）；底栏同列，单选点选即判对错，主观题先展开参考答案。列表与作答区滚动都只走纵向：`.qm-qb-items` 与 `.qm-qb-reader-body` 均为 `overflow-y: auto` + `overflow-x: hidden`，卡片以 `flex: none` 固定高度（**不能**给卡片加 `overflow: hidden`：flex 子项 overflow 非 visible 时 `min-height: auto` 退化为 0，几十张卡片会被压成一行、题干与元信息被裁掉）；作答区内的代码块、表格、独立公式与内联 SVG 各自 `overflow-x: auto`，宽内容在块内滚动而不是把整屏拖成可横移的画布。否则 WebKit 会把被截掉的整行计入滚动内容宽度，移动端整列可被横向拖走并留在左移位置 |
 | `frontend/src/components/QmFilterPopover.vue` | 筛选浮层容器：锚定在工具条触发器旁的 Popover（Teleport 到 body + fixed，层级 104，介于弹窗遮罩与内部下拉之间），slot 承载三级筛选；定位与关闭复用 `useAnchoredLayer`，内部下拉菜单与选节面板同样 Teleport 到 body，按选择器判为浮层内部，点它们不会误关本层 |
 | `frontend/src/components/QmTreeSelect.vue` | 小标题选择器：居中面板（560px，带搜索与路径底栏）承载层级大纲；触发器显示完整路径，祖先次级色、末段主色。层级数据量大，未用 185px 触发器下的 Popover |
 | `frontend/src/components/QmRelationPicker.vue` | 关联位置选择面板：桌面端知识库 / 文档（可搜索）/ 小节三栏并排，`< 768px` 转为单栏三步切换，点小节即回填；支持带入阅读侧初始值 |
@@ -47,7 +47,7 @@
 
 筛选：知识库 → 文档 → 小标题逐级收窄，`/questions/list` 用 `IN` 子查询按 `question_links` 过滤，关联状态另用 `EXISTS`；切换知识库清空文档与小标题，切换文档清空小标题，避免留下不属于当前范围的条件。
 
-排序与序号：列表固定按题目序号（`questions.id`）排序，`/questions/list` 的 `order` 取 `asc` / `desc`，默认 `desc`（新题在前）。序号方向开关在工具条右端、紧邻题量，点击切换方向即重拉列表，上一题 / 下一题与「第 x / y 题」随之按新顺序走。序号在左栏卡片顶行右端与作答区题头各显示一处（`#id`，等宽数字、次级色），只作定位标识；归档态收起筛选与搜索时该开关仍在，因为归档列表同样有先后。改题不移动列表位置：排序不读 `updated_at`。
+排序与序号：列表固定按题目序号（`questions.id`）排序，`/questions/list` 的 `order` 取 `asc` / `desc`，默认 `desc`（新题在前）。序号方向开关在工具条右端、紧邻题量（窄屏隐藏题量，开关仍在右端），点击切换方向即重拉列表，上一题 / 下一题与「第 x / y 题」随之按新顺序走。序号在左栏卡片顶行右端与作答区题头各显示一处（`#id`，等宽数字、次级色），只作定位标识；归档态收起筛选与搜索时该开关仍在，因为归档列表同样有先后。改题不移动列表位置：排序不读 `updated_at`。
 
 重要性：`questions.importance` 是用户对题目的主观评判，默认 0、整数、不设上下限。作答区题头的「重要性 − 值 +」是唯一入口，走 `POST /questions/importance`（`{id, delta}`，`delta` 只收 `-1 | 1`），服务端事务内读改写并返回详情；前端只回填当前题与列表项的数值，不重拉列表、不改排序，也不会清掉已选的作答状态。编辑弹窗与新建都不带该字段，改题不会重置它。取值范围与加权方式留给消费方——随机出题模块按 `importance` 加权时自己决定区间与权重函数，本模块只忠实记录增量。
 

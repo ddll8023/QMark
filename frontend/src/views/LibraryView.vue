@@ -611,6 +611,28 @@ function cycleMode(): void {
 
 const draftLineCount = computed<number>(() => (draft.value ? draft.value.split('\n').length : 1))
 
+/**
+ * 文档标题用随内容增高的 textarea 承载：单行 input 在窄屏会把超长标题横向切掉且无省略号，
+ * 高度按 scrollHeight 重算，Enter 只失焦不插入换行。
+ */
+const titleField = ref<HTMLTextAreaElement | null>(null)
+
+function fitTitleField(): void {
+  const el = titleField.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = `${el.scrollHeight}px`
+}
+
+function onTitleKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Enter') return
+  event.preventDefault()
+  ;(event.target as HTMLTextAreaElement).blur()
+}
+
+// 换文档与标题被服务端回填都要重算高度，首次挂载由 immediate 兜住。
+watch([title, () => currentDocument.value?.id], () => { void nextTick(fitTitleField) }, { immediate: true })
+
 async function createDocument(): Promise<void> {
   if (!(await guardDiscard())) return
   const created = await lib.createNewDocument()
@@ -854,10 +876,11 @@ onBeforeUnmount(() => {
                 </svg>
               </QmButton>
             </QmTooltip>
+            <!-- 窄屏收回三个模式标签的限定词，让目录 / 模式 / 大纲 / 状态 / 保存压回一行；桌面文案不变 -->
             <div class="qm-seg" role="group" aria-label="编辑与阅读模式">
-              <button type="button" class="qm-seg-item" :class="{ active: mode === 'live' }" :aria-pressed="mode === 'live'" @click="mode = 'live'">实时预览</button>
-              <button type="button" class="qm-seg-item" :class="{ active: mode === 'source' }" :aria-pressed="mode === 'source'" @click="mode = 'source'">纯源码</button>
-              <button type="button" class="qm-seg-item" :class="{ active: mode === 'read' }" :aria-pressed="mode === 'read'" @click="mode = 'read'">纯净阅读</button>
+              <button type="button" class="qm-seg-item" :class="{ active: mode === 'live' }" :aria-pressed="mode === 'live'" @click="mode = 'live'"><span class="qm-hide-mobile">实时</span>预览</button>
+              <button type="button" class="qm-seg-item" :class="{ active: mode === 'source' }" :aria-pressed="mode === 'source'" @click="mode = 'source'"><span class="qm-hide-mobile">纯</span>源码</button>
+              <button type="button" class="qm-seg-item" :class="{ active: mode === 'read' }" :aria-pressed="mode === 'read'" @click="mode = 'read'"><span class="qm-hide-mobile">纯净</span>阅读</button>
             </div>
             <span class="qm-spacer"></span>
             <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
@@ -891,7 +914,16 @@ onBeforeUnmount(() => {
                 <span class="qm-doc-kicker-tag">{{ categoryName }}</span>
                 <span>{{ relativeTime(currentDocument.updated_at) }}更新</span>
               </div>
-              <input v-model="title" class="qm-doc-title-input" aria-label="文档标题" spellcheck="false" />
+              <textarea
+                ref="titleField"
+                v-model="title"
+                class="qm-doc-title-input"
+                rows="1"
+                aria-label="文档标题"
+                spellcheck="false"
+                @input="fitTitleField"
+                @keydown="onTitleKeydown"
+              ></textarea>
               <div class="qm-doc-meta">
                 <span class="qm-meta-pill">{{ draftLineCount }} 行</span>
                 <span class="qm-meta-pill">{{ formatWords(currentDocument.word_count) }}</span>

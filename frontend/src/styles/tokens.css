@@ -697,9 +697,11 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 .qm-doc-head { padding-bottom: 16px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 .qm-doc-kicker { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--text-3); margin-bottom: 8px; }
 .qm-doc-kicker-tag { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 11px; }
+/* 标题用自增高 textarea：单行 input 会把超长标题横向切掉，且没有省略号可辨识 */
 .qm-doc-title-input {
-  width: 100%; border: 1px solid transparent; background: transparent; color: var(--text);
+  display: block; width: 100%; border: 1px solid transparent; background: transparent; color: var(--text);
   font-family: inherit; font-size: clamp(20px, 2vw, 28px); font-weight: 750; letter-spacing: -0.025em;
+  line-height: 1.35; resize: none; overflow: hidden;
   padding: 2px 4px; margin-left: -4px; border-radius: var(--radius-sm); outline: 0;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
@@ -1110,6 +1112,14 @@ select.qm-input { cursor: pointer; }
 .qm-qb-filters { display: flex; flex-direction: column; gap: 8px; }
 .qm-qb-filters .qm-select-trigger { min-height: 30px; font-size: 12.5px; }
 .qm-qb-search { flex: 0 1 220px; min-height: 28px; font-size: 12px; }
+/* 搜索开关只在窄屏出现：桌面输入框常驻，开关让位（展开态用 aria-expanded 承载视觉） */
+.qm-qb-search-toggle {
+  display: none; flex: none; align-items: center; justify-content: center;
+  width: 32px; height: 32px; padding: 0; border: 1px solid var(--line-strong);
+  border-radius: var(--radius); background: var(--surface); color: var(--text-2);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.qm-qb-search-toggle[aria-expanded="true"] { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
 .qm-filter-trigger { width: auto; min-height: 28px; padding: 4px 9px; font-size: 12px; }
 .qm-filter-icon { flex: none; width: 13px; height: 13px; color: var(--text-3); }
 .qm-filter-count {
@@ -1485,10 +1495,29 @@ html[data-theme="dark"] .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); 
     border: 0; border-radius: var(--radius-sm); color: var(--accent);
     font-size: 12.5px; font-weight: 500; cursor: pointer;
   }
-  /* 窄屏工具条换行：题型与搜索各占一行，题量与序号方向留在首行右端 */
-  .qm-qb-bar { flex-wrap: wrap; padding: 8px var(--space-4); }
-  .qm-qb-search { flex: 1 1 100%; min-height: 32px; }
-  .qm-qb-sort { min-height: 30px; padding: 0 11px; }
+  /* 窄屏工具条压成单行：筛选图标化、搜索折叠为开关、题量让位给列表底部「第 x / y 题」。
+     搜索框固定排最后，展开时整行缩到第二行；题型分段允许收缩并在内部横滚，避免 320px 下把序号挤下去。 */
+  .qm-qb-bar { flex-wrap: wrap; padding: 8px 12px; gap: 6px; }
+  .qm-filter-trigger {
+    order: 1; flex: none; width: auto; min-width: 36px; min-height: 36px;
+    padding: 0 9px; justify-content: center;
+  }
+  /* 只把文案移出视觉，保留无障碍名（display:none 会连名字一起移除） */
+  .qm-filter-trigger .qm-select-value {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .qm-qb-types { order: 2; flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .qm-qb-types::-webkit-scrollbar { display: none; }
+  .qm-qb-types .qm-seg-item { min-height: 32px; padding: 0 9px; font-size: 11.5px; }
+  .qm-qb-search-toggle { order: 3; display: inline-flex; }
+  .qm-qb-spacer { order: 4; }
+  .qm-qb-count { order: 5; display: none; }
+  .qm-qb-sort { order: 6; min-height: 32px; padding: 0 10px; }
+  .qm-qb-search { order: 7; display: none; }
+  .qm-qb-search.is-open { display: block; flex: 1 1 100%; min-height: 36px; }
+  .qm-qb-scope { min-height: 32px; padding: 0 10px; }
+  /* 题干是窄屏唯一可扫读的内容，字号提到正文档、行数放到 3 行 */
+  .qm-qb-item-stem { font-size: 13.5px; line-height: 1.55; -webkit-line-clamp: 3; }
   .qm-qb-reader-head { padding: 10px var(--space-4) 9px; }
   /* 窄屏题头放不下「重要性」三字：按钮的 aria-label 已说明含义，只留数值与 ± */
   .qm-qb-importance-label { display: none; }
