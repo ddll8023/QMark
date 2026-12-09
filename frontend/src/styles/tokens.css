@@ -1096,9 +1096,13 @@ select.qm-input { cursor: pointer; }
 .qm-qb-chip { height: 22px; padding: 0 9px; border: 0; border-radius: var(--radius-pill); background: var(--chip); color: var(--text-2); font-size: 11.5px; }
 .qm-qb-chip.active { background: var(--text); color: var(--surface); }
 .qm-qb-search { min-height: 28px; font-size: 12px; }
-.qm-qb-items { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 8px; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 7px; }
+/* 列表只允许纵向滚动：卡片正文用 -webkit-line-clamp + overflow:hidden 截断，WebKit 下被截掉的整行仍会
+   计入滚动内容宽度，一旦容器 overflow 为两个方向的 auto，整列就能被横向拖走且位置会保留（移动端整个列表
+   左移、卡片左缘被屏幕切掉）。此处收掉横向滚动，并由卡片自身 overflow:hidden 承担截断，两层都不给横向
+   滚动留出可滚动区。 */
+.qm-qb-items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 8px 8px; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 7px; }
 .qm-qb-item {
-  display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left;
+  display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; overflow: hidden; text-align: left;
   padding: 10px 11px; border-radius: var(--radius);
   border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-btn);
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
@@ -1147,7 +1151,7 @@ select.qm-input { cursor: pointer; }
 }
 .qm-qb-link-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-qb-spacer { flex: 1; }
-.qm-qb-reader-body { flex: 1; min-height: 0; overflow: auto; padding: 26px 24px 8px; }
+.qm-qb-reader-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 26px 24px 8px; }
 .qm-qb-archived-note { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); padding: 8px 12px; border-radius: var(--radius); background: rgba(215, 0, 21, 0.06); color: var(--danger); font-size: 12px; line-height: 1.6; }
 
 .qm-qb-archived-note .qm-mini { flex: none; }
@@ -1183,6 +1187,12 @@ select.qm-input { cursor: pointer; }
 .qm-qb-analysis { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--surface-2); font-size: 12.5px; line-height: 1.72; color: var(--text-2); }
 .qm-qb-analysis p { margin: 0 0 8px; }
 .qm-qb-analysis p:last-child { margin: 0; }
+/* 阅读区只纵向滚动（`.qm-qb-reader-body` 为 overflow-y:auto + overflow-x:hidden），宽内容改由各自块承担
+   横向滚动：代码块、表格、独立公式与内联 SVG 都不再把整个作答区拖成可横移的画布。缺了这一层，收紧外层
+   后会变成静默裁切。 */
+.qm-qb-stem pre, .qm-qb-prose pre, .qm-qb-analysis pre, .qm-qb-option-body pre { max-width: 100%; overflow-x: auto; }
+.qm-qb-stem table, .qm-qb-prose table, .qm-qb-analysis table, .qm-qb-option-body table { display: block; max-width: 100%; overflow-x: auto; }
+.qm-qb-stem .katex-display, .qm-qb-prose .katex-display, .qm-qb-analysis .katex-display, .qm-qb-option-body .katex-display { overflow-x: auto; overflow-y: hidden; }
 /* 题目区图片与安全内联 SVG 自适应约束，避免大图撑破阅读列或选项框 */
 .qm-qb-stem img,
 .qm-qb-prose img,
