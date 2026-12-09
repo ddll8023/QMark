@@ -194,7 +194,11 @@ def _to_summary(question: Question, category_name: str | None, links: list[LinkO
 
 
 def list_questions(session: Session, query: QuestionFilterRequest) -> list[QuestionSummary]:
-    """按知识库、文档、小标题三级与题型、关键词、关联状态与归档范围筛选题目。"""
+    """按知识库、文档、小标题三级与题型、关键词、关联状态与归档范围筛选题目。
+
+    排序固定按题目序号（id），方向由 query.order 决定：序号单调唯一，翻页与
+    上一题 / 下一题的顺序都随之稳定，不受改题时间影响。
+    """
     statement = select(Question, Category.name).outerjoin(Category, Question.category_id == Category.id)
     if query.category_id is not None:
         statement = statement.where(Question.category_id == query.category_id)
@@ -218,7 +222,9 @@ def list_questions(session: Session, query: QuestionFilterRequest) -> list[Quest
     elif query.linked == "unlinked":
         statement = statement.where(~exists().where(QuestionLink.question_id == Question.id))
 
-    rows = session.execute(statement.order_by(Question.updated_at.desc(), Question.id.desc())).all()
+    rows = session.execute(
+        statement.order_by(Question.id.asc() if query.order == "asc" else Question.id.desc())
+    ).all()
     links = _link_rows(session, [question.id for question, _ in rows])
     return [_to_summary(question, name, links.get(question.id, [])) for question, name in rows]
 

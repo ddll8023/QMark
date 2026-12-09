@@ -18,6 +18,8 @@ export interface QuestionListQuery {
   linked?: 'all' | 'linked' | 'unlinked'
   /** true 只看归档待删除的题目；默认只看正常题目。 */
   archived?: boolean
+  /** 按题目序号排序：desc 新题在前（默认），asc 旧题在前。 */
+  order?: 'asc' | 'desc'
 }
 
 export interface QuestionPayload {
@@ -45,6 +47,7 @@ export function fetchQuestions(query: QuestionListQuery = {}, signal?: AbortSign
       keyword: query.keyword ?? '',
       linked: query.linked ?? 'all',
       archived: query.archived ?? false,
+      order: query.order ?? 'desc',
     },
     { signal },
   )

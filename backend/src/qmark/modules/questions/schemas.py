@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 QuestionType = Literal["single_choice", "short_answer", "concept_derivation"]
 LinkFilter = Literal["all", "linked", "unlinked"]
+# 列表排序方向：题目序号（id）正序或倒序。
+SortOrder = Literal["asc", "desc"]
 
 
 class OptionIn(BaseModel):
@@ -49,7 +51,7 @@ class QuestionUpdateRequest(BaseModel):
 
 
 class QuestionFilterRequest(BaseModel):
-    """列表筛选：知识库、文档、小标题三级，叠加题型、关键词、关联状态与归档范围。"""
+    """列表筛选：知识库、文档、小标题三级，叠加题型、关键词、关联状态与归档范围；排序固定按题目序号（`id`），方向由 `order` 决定。"""
 
     category_id: int | None = None
     document_id: int | None = None
@@ -59,6 +61,8 @@ class QuestionFilterRequest(BaseModel):
     linked: LinkFilter = "all"
     # 只看归档待删除（原文全部进回收站）的题目；默认排除。
     archived: bool = False
+    # 按题目序号排序：desc 新题在前（默认），asc 旧题在前。
+    order: SortOrder = "desc"
 
 
 class QuestionIdRequest(BaseModel):

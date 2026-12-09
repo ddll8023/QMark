@@ -34,6 +34,8 @@ export function useQuestionBank() {
     keyword: '',
     linked: 'all' as LinkedFilter,
     archived: false,
+    /** 列表按题目序号排序的方向：desc 新题在前（默认），asc 旧题在前。 */
+    order: 'desc' as 'asc' | 'desc',
   })
 
   /** 请求序号：筛选切换较快时丢弃过期响应。 */
@@ -87,6 +89,7 @@ export function useQuestionBank() {
         keyword: filter.keyword,
         linked: filter.linked,
         archived: filter.archived,
+        order: filter.order,
       })
       if (seq !== listSeq) return
       questions.value = rows
@@ -168,6 +171,13 @@ export function useQuestionBank() {
     await load()
   }
 
+  /** 切换题目序号的排序方向：重拉列表，上一题 / 下一题随之按新顺序走。 */
+  async function setOrder(order: 'asc' | 'desc'): Promise<void> {
+    if (filter.order === order) return
+    filter.order = order
+    await load()
+  }
+
   /** 保存新题或改题；成功后重拉列表并强制刷新当前题详情。 */
   async function save(payload: QuestionPayload, id?: number): Promise<boolean> {
     error.value = null
@@ -242,6 +252,7 @@ export function useQuestionBank() {
     refreshArchiveCount,
     setType,
     setKeyword,
+    setOrder,
     save,
     remove,
     removeArchived,

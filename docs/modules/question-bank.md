@@ -8,7 +8,7 @@
 
 入口为 `/api/questions/*`（后端注册于 `backend/src/qmark/modules/questions/router.py`），前端为题库视图（`frontend/src/views/QuestionBankView.vue`，双栏：三级筛选 + 题目列表 / 作答区）与知识库右栏的「题目」页签（`frontend/src/components/QuestionPanel.vue`）。
 
-本期不含复习调度：没有到期队列、评级与复习日志，练习是「按当前筛选顺序逐题作，答完即弃」，不落库。
+本期不含复习调度：没有到期队列、评级与复习日志，练习是「按当前筛选结果与序号方向逐题作，答完即弃」，不落库。
 
 ## 关键实现与协作
 
@@ -18,15 +18,15 @@
 | :--- | :--- |
 | `backend/src/qmark/modules/questions/models.py` | `Question`（题型、题干、选项 JSON、答案、解析、`category_id`、`archived_at`）与 `QuestionLink`（题目、文档、`section_anchor`、`section_title` 快照）；唯一键 `(question_id, document_id, section_anchor)`，`section_anchor` 空串表示只关联整篇 |
 | `backend/src/qmark/modules/questions/schemas.py` | 请求与响应模型；列表响应不含答案与解析 |
-| `backend/src/qmark/modules/questions/service.py` | 题目 CRUD、关联校验与全量替换、三级筛选、知识库删除时迁题、文档彻底删除时解绑、归档重算（`refresh_archive_for_*`） |
+| `backend/src/qmark/modules/questions/service.py` | 题目 CRUD、关联校验与全量替换、三级筛选、按序号升序 / 倒序排序、知识库删除时迁题、文档彻底删除时解绑、归档重算（`refresh_archive_for_*`） |
 | `backend/src/qmark/modules/questions/router.py` | `/list`、`/detail`、`/create`、`/update`、`/delete`，全部 POST；JSON 录入由前端解析后走 `/create`，无独立端点 |
-| `frontend/src/views/QuestionBankView.vue` | 双栏题库（`< 768px` 转为列表与作答两段式切换）：左栏 300px，三级下拉 + 题型 chips + 关键词搜索压到 3 行（知识库与文档、小标题与搜索各占一列，题型整行）；「归档 N」入口与正常题目互斥（带待清理计数），归档态收起筛选区、头部换「全部删除」、阅读区提示条可「去回收站恢复原文」；左栏题目为常驻卡片（`surface` 底 + 发丝线 + 轻投影，7px 间距；选中用强调色浅底与实线描边）；右侧作答区按 720 版心居中（`.qm-qb-col`），题头分两行——题型 / 知识库 / 编辑删除固定一行，关联位置以 chips 单独成行（超长截断、悬浮全文，原文在回收站时置灰不可点）；底栏同列，单选点选即判对错，主观题先展开参考答案。列表与作答区滚动都只走纵向：`.qm-qb-items` 与 `.qm-qb-reader-body` 均为 `overflow-y: auto` + `overflow-x: hidden`，卡片以 `flex: none` 固定高度（**不能**给卡片加 `overflow: hidden`：flex 子项 overflow 非 visible 时 `min-height: auto` 退化为 0，几十张卡片会被压成一行、题干与元信息被裁掉）；作答区内的代码块、表格、独立公式与内联 SVG 各自 `overflow-x: auto`，宽内容在块内滚动而不是把整屏拖成可横移的画布。否则 WebKit 会把被截掉的整行计入滚动内容宽度，移动端整列可被横向拖走并留在左移位置 |
+| `frontend/src/views/QuestionBankView.vue` | 双栏题库（`< 768px` 转为列表与作答两段式切换）：左栏 300px，头部下为排序条（题量 + 序号方向开关），三级下拉 + 题型 chips + 关键词搜索压到 3 行（知识库与文档、小标题与搜索各占一列，题型整行）；「归档 N」入口与正常题目互斥（带待清理计数），归档态收起筛选区、头部换「全部删除」、阅读区提示条可「去回收站恢复原文」；左栏题目为常驻卡片（`surface` 底 + 发丝线 + 轻投影，7px 间距；选中用强调色浅底与实线描边），卡片顶行右端显示 `#id` 序号；右侧作答区按 720 版心居中（`.qm-qb-col`），题头分两行——题型 / 序号 / 知识库 / 编辑删除固定一行，关联位置以 chips 单独成行（超长截断、悬浮全文，原文在回收站时置灰不可点）；底栏同列，单选点选即判对错，主观题先展开参考答案。列表与作答区滚动都只走纵向：`.qm-qb-items` 与 `.qm-qb-reader-body` 均为 `overflow-y: auto` + `overflow-x: hidden`，卡片以 `flex: none` 固定高度（**不能**给卡片加 `overflow: hidden`：flex 子项 overflow 非 visible 时 `min-height: auto` 退化为 0，几十张卡片会被压成一行、题干与元信息被裁掉）；作答区内的代码块、表格、独立公式与内联 SVG 各自 `overflow-x: auto`，宽内容在块内滚动而不是把整屏拖成可横移的画布。否则 WebKit 会把被截掉的整行计入滚动内容宽度，移动端整列可被横向拖走并留在左移位置 |
 | `frontend/src/components/QmTreeSelect.vue` | 小标题选择器：居中面板（560px，带搜索与路径底栏）承载层级大纲；触发器显示完整路径，祖先次级色、末段主色。层级数据量大，未用 185px 触发器下的 Popover |
 | `frontend/src/components/QmRelationPicker.vue` | 关联位置选择面板：桌面端知识库 / 文档（可搜索）/ 小节三栏并排，`< 768px` 转为单栏三步切换，点小节即回填；支持带入阅读侧初始值 |
 | `frontend/src/components/QuestionDialog.vue` | 新建 / 编辑弹窗：JSON 粘贴区置顶（新建态默认展开、编辑态默认收起；头部常驻填充式「粘贴并解析」按钮：输入框有内容直接解析，为空时读剪贴板，HTTP 等不可读环境下展开并聚焦、手动粘贴后再点一次；解析成功后自动收起并在头部回执结果）、表单、关联用 chips 展示并由面板添加；题型为 `.qm-seg` 平铺 |
 | `frontend/src/components/QuestionPanel.vue` | 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；条目为 `surface-2` 卡片（6px 间距），时间并入顶部行右端，小节名用次级色；点条目就地打开预览弹窗（不切模块），条目右上角「↗」另开标签页到题库作答；底部「＋ 新建题目」带当前文档与小节 |
 | `frontend/src/components/QuestionPreviewDialog.vue`、`QuestionPreview.vue` | 阅读侧题目预览：620 宽三段弹窗、固定 `min(680px, calc(100dvh - 72px))`，打开即定尺寸，Esc 与遮罩关闭并把焦点还给触发条目；默认收起答案，点「先自己想一遍」才标出正确选项并展开解析（不判对、不记作答），「在题库打开」交接给题库页 |
-| `frontend/src/composables/useQuestionBank.ts` | 题库视图状态：三级筛选的级联清理与归档范围切换、`archiveCount` 入口计数（独立于当前列表）、列表请求序号、当前题详情、保存 / 单条删除 / `removeArchived` 批量清理；保存成功后强制重取当前题详情，关联与正文即时更新 |
+| `frontend/src/composables/useQuestionBank.ts` | 题库视图状态：三级筛选的级联清理与归档范围切换、`archiveCount` 入口计数（独立于当前列表）、列表请求序号、排序方向切换（`setOrder`）、当前题详情、保存 / 单条删除 / `removeArchived` 批量清理；保存成功后强制重取当前题详情，关联与正文即时更新 |
 | `frontend/src/api/questions.ts` | 五个端点的封装，`sectionAnchor` 的三态：`null` 不过滤、`''` 只看整篇、非空按锚点过滤 |
 | `frontend/src/utils/markdown.ts` | 共享 markdown-it + texmath + 安全 SVG 实例：`createMarkdown()` 供文档纯净阅读（`read`），`renderMarkdown()` 供题目渲染；保留 `html: false`，仅放行 `data:image/svg+xml` 与经 `DOMParser` 清洗的内联 `<svg>` |
 
@@ -45,6 +45,8 @@
 录题：表单（或先在粘贴区粘 JSON、解析回填字段）→ `POST /api/questions/create|update` → `_validate_content` 按题型校验（单选 ≥2 选项、标识不重复、答案命中）→ `_normalize_links` 逐条校验文档存在且锚点命中大纲 → 同事务写 `questions` 与 `question_links`。JSON 只是录入方式，不构成独立提交路径，编辑态也不会因走 JSON 而新建重复题。
 
 筛选：知识库 → 文档 → 小标题逐级收窄，`/questions/list` 用 `IN` 子查询按 `question_links` 过滤，关联状态另用 `EXISTS`；切换知识库清空文档与小标题，切换文档清空小标题，避免留下不属于当前范围的条件。
+
+排序与序号：列表固定按题目序号（`questions.id`）排序，`/questions/list` 的 `order` 取 `asc` / `desc`，默认 `desc`（新题在前）。排序条在筛选区之上、题量左对齐、方向右对齐，点击切换方向即重拉列表，上一题 / 下一题与「第 x / y 题」随之按新顺序走。序号在左栏卡片顶行右端与作答区题头各显示一处（`#id`，等宽数字、次级色），只作定位标识；归档态收起筛选区时排序条仍在，因为归档列表同样有先后。改题不移动列表位置：排序不读 `updated_at`。
 
 阅读侧建题：右栏「题目 → ＋ 新建题目」把当前知识库、当前文档与当前阅读位置的小节作为关联面板的初始值——打开面板即定位到该文档并展开对应祖先，点小节即添加；不自动生成关联条目。题库页新建没有这层上下文，面板从第一个知识库开始。保存后自增 `questionToken` 让面板重拉。
 

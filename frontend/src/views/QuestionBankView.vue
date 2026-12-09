@@ -205,7 +205,6 @@ onMounted(async () => {
     <section class="qm-qb-list" aria-label="题目列表">
       <div class="qm-qb-head">
         <h1>{{ filter.archived ? '归档待删除' : filterLabel() }}</h1>
-        <span class="qm-qb-count">{{ questions.length }} 题</span>
         <button
           type="button"
           class="qm-qb-scope"
@@ -217,6 +216,22 @@ onMounted(async () => {
           全部删除
         </QmButton>
         <QmButton v-else @click="openCreate">＋ 新建</QmButton>
+      </div>
+
+      <!-- 排序条与列表同源：题量即当前筛选结果量，序号方向决定列表与上一题 / 下一题的顺序 -->
+      <div class="qm-qb-sortbar">
+        <span class="qm-qb-count">{{ questions.length }} 题</span>
+        <button
+          type="button"
+          class="qm-qb-sort"
+          :aria-label="`当前按题目序号${filter.order === 'asc' ? '升序' : '降序'}排列，点击切换为${filter.order === 'asc' ? '降序' : '升序'}`"
+          @click="bank.setOrder(filter.order === 'asc' ? 'desc' : 'asc')"
+        >
+          <span>序号</span>
+          <svg class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path :d="filter.order === 'asc' ? 'M8 12.5V3.5M4.5 7 8 3.5 11.5 7' : 'M8 3.5v9M4.5 9 8 12.5 11.5 9'" />
+          </svg>
+        </button>
       </div>
 
       <!-- 归档题都是「原文已进回收站」的残留，三级筛选与题型在这些题上恒为空，直接收起 -->
@@ -272,6 +287,7 @@ onMounted(async () => {
             <span v-if="item.archived_at" class="qm-qb-badge archived">归档待删除</span>
             <span v-if="item.links.length" class="qm-qb-item-link">{{ linkLabel(item.links[0]) }}</span>
             <span v-else class="qm-qb-badge unlinked">未关联</span>
+            <span class="qm-qb-item-id">#{{ item.id }}</span>
           </span>
           <span class="qm-qb-item-stem">{{ item.stem }}</span>
           <span class="qm-qb-item-meta">
@@ -302,6 +318,7 @@ onMounted(async () => {
               <span>列表</span>
             </button>
             <span class="qm-qb-badge" :data-type="current.type">{{ TYPE_LABEL[current.type] }}</span>
+            <span class="qm-qb-id">#{{ current.id }}</span>
             <span class="qm-qb-meta-item">{{ current.category_name || '未分类' }}</span>
             <span class="qm-qb-spacer"></span>
             <div class="qm-qb-actions">
