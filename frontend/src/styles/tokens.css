@@ -1098,11 +1098,12 @@ select.qm-input { cursor: pointer; }
 .qm-qb-search { min-height: 28px; font-size: 12px; }
 /* 列表只允许纵向滚动：卡片正文用 -webkit-line-clamp + overflow:hidden 截断，WebKit 下被截掉的整行仍会
    计入滚动内容宽度，一旦容器 overflow 为两个方向的 auto，整列就能被横向拖走且位置会保留（移动端整个列表
-   左移、卡片左缘被屏幕切掉）。此处收掉横向滚动，并由卡片自身 overflow:hidden 承担截断，两层都不给横向
-   滚动留出可滚动区。 */
+   左移、卡片左缘被屏幕切掉）。这里只掐容器横向滚动；卡片不能加 overflow:hidden——flex 子项的 overflow
+   一旦不是 visible，min-height:auto 就退化为 0，纵向列表里几十张卡片会被压缩成一行、题干与元信息被裁掉，
+   卡片高度改由 flex:none 固定。 */
 .qm-qb-items { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 8px 8px; scrollbar-gutter: stable; display: flex; flex-direction: column; gap: 7px; }
 .qm-qb-item {
-  display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; overflow: hidden; text-align: left;
+  flex: none; display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; text-align: left;
   padding: 10px 11px; border-radius: var(--radius);
   border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-btn);
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
