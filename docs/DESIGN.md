@@ -57,7 +57,7 @@
 
 - **交互层**：顶部栏（模块切换与个人菜单）+ 知识库工作台（知识库列表 / 文档目录树 / 阅读编辑 + 大纲或题目页签）+ 题库视图（工具条 + 题目列表 / 作答区）
 - **服务层**：分类服务、文档服务（解析大纲、注入标记）、题库服务（关联校验、归档重算）、鉴权服务（口令校验与会话签发）
-- **依赖方向**：交互层只调服务层 API；业务路由统一经 `require_user` 校验会话，仅 `/api/auth/*` 与 `/health` 放行
+- **依赖方向**：交互层只调服务层 API；业务路由统一经 `require_user` 校验会话，仅 `/api/auth/*`、`/health` 与 `/api/health` 放行
 
 主要数据流：
 
@@ -197,7 +197,7 @@
 - **形态**：单账号，不开放注册。库中无账号时前端显示「设置账号」，创建后立即建立会话；此后只提供登录。登录只决定能否访问接口，数据不按账号隔离。
 - **口令**：`hashlib.scrypt`（n=2^14、r=8、p=1），每账号独立 16 字节盐，存储串为 `scrypt$n$r$p$salt$hash`，校验用 `hmac.compare_digest`；不引第三方加密依赖。
 - **会话**：登录后下发 32 字节随机令牌，Cookie 名 `qmark_session`，`HttpOnly` + `SameSite=Lax`，HTTPS 部署时用 `QMARK_COOKIE_SECURE=true` 追加 `Secure`；`sessions` 表只存令牌的 SHA-256，有效期 30 天，登录时顺带清理过期行。
-- **保护范围**：`/api/auth/*` 与 `/health` 之外的路由统一挂 `require_user` 依赖，未登录返回 401（`code=unauthorized`）；前端 `client.ts` 收到 401 广播 `qmark:unauthorized`，根组件回落到登录页，避免各调用点各自处理。
+- **保护范围**：`/api/auth/*`、`/health` 与 `/api/health` 之外的路由统一挂 `require_user` 依赖，未登录返回 401（`code=unauthorized`）；前端 `client.ts` 收到 401 广播 `qmark:unauthorized`，根组件回落到登录页，避免各调用点各自处理。
 - **失败限速**：同一来源 5 分钟内 5 次失败锁 60 秒，进程内实现；上多 worker 需换成共享存储。
 - **不做项**：多用户与数据隔离、开放注册、找回密码。忘记口令只能清空 `users` 表重新初始化。
 

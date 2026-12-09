@@ -11,9 +11,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from qmark.core.exceptions import ConflictError, DomainError, UnauthorizedError
+from qmark.core.logging import get_logger
 from qmark.modules.auth import security
 from qmark.modules.auth.models import AuthSession, User
 from qmark.modules.auth.schemas import AuthLoginRequest, AuthSetupRequest
+
+logger = get_logger(__name__)
 
 SESSION_TTL = timedelta(days=30)
 # 失败滑窗：同一来源 5 分钟内累计 5 次失败即锁 60 秒。进程内实现，与单实例部署匹配。
@@ -44,6 +47,7 @@ def _record_failure(source: str) -> None:
     if len(stamps) >= FAIL_LIMIT:
         _locks[source] = now + LOCK_SECONDS
         _failures.pop(source, None)
+        logger.warning("登录失败次数达到阈值 来源=%s 锁定=%.0fs", source, LOCK_SECONDS)
         return
     _failures[source] = stamps
 
@@ -84,6 +88,7 @@ def setup(session: Session, payload: AuthSetupRequest) -> tuple[User, str]:
         session.add(user)
         session.flush()
         token = _issue(session, user)
+    logger.info("账号初始化完成 user_id=%s", user.id)
     return user, token
 
 
@@ -94,11 +99,13 @@ def login(session: Session, payload: AuthLoginRequest, source: str) -> tuple[Use
         user = session.scalar(select(User).where(User.username == payload.username))
         if user is None or not security.verify_password(payload.password, user.password_hash):
             _record_failure(source)
+            logger.warning("登录失败 来源=%s", source)
             raise UnauthorizedError("用户名或密码错误")
         # 顺手清掉过期会话，避免表随登录次数无限增长。
         session.execute(delete(AuthSession).where(AuthSession.expires_at < now_utc()))
         token = _issue(session, user)
     _clear_failure(source)
+    logger.info("登录成功 user_id=%s", user.id)
     return user, token
 
 

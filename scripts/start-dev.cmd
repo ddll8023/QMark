@@ -70,6 +70,9 @@ rem 本地开发默认连随仓库的 SQLite（相对 backend/，即 backend/dat
 rem 外部已设置则不覆盖，需要连服务端 MySQL 时先在当前控制台 set QMARK_DATABASE_URL。
 if not defined QMARK_DATABASE_URL set "QMARK_DATABASE_URL=sqlite:///./data/qmark.db"
 if not defined QMARK_COOKIE_SECURE set "QMARK_COOKIE_SECURE=false"
+rem 开发期默认 DEBUG 且落盘（backend\data\logs\），按天轮转、保留 30 天；外部已设置则沿用。
+if not defined QMARK_LOG_LEVEL set "QMARK_LOG_LEVEL=DEBUG"
+if not defined QMARK_LOG_FILE set "QMARK_LOG_FILE=./data/logs/qmark.log"
 
 rem /B 让子进程共享当前控制台，Ctrl+C 与关窗一并终止全部服务。
 if /i not "%MODE%"=="frontend" (

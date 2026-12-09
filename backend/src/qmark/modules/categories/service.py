@@ -7,8 +7,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from qmark.core.exceptions import ConflictError, DomainError, NotFoundError
+from qmark.core.logging import get_logger
 from qmark.modules.categories.models import Category
 from qmark.modules.categories.schemas import CategoryCreateRequest, CategoryUpdateRequest
+
+logger = get_logger(__name__)
 
 INBOX_NAME = "暂存箱"
 
@@ -35,6 +38,8 @@ def list_category_stats(session: Session) -> list[tuple[Category, int, datetime 
 
 def ensure_inbox(session: Session) -> Category:
     """幂等创建系统暂存箱；既有同名分类就地升级，避免名称冲突。"""
+    created_id: int | None = None
+    upgraded_id: int | None = None
     with session.begin():
         category = session.scalar(select(Category).where(Category.is_system.is_(True)))
         if category is not None:
@@ -43,11 +48,18 @@ def ensure_inbox(session: Session) -> Category:
         if category is not None:
             category.is_system = True
             category.sort_order = -1
-            return category
-        category = Category(name=INBOX_NAME, sort_order=-1, is_system=True)
-        session.add(category)
-        session.flush()
-        return category
+            upgraded_id = category.id
+        else:
+            category = Category(name=INBOX_NAME, sort_order=-1, is_system=True)
+            session.add(category)
+            session.flush()
+            created_id = category.id
+    # 提交后才记录：创建或升级失败时不留「已完成」的成功日志。
+    if created_id is not None:
+        logger.info("创建系统暂存箱 id=%s", created_id)
+    elif upgraded_id is not None:
+        logger.info("既有分类升级为暂存箱 id=%s", upgraded_id)
+    return category
 
 
 def inbox_id(session: Session) -> int:
@@ -104,6 +116,12 @@ def delete_category(session: Session, category_id: int) -> None:
             raise NotFoundError("分类不存在")
         if category.is_system:
             raise DomainError("系统分类不可删除")
-        move_to_inbox(session, category_id)
-        move_questions_to_inbox(session, category_id)
+        moved_documents = move_to_inbox(session, category_id)
+        moved_questions = move_questions_to_inbox(session, category_id)
         session.delete(category)
+    logger.info(
+        "删除分类 id=%s 迁移文档=%s 迁移题目=%s",
+        category_id,
+        moved_documents,
+        moved_questions,
+    )

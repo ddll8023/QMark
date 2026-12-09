@@ -335,14 +335,17 @@ def linked_question_ids(session: Session, document_ids: list[int]) -> list[int]:
     )
 
 
-def refresh_archive_for_questions(session: Session, question_ids: list[int]) -> None:
+def refresh_archive_for_questions(session: Session, question_ids: list[int]) -> tuple[int, int]:
     """按「是否还有未删除文档的关联」重算归档状态，调用方须持有事务。
 
     仍有存活关联 → 清空归档（文档恢复后自动回到正常列表）；一条都不剩 → 写入归档时间。
     归档只改变可见性，不删除题目；「待删除」由用户确认后走 /questions/delete。
+
+    返回 (转归档数, 解除归档数)，由调用方在事务提交后记录：写在这里会先于提交落日志，
+    提交失败时就留下与事实相反的成功记录。
     """
     if not question_ids:
-        return
+        return 0, 0
     active = set(
         session.scalars(
             select(QuestionLink.question_id)
@@ -351,19 +354,25 @@ def refresh_archive_for_questions(session: Session, question_ids: list[int]) -> 
             .distinct()
         )
     )
+    archived = 0
+    revived = 0
     for question_id in set(question_ids):
         question = session.get(Question, question_id)
         if question is None:
             continue
         if question_id in active:
-            question.archived_at = None
+            if question.archived_at is not None:
+                question.archived_at = None
+                revived += 1
         elif question.archived_at is None:
             question.archived_at = _utcnow()
+            archived += 1
+    return archived, revived
 
 
-def refresh_archive_for_documents(session: Session, document_ids: list[int]) -> None:
-    """文档进出回收站后的归档重算入口，供文档服务调用。"""
-    refresh_archive_for_questions(session, linked_question_ids(session, document_ids))
+def refresh_archive_for_documents(session: Session, document_ids: list[int]) -> tuple[int, int]:
+    """文档进出回收站后的归档重算入口，供文档服务调用；返回 (转归档数, 解除归档数)。"""
+    return refresh_archive_for_questions(session, linked_question_ids(session, document_ids))
 
 
 def sync_link_titles(session: Session, document_id: int, headings: list[outline.Heading]) -> None:
@@ -385,13 +394,15 @@ def sync_link_titles(session: Session, document_id: int, headings: list[outline.
             row.section_title = title
 
 
-def move_questions_to_inbox(session: Session, category_id: int) -> None:
-    """删除知识库时把其下题目迁入暂存箱，题目本身不删除。"""
-    session.execute(
+def move_questions_to_inbox(session: Session, category_id: int) -> int:
+    """删除知识库时把其下题目迁入暂存箱，题目本身不删除；返回迁移条数。"""
+    result = session.execute(
         update(Question).where(Question.category_id == category_id).values(category_id=inbox_id(session))
     )
+    return max(result.rowcount or 0, 0)
 
 
-def detach_document(session: Session, document_id: int) -> None:
-    """彻底删除文档前清掉关联；题目保留，只是失去这条来源。"""
-    session.execute(delete(QuestionLink).where(QuestionLink.document_id == document_id))
+def detach_document(session: Session, document_id: int) -> int:
+    """彻底删除文档前清掉关联；题目保留，只是失去这条来源，返回解绑的关联条数。"""
+    result = session.execute(delete(QuestionLink).where(QuestionLink.document_id == document_id))
+    return max(result.rowcount or 0, 0)

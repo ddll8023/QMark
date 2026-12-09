@@ -3,7 +3,7 @@
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
-from qmark.core.config import get_database_url
+from qmark.core.config import get_database_url, log_sql
 from qmark.db.base import Base
 
 # 远程库必须主动探活：MySQL 默认 wait_timeout 8 小时，空闲连接被服务端回收后
@@ -12,6 +12,10 @@ engine = create_engine(
     get_database_url(),
     pool_pre_ping=True,
     pool_recycle=280,
+    # 只在 QMARK_LOG_SQL 打开时逐条打印，日常保持关闭。
+    # hide_parameters 固定开启：参数里带文档正文、答案与口令哈希，不属于可落盘内容。
+    echo=log_sql(),
+    hide_parameters=True,
 )
 
 

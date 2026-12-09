@@ -71,6 +71,9 @@ if [[ "$MODE" != "backend" ]] && port_busy "$WEB_PORT"; then fail "端口 $WEB_P
 # 外部已设置则沿用，需要连服务端 MySQL 时先 export QMARK_DATABASE_URL。
 export QMARK_DATABASE_URL="${QMARK_DATABASE_URL:-sqlite:///./data/qmark.db}"
 export QMARK_COOKIE_SECURE="${QMARK_COOKIE_SECURE:-false}"
+# 开发期默认 DEBUG 且落盘（backend/data/logs/），按天轮转、保留 30 天；外部已设置则沿用。
+export QMARK_LOG_LEVEL="${QMARK_LOG_LEVEL:-DEBUG}"
+export QMARK_LOG_FILE="${QMARK_LOG_FILE:-./data/logs/qmark.log}"
 
 if [[ "$MODE" != "frontend" ]]; then
   (

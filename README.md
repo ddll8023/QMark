@@ -21,7 +21,7 @@
 | :--- | :--- |
 | 知识库笔记 | 已实现：多知识库、目录树（分组 + 文档）、Markdown 编辑与预览、章节大纲、拖拽排序、导入、回收站 |
 | 题库 | 已实现：题目 CRUD、知识库 / 文档 / 小标题三级筛选、题目序号显示与升 / 降序切换、表单录入（可粘贴 JSON 回填字段）、与文档小标题的双向关联与跳转、阅读侧点题就地预览、原文删除后自动归档待删除（含批量清理与回收站引导）；不含复习调度 |
-| 访问控制 | 已实现：单账号初始化与登录，会话存服务端，除 `/api/auth/*` 与 `/health` 外全部要求登录；不开放注册、不支持找回密码 |
+| 访问控制 | 已实现：单账号初始化与登录，会话存服务端，除 `/api/auth/*`、`/health` 与 `/api/health` 外全部要求登录；不开放注册、不支持找回密码 |
 | 界面设置 | 已实现：主题（浅色 / 深色 / 跟随系统）、阅读字号、默认打开方式、导入跳过同名；保存在本机浏览器 |
 | 书库 | 未开始，模型已定（书目 / 版本 / 单册三层） |
 
@@ -53,7 +53,7 @@ scripts/start-dev.cmd --frontend
 
 端口：API `28417`、Web `28418`。脚本不自动安装依赖，缺依赖时给出安装命令。
 
-启动脚本会注入本地开发默认值（`QMARK_DATABASE_URL=sqlite:///./data/qmark.db`、`QMARK_COOKIE_SECURE=false`）；外部已设置的环境变量优先，需要连服务端 MySQL 时先设置再启动（见「部署 → 本地开发（连服务端库）」）。手动启动没有注入，必须显式给出连接串（代码层无默认值，缺失即报错并打印示例）。
+启动脚本会注入本地开发默认值（`QMARK_DATABASE_URL=sqlite:///./data/qmark.db`、`QMARK_COOKIE_SECURE=false`、`QMARK_LOG_LEVEL=DEBUG`、`QMARK_LOG_FILE=./data/logs/qmark.log`）；外部已设置的环境变量优先，需要连服务端 MySQL 时先设置再启动（见「部署 → 本地开发（连服务端库）」）。手动启动没有注入，必须显式给出连接串（代码层无默认值，缺失即报错并打印示例）。
 
 ```bash
 # 手动启动（Windows 用 set 传环境变量，macOS 用下面的写法）
@@ -63,6 +63,12 @@ cd frontend && npm run dev
 # 类型检查
 cd frontend && npm run type-check
 ```
+
+## 日志
+
+后端日志常驻 stdout，开发脚本另写一份到 `backend/data/logs/`（随 `backend/data/` 一起不入库），按天轮转并保留固定天数。级别、格式（text / json）、落盘路径、保留天数与 SQL 打印由 `QMARK_LOG_*` 控制，定义见 `backend/src/qmark/core/config.py` 的 `log_*()`；未设置 `QMARK_LOG_FILE` 时只写 stdout，由部署侧的进程管理收集。
+
+每个请求带 `X-Request-Id`，响应头与后端日志同值；前端开发控制台输出失败详情时会带上该值，用于与后端记录对号。
 
 ## 部署
 

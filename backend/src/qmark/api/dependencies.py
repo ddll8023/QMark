@@ -27,4 +27,6 @@ def require_user(request: Request, session: Session = Depends(get_db)) -> User:
     user = auth_service.resolve(session, request.cookies.get(SESSION_COOKIE))
     if user is None:
         raise UnauthorizedError()
+    # 访问日志据此把请求关联到账号，无需再查一次库。
+    request.state.user_id = user.id
     return user

@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from qmark.core.exceptions import DomainError, NotFoundError
+from qmark.core.logging import get_logger
 from qmark.modules.categories.models import Category
 from qmark.modules.categories.service import inbox_id
 from qmark.modules.documents import derive, outline
@@ -22,6 +23,8 @@ from qmark.modules.documents.schemas import (
     ImportItem,
     ImportOut,
 )
+
+logger = get_logger(__name__)
 
 MAX_IMPORT_BYTES = 2 * 1024 * 1024
 MAX_TITLE_LENGTH = 200
@@ -171,6 +174,13 @@ def create_document(session: Session, payload: DocumentCreateRequest) -> Documen
         if not payload.is_group:
             _apply_derived(document, content)
         session.add(document)
+    logger.info(
+        "新建文档 id=%s 分类=%s 父级=%s 分组=%s",
+        document.id,
+        document.category_id,
+        document.parent_id,
+        document.is_group,
+    )
     return document
 
 
@@ -205,6 +215,8 @@ def update_document(session: Session, payload: DocumentUpdateRequest) -> Documen
                 sync_link_titles(session, document.id, headings)
         if payload.title is not None:
             document.title = payload.title
+    # 只记字段名不记值：正文与标题属于用户内容，排查时用 id 回查即可。
+    logger.info("更新文档 id=%s 字段=%s", document.id, ",".join(sorted(fields)) or "无")
     return document
 
 
@@ -255,12 +267,16 @@ def reorder_document(
         by_id = {item.id: item for item in siblings}
         for index, item_id in enumerate(ordered_ids):
             by_id[item_id].sort_order = index
+    logger.info("重排目录 id=%s 父级=%s 同级=%s", document_id, target_parent, len(ordered_ids))
 
 
 def delete_document(session: Session, document_id: int) -> None:
     """把文档移入回收站，直接子节点上提，保留内容以便恢复；失去全部来源的题目转为归档。"""
     from qmark.modules.questions.service import refresh_archive_for_documents
 
+    moved = False
+    archived = 0
+    revived = 0
     with session.begin():
         document = session.get(Document, document_id)
         if document is None:
@@ -270,13 +286,21 @@ def delete_document(session: Session, document_id: int) -> None:
             document.deleted_at = _utcnow()
             # 会话关闭了 autoflush，必须先落库，归档重算才能看到新的删除状态。
             session.flush()
-            refresh_archive_for_documents(session, [document_id])
+            archived, revived = refresh_archive_for_documents(session, [document_id])
+            moved = True
+    # 成功日志放在提交之后：提交失败时不该留下「已删除」的审计痕迹。
+    if moved:
+        logger.info(
+            "文档移入回收站 id=%s 归档=%s 解除归档=%s", document_id, archived, revived
+        )
 
 
 def delete_documents(session: Session, ids: list[int]) -> None:
     """批量移入回收站，逐个上提子节点；跳过不存在或已在回收站的标识，失去全部来源的题目转为归档。"""
     from qmark.modules.questions.service import refresh_archive_for_documents
 
+    archived = 0
+    revived = 0
     with session.begin():
         documents = session.scalars(select(Document).where(Document.id.in_(ids))).all()
         affected: list[int] = []
@@ -286,7 +310,14 @@ def delete_documents(session: Session, ids: list[int]) -> None:
                 document.deleted_at = _utcnow()
                 affected.append(document.id)
         session.flush()
-        refresh_archive_for_documents(session, affected)
+        archived, revived = refresh_archive_for_documents(session, affected)
+    logger.info(
+        "批量移入回收站 请求=%s 实际=%s 归档=%s 解除归档=%s",
+        len(ids),
+        len(affected),
+        archived,
+        revived,
+    )
 
 
 def restore_document(session: Session, document_id: int) -> Document:
@@ -298,15 +329,27 @@ def restore_document(session: Session, document_id: int) -> Document:
         if document is None:
             raise NotFoundError("文档不存在")
         document.deleted_at = None
+        relocated = False
         if document.category_id is None or session.get(Category, document.category_id) is None:
             document.category_id = inbox_id(session)
             document.parent_id = None
+            relocated = True
         elif document.parent_id is not None:
             parent = session.get(Document, document.parent_id)
             if parent is None or parent.deleted_at is not None or parent.category_id != document.category_id:
                 document.parent_id = None
+                relocated = True
         session.flush()
-        refresh_archive_for_documents(session, [document_id])
+        archived, revived = refresh_archive_for_documents(session, [document_id])
+    logger.info(
+        "恢复文档 id=%s 分类=%s 父级=%s 改投=%s 归档=%s 解除归档=%s",
+        document.id,
+        document.category_id,
+        document.parent_id,
+        relocated,
+        archived,
+        revived,
+    )
     return document
 
 
@@ -325,9 +368,17 @@ def purge_document(session: Session, document_id: int) -> None:
         _promote_children(session, document_id, document.parent_id)
         # 先取受影响题目：解绑之后关联已不存在，再查就查不到了。
         affected = linked_question_ids(session, [document_id])
-        detach_document(session, document_id)
-        refresh_archive_for_questions(session, affected)
+        links = detach_document(session, document_id)
+        archived, revived = refresh_archive_for_questions(session, affected)
         session.delete(document)
+    logger.info(
+        "彻底删除文档 id=%s 解绑关联=%s 受影响题目=%s 归档=%s 解除归档=%s",
+        document_id,
+        links,
+        len(affected),
+        archived,
+        revived,
+    )
 
 
 def _import_title(filename: str, headings: list[outline.Heading]) -> str:
@@ -423,32 +474,44 @@ def import_documents(
             document = _import_one(session, filename, content, target, skip_existing)
         except DomainError as exc:
             failed.append(ImportIssue(name=filename, reason=exc.public_message))
+            logger.warning("导入失败 文件=%s 原因=%s", filename, exc.public_message)
             continue
         if document is None:
             skipped.append(ImportIssue(name=filename, reason="同分类下已存在同名文档"))
             continue
         imported.append(ImportItem(id=document.id, title=document.title))
+    logger.info(
+        "批量导入完成 分类=%s 成功=%s 跳过=%s 失败=%s",
+        target,
+        len(imported),
+        len(skipped),
+        len(failed),
+    )
     return ImportOut(imported=imported, skipped=skipped, failed=failed)
 
 
-def move_to_inbox(session: Session, category_id: int) -> None:
-    """删除分类时把其下全部文档（含回收站）移入暂存箱根层，避免失效层级。"""
-    session.execute(
+def move_to_inbox(session: Session, category_id: int) -> int:
+    """删除分类时把其下全部文档（含回收站）移入暂存箱根层，返回迁移条数。"""
+    result = session.execute(
         update(Document)
         .where(Document.category_id == category_id)
         .values(category_id=inbox_id(session), parent_id=None)
     )
+    return max(result.rowcount or 0, 0)
 
 
 def backfill_inbox(session: Session) -> None:
     """为既有空分类文档补上暂存箱归属；重复调用无副作用。"""
     with session.begin():
         target = inbox_id(session)
-        session.execute(
+        result = session.execute(
             update(Document)
             .where(Document.category_id.is_(None))
             .values(category_id=target, parent_id=None)
         )
+        moved = max(result.rowcount or 0, 0)
+    if moved:
+        logger.info("暂存箱回填完成 文档=%s", moved)
 
 
 def backfill_derived(session: Session) -> None:
@@ -459,8 +522,12 @@ def backfill_derived(session: Session) -> None:
                 Document.word_count == 0, func.length(func.trim(Document.content)) > 0
             )
         ).scalars()
+        repaired = 0
         for document in rows:
             _apply_derived(document, document.content)
+            repaired += 1
+    if repaired:
+        logger.info("派生字段回填完成 文档=%s", repaired)
 
 
 def document_to_out(document: Document) -> DocumentOut:

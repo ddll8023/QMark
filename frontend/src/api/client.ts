@@ -1,5 +1,6 @@
-/** 请求客户端：统一解包响应壳并把传输/业务错误映射为可诊断的 AppError。 */
+/** 请求客户端：统一解包响应壳，把传输/业务错误映射为可诊断的 AppError，并在失败时输出诊断日志。 */
 import type { ApiEnvelope } from './types'
+import { logger } from '../utils/logger'
 
 /** 失败语义分类，调用方据此判断是否可静默处理（如 cancelled）。 */
 export type AppErrorKind =
@@ -16,19 +17,26 @@ export interface AppErrorOptions {
   kind?: AppErrorKind
   code?: number
   status?: number
+  requestId?: string
 }
 
 export class AppError extends Error {
   readonly kind: AppErrorKind
   readonly code?: number
   readonly status?: number
+  /** 后端 X-Request-Id；带它去日志里能直接定位同一次请求。 */
+  readonly requestId?: string
 
-  constructor(message: string, { kind = 'unknown', code, status }: AppErrorOptions = {}) {
+  constructor(
+    message: string,
+    { kind = 'unknown', code, status, requestId }: AppErrorOptions = {},
+  ) {
     super(message)
     this.name = 'AppError'
     this.kind = kind
     this.code = code
     this.status = status
+    this.requestId = requestId
   }
 }
 
@@ -49,15 +57,43 @@ function notifyUnauthorized(): void {
   window.dispatchEvent(new CustomEvent('qmark:unauthorized'))
 }
 
-function mapHttpError(status: number, body?: ApiEnvelope<unknown>): AppError {
+function mapHttpError(
+  status: number,
+  body?: ApiEnvelope<unknown>,
+  requestId?: string,
+): AppError {
   if (status === 401) {
     notifyUnauthorized()
-    return new AppError('登录状态已失效', { kind: 'unauthorized', status })
+    return new AppError('登录状态已失效', { kind: 'unauthorized', status, requestId })
   }
-  if (status === 403) return new AppError('没有访问权限', { kind: 'forbidden', status })
-  if (status === 422) return new AppError(body?.message || '请求参数校验失败', { kind: 'validation', status })
-  if (status >= 500) return new AppError('服务暂时不可用', { kind: 'server', status })
-  return new AppError(body?.message || '请求失败', { kind: 'business', status })
+  if (status === 403) return new AppError('没有访问权限', { kind: 'forbidden', status, requestId })
+  if (status === 422) {
+    return new AppError(body?.message || '请求参数校验失败', {
+      kind: 'validation',
+      status,
+      requestId,
+    })
+  }
+  if (status >= 500) return new AppError('服务暂时不可用', { kind: 'server', status, requestId })
+  return new AppError(body?.message || '请求失败', { kind: 'business', status, requestId })
+}
+
+/** 取后端回写的请求号；缺失时返回 undefined，不影响错误语义。 */
+function requestIdOf(response: Response): string | undefined {
+  return response.headers.get('X-Request-Id') ?? undefined
+}
+
+/** 失败统一记一条日志后原样抛出：调用点继续只处理 UI 反馈，不重复记录。 */
+function reportFailure(path: string, error: AppError): AppError {
+  const context = {
+    kind: error.kind,
+    status: error.status,
+    requestId: error.requestId,
+    message: error.message,
+  }
+  if (error.kind === 'cancelled') logger.debug(`${path} 请求已取消`, context)
+  else logger.warn(`${path} 请求失败`, context)
+  return error
 }
 
 /** 请求被 AbortController 取消时抛 cancelled，避免与真实网络故障混淆。 */
@@ -83,25 +119,30 @@ export async function post<T>(
       signal,
     })
   } catch (error) {
-    throw transportError(error)
+    throw reportFailure(path, transportError(error))
   }
 
+  const requestId = requestIdOf(response)
   let result: ApiEnvelope<T>
   try {
     result = (await response.json()) as ApiEnvelope<T>
   } catch {
-    throw mapHttpError(response.status)
+    throw reportFailure(path, mapHttpError(response.status, undefined, requestId))
   }
 
   if (!response.ok) {
-    throw mapHttpError(response.status, result)
+    throw reportFailure(path, mapHttpError(response.status, result, requestId))
   }
   if (result?.code !== 0) {
-    throw new AppError(result?.message || '操作失败', {
-      kind: 'business',
-      code: result?.code,
-      status: response.status,
-    })
+    throw reportFailure(
+      path,
+      new AppError(result?.message || '操作失败', {
+        kind: 'business',
+        code: result?.code,
+        status: response.status,
+        requestId,
+      }),
+    )
   }
   return result.data
 }
@@ -116,23 +157,28 @@ export async function postForm<T>(
   try {
     response = await fetch(`${BASE_URL}${path}`, { method: 'POST', body: formData, signal })
   } catch (error) {
-    throw transportError(error)
+    throw reportFailure(path, transportError(error))
   }
 
+  const requestId = requestIdOf(response)
   let result: ApiEnvelope<T>
   try {
     result = (await response.json()) as ApiEnvelope<T>
   } catch {
-    throw mapHttpError(response.status)
+    throw reportFailure(path, mapHttpError(response.status, undefined, requestId))
   }
 
-  if (!response.ok) throw mapHttpError(response.status, result)
+  if (!response.ok) throw reportFailure(path, mapHttpError(response.status, result, requestId))
   if (result?.code !== 0) {
-    throw new AppError(result?.message || '导入失败', {
-      kind: 'business',
-      code: result?.code,
-      status: response.status,
-    })
+    throw reportFailure(
+      path,
+      new AppError(result?.message || '导入失败', {
+        kind: 'business',
+        code: result?.code,
+        status: response.status,
+        requestId,
+      }),
+    )
   }
   return result.data
 }

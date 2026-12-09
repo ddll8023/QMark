@@ -8,9 +8,11 @@
 
 | 关键文件 | 全局作用 | 何时读取 |
 | :--- | :--- | :--- |
-| `backend/src/qmark/main.py` | 创建 FastAPI 应用、注册异常映射、挂载 `/api` 聚合路由、启动时建表 | 入口行为、全局异常处理或建表时机变更时 |
-| `backend/src/qmark/api/router.py` | 聚合 categories/documents 两个模块路由 | 新增或调整模块路由挂载时 |
-| `frontend/src/main.ts` | 挂载 Vue 应用，引入全局令牌与 KaTeX 样式 | 前端入口或全局样式装配变更时 |
+| `backend/src/qmark/main.py` | 创建 FastAPI 应用、配置日志、注册异常映射与请求中间件、挂载 `/api` 聚合路由、启动时建表 | 入口行为、全局异常处理或建表时机变更时 |
+| `backend/src/qmark/core/logging.py` | 日志装配：`setup_logging()` 挂 stdout 与可选文件 handler，text / json 两种格式，文件按天轮转并保留固定天数；业务模块只取 `get_logger()`，不自行加 handler | 调整日志级别、格式、落盘或保留策略时 |
+| `backend/src/qmark/core/middleware.py` | 请求链路：生成并回写 `X-Request-Id`，请求结束记一条访问日志（方法、路径、状态、耗时、用户）；异常继续上抛给异常映射 | 调整请求号传递或访问日志字段时 |
+| `backend/src/qmark/api/router.py` | 聚合归属各模块的路由并暴露免登录的 `/api/health` | 新增或调整模块路由挂载时 |
+| `frontend/src/main.ts` | 挂载 Vue 应用，引入全局令牌与 KaTeX 样式，注册渲染异常日志 | 前端入口或全局样式装配变更时 |
 | `frontend/src/App.vue` | 装配顶部栏、知识库视图（常驻）、题库视图、回收站抽屉与设置弹窗；持模块切换、跨模块跳转信号（`qbFocus` / `kbTarget`）与刷新信号 | 模块切换方式、视图常驻策略、跨模块跳转或顶层浮层挂载变更时 |
 
 ## config-and-db：配置与数据库会话（共享）
@@ -19,7 +21,7 @@
 
 | 关键文件 | 共同职责 | 必要使用范围 |
 | :--- | :--- | :--- |
-| `backend/src/qmark/core/config.py` | 解析 `QMARK_DATABASE_URL`（必填，缺失即启动报错，不设默认值）与 `QMARK_COOKIE_SECURE` | 需要确认连接目标或环境覆盖时 |
+| `backend/src/qmark/core/config.py` | 解析 `QMARK_DATABASE_URL`（必填，缺失即启动报错，不设默认值）与 `QMARK_COOKIE_SECURE`，以及 `log_*()` 日志开关（级别、格式、落盘路径、保留天数、SQL 打印） | 需要确认连接目标、环境覆盖或日志开关时 |
 | `backend/src/qmark/db/base.py` | ORM 声明基类 `Base`，集中元数据 | 新增模型或建表时 |
 | `backend/src/qmark/db/session.py` | 引擎、会话工厂、`init_db()` 集中建表；连接池探活，会话时区固定 UTC（仅 MySQL 执行，SQLite 无会话时区概念故跳过） | 连接参数、建表或时区行为变更时 |
 | `backend/src/qmark/api/dependencies.py` | `get_db()` 每请求会话，退出时关闭；`require_user` 校验会话 Cookie | 路由需要会话或登录校验时 |
@@ -33,10 +35,10 @@
 
 | 关键文件 | 共同职责 | 必要使用范围 |
 | :--- | :--- | :--- |
-| `backend/src/qmark/core/exceptions.py` | `DomainError` / `NotFoundError` / `ConflictError`、`success()` 响应壳与全局异常映射 | 新增业务异常、调整响应结构或错误码时 |
-| `frontend/src/api/client.ts` | 解包 `{code, message, data}`，把传输与业务错误映射为 `AppError` | 新增请求端点、处理错误态或取消时 |
+| `backend/src/qmark/core/exceptions.py` | `DomainError` / `NotFoundError` / `ConflictError`、`success()` 响应壳与全局异常映射；参数校验失败与未捕获异常同样返回该壳 | 新增业务异常、调整响应结构或错误码时 |
+| `frontend/src/api/client.ts` | 解包 `{code, message, data}`，把传输与业务错误映射为 `AppError`；失败时输出诊断日志并保留响应携带的 `requestId` | 新增请求端点、处理错误态或取消时 |
 
-`code === 0` 表示业务成功；非 2xx 与 `code !== 0` 均在请求客户端转为可诊断错误。
+`code === 0` 表示业务成功；非 2xx 与 `code !== 0` 均在请求客户端转为可诊断错误。参数校验失败的 `code` 与原始错误列表、未捕获异常的 `code` 见 `core/exceptions.py`；未捕获异常的 500 响应带 `X-Request-Id`，与访问日志同值。
 
 ## frontend-infra：前端共享设施（共享）
 
@@ -58,6 +60,7 @@
 | `frontend/src/composables/useConfirm.ts`、`useToast.ts` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
 | `frontend/src/utils/markdown.ts` | 共享 Markdown 渲染配置：`createMarkdown()` 供正文追加块行号，`renderMarkdown()` 供题目等纯展示片段 | 公式、GFM 或渲染规则变更时 |
+| `frontend/src/utils/logger.ts` | 前端日志出口：统一 `[qmark]` 前缀与结构化上下文；开发期全级别输出，生产仅保留 error 与可公开的诊断字段 | 需要输出诊断日志或调整输出级别时 |
 
 `draft` 是编辑期内存副本，切换文档或分类前需经确认才丢弃；权威数据仍在数据库。
 
@@ -73,7 +76,7 @@
 
 ## dev-scripts：开发启动脚本（全局上下文）
 
-双平台入口统一环境守卫与退出链，缺依赖只提示不自动安装。
+双平台入口统一环境守卫与退出链，缺依赖只提示不自动安装；并注入开发默认环境变量（数据库、Cookie 与日志），外部已设置则沿用。
 
 | 关键文件 | 全局作用 | 何时读取 |
 | :--- | :--- | :--- |
