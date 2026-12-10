@@ -67,7 +67,7 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，KaTeX `trust` 
 
 拖拽导入：`useFileDrop` 在文档区容器（`qm-docs-area`，含列表栏、正文与大纲）上监听 `dragenter` / `dragover` / `dragleave` / `drop`，拖入 `Files` 时在该区域内显示遮罩（`absolute` 覆盖容器、`pointer-events: none` 不抢落点），落下后用计数归零收遮罩；窗口层只挂 `dragover` / `drop` 拦截默认行为，容器外落下不会打开文件也不导入。条目须在事件回调内同步 `webkitGetAsEntry()` 取出，事件返回后 `items` 即被清空；目录递归读取（`readEntries` 分批，需读到空批），隐藏目录规则与目录选择器一致。取得文件后与新建菜单共用 `runImport()`：先确认未保存改动 → `importFiles()` → 汇总提示，导入目标为当前分类。
 
-导出 Markdown：文档头 meta 行的「导出 .md」打开 `ExportDialog`，选择是否保留章节锚点（每次打开默认关闭）→ 取编辑区 `draft`（未保存的改动一并导出，不读落库版本）→ 关闭时由 `stripAnchors` 剥离锚点行、代码围栏内不动 → `Blob` + `a[download]` 下载，文件名由标题清洗（`\ / : * ? " < > |` 与控制符替为 `-`，空标题回退「未命名文档」），成功后轻提示实际文件名。锚点是章节身份（题目关联挂在 `question_links.section_anchor` 上），只在导回 QMark 时有意义，故默认剔除；勾选保留则导回后章节身份与原有关联可恢复，重新生成锚点会让旧关联失效。
+导出 Markdown：目录行尾「⋯」菜单的「导出 Markdown…」打开 `ExportDialog`（分组无此项；点非当前打开的文档先切过去再弹窗），选择是否保留章节锚点（每次打开默认关闭）→ 取编辑区 `draft`（未保存的改动一并导出，不读落库版本）→ 关闭时由 `stripAnchors` 剥离锚点行、代码围栏内不动 → `Blob` + `a[download]` 下载，文件名由标题清洗（`\ / : * ? " < > |` 与控制符替为 `-`，空标题回退「未命名文档」），成功后轻提示实际文件名。锚点是章节身份（题目关联挂在 `question_links.section_anchor` 上），只在导回 QMark 时有意义，故默认剔除；勾选保留则导回后章节身份与原有关联可恢复，重新生成锚点会让旧关联失效。
 
 回收站（服务端；前端入口为顶部栏「个人 → 回收站」抽屉）：`POST /api/documents/delete` 或 `/delete-batch` 写 `deleted_at` 并把直接子节点上提到被删节点的父级；`/restore` 清空该字段，原分类为空或已删除时移入暂存箱；`/purge` 才物理删除。列表默认过滤 `deleted_at IS NULL`，`deleted: true` 时返回回收站内容。前端删除入口为列表项行尾「⋯」或右键菜单，删除后用轻提示的「撤销」调 `/restore`；抽屉另提供「恢复」与「彻底删除」。
 

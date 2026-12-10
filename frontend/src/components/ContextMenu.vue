@@ -1,13 +1,14 @@
-<!-- 上下文菜单：由行尾「⋯」或右键触发，按指针坐标定位，溢出视口时翻转；点击外部、Esc、滚动或缩放关闭。 -->
+<!-- 上下文菜单：由行尾「⋯」或右键触发，按指针坐标定位，溢出视口时翻转；点击外部、Esc、滚动或缩放关闭。
+     单选类菜单（如排序）在项上带 checked，整组随之改用 menuitemradio 语义并渲染勾位。 -->
 <script lang="ts">
-/** 菜单项：分隔符与可执行项互斥，避免用布尔字段同时表达两种形态。 */
+/** 菜单项：分隔符与可执行项互斥，避免用布尔字段同时表达两种形态；checked 只表达「当前生效项」。 */
 export type ContextMenuItem =
-  | { key: string; label: string; danger?: boolean; separator?: never }
-  | { separator: true; key?: never; label?: never; danger?: never }
+  | { key: string; label: string; danger?: boolean; checked?: boolean; separator?: never }
+  | { separator: true; key?: never; label?: never; danger?: never; checked?: never }
 </script>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -27,6 +28,14 @@ const emit = defineEmits<{
 const menuRef = ref<HTMLElement | null>(null)
 const position = ref({ left: props.x, top: props.y })
 
+/** 有任一项声明 checked 即整组按单选菜单渲染：未选中项也保留勾位，标题才对齐。 */
+const hasCheck = computed<boolean>(() =>
+  props.items.some((item) => !item.separator && item.checked !== undefined),
+)
+
+/** 可聚焦项：单选菜单用 menuitemradio，其余仍是 menuitem，两处查询都要覆盖。 */
+const ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"]'
+
 /** 定位后测量尺寸，右侧或下方空间不足时贴边翻转。 */
 async function place(): Promise<void> {
   await nextTick()
@@ -42,7 +51,7 @@ async function place(): Promise<void> {
     left: Math.min(maxLeft, Math.max(margin, rawLeft)),
     top: Math.min(maxTop, Math.max(margin, rawTop)),
   }
-  element.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+  element.querySelector<HTMLElement>(ITEM_SELECTOR)?.focus()
 }
 
 function onPointerDown(event: MouseEvent): void {
@@ -56,7 +65,7 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-  const buttons = [...(menuRef.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') || [])]
+  const buttons = [...(menuRef.value?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) || [])]
   if (!buttons.length) return
   event.preventDefault()
   const active = document.activeElement
@@ -109,11 +118,15 @@ onBeforeUnmount(cleanup)
         <button
           v-else
           type="button"
-          role="menuitem"
+          :role="hasCheck ? 'menuitemradio' : 'menuitem'"
+          :aria-checked="hasCheck ? item.checked === true : undefined"
           class="qm-menu-item"
           :class="{ 'is-danger': item.danger }"
           @click="emit('select', item.key)"
-        >{{ item.label }}</button>
+        >
+          <span class="qm-menu-label">{{ item.label }}</span>
+          <span v-if="hasCheck" class="qm-menu-check" :class="{ 'is-on': item.checked }" aria-hidden="true">✓</span>
+        </button>
       </template>
     </div>
   </Teleport>

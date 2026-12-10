@@ -96,10 +96,23 @@ const exportOpen = ref(false)
 /** 弹窗里预告的文件名与真正下载时同源，避免两处各算一遍出现偏差。 */
 const exportFileName = computed<string>(() => markdownFileName(title.value))
 
-/** 打开导出弹窗：入口随当前文档渲染，这里再挡一次切换文档时的异步落空。 */
+/** 打开导出弹窗：入口是目录行尾「⋯」菜单，这里再挡一次切换文档时的异步落空。 */
 function openExport(): void {
   if (!currentDocument.value) return
   exportOpen.value = true
+}
+
+/**
+ * 行尾「⋯」菜单导出：被点的行不一定是当前打开的那篇。
+ * 已打开则直接弹窗；否则复用 pickDocument 切过去（含未保存改动询问、窄屏收抽屉），再走同一套正文口径。
+ */
+async function exportFromMenu(doc: DocumentDialogTarget): Promise<void> {
+  if (doc.is_group) return
+  if (currentDocument.value?.id !== doc.id) {
+    await pickDocument(doc.id)
+    if (currentDocument.value?.id !== doc.id) return
+  }
+  openExport()
 }
 
 /**
@@ -138,8 +151,11 @@ const menuState = reactive({
 const menuItems = computed<ContextMenuItem[]>(() => {
   if (menuState.kind === 'document') {
     const isGroup = menuState.doc?.is_group === true
+    /** 分组没有正文，不提供导出项。 */
+    const exportItem: ContextMenuItem[] = isGroup ? [] : [{ key: 'export', label: '导出 Markdown…' }]
     return [
       { key: 'edit', label: '编辑…' },
+      ...exportItem,
       { key: 'new-group', label: '新建子分组' },
       { key: 'new-child', label: '新建子文档' },
       { key: 'move-sibling', label: '移动到同级…' },
@@ -400,6 +416,10 @@ function onMenuSelect(key: string): void {
     else if (key === 'create-group') createGroup(null)
     else if (key === 'import-files') triggerImport('files')
     else if (key === 'import-folder') triggerImport('folder')
+    return
+  }
+  if (key === 'export') {
+    if (kind === 'document' && doc) void exportFromMenu(doc)
     return
   }
   if (key === 'edit') {
@@ -953,7 +973,6 @@ onBeforeUnmount(() => {
                 <span class="qm-meta-pill">{{ draftLineCount }} 行</span>
                 <span class="qm-meta-pill">{{ formatWords(currentDocument.word_count) }}</span>
                 <span class="qm-meta-pill">{{ currentDocument.headings.length }} 节</span>
-                <QmButton class="qm-doc-export" variant="text" @click="openExport">导出 .md</QmButton>
               </div>
             </div>
 
