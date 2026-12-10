@@ -26,10 +26,12 @@
 | `frontend/src/components/DocumentList.vue` | 当前知识库的目录树：单行 27px、缩进 12px、分组为分节标签（无图标、小号宽字距、右侧子项数）、文档尾区只放字数且悬停淡出让位给「⋯」（无悬停设备下「⋯」常驻可见）、选中只改底色与字重；拖拽排序（插入线 / 成为子项描边）；行尾「⋯」与右键菜单；表头为返回与新建两个图标按钮，各带提示 |
 | `frontend/src/components/ContextMenu.vue` | 上下文菜单定位与关闭（由行尾「⋯」或右键触发；外部点击、Esc、滚动、缩放），溢出视口翻转 |
 | `frontend/src/components/DocumentDialog.vue` | 文档弹窗：属性态编辑标题、分类与上级文档；移动态选目标文档与同级/子级；左下删除入口。下拉走 `QmSelect`，位置为 `.qm-seg` 平铺 |
+| `frontend/src/components/ExportDialog.vue` | 导出弹窗：仅承载「保留章节锚点」开关（每次打开回到关闭态），正文与文件名由父级传入，Esc / 遮罩 / 取消关闭 |
 | `frontend/src/components/CategoryDialog.vue` | 分类弹窗：新建与重命名共用，编辑态提供删除 |
 | `frontend/src/components/DocumentEditor.vue` | 基于 CodeMirror 6 承载 `live`（实时预览连续直编）与 `source`（纯源码）态，`read`（纯净阅读）态由 `markdown-it` 渲染并按大纲顺序为标题注入 `id=anchor`、为代码块注入复制栏；支持行号沟槽与空行标记、光标移入显露源码/移开渲染、`<!-- qmark-anchor: ... -->` 原子隐藏、格式化微工具条、`focus` 大纲定位与滚动章节上报 |
 | `frontend/src/components/OutlinePanel.vue` | 大纲含表头（标题 + 章节数）、筛选行（28px 输入框 + 右侧 28px 批量折叠开关：未全收起时显示「收起全部」，已全收起时切换为「展开全部」；无子节或筛选期间置灰）与按层级的折叠（按锚点存 `localStorage`）；按源文实际层级递归建树，任何带子节的层级都显示三角，层级由缩进与相对层级字阶表达，单行截断；三角只切换折叠，点击标题通知父级定位到锚点 |
 | `frontend/src/composables/useFileDrop.ts` | 文档区拖拽导入：同步取 `DataTransferItem` 条目后递归展开目录（跳过隐藏目录），回传文件列表供视图复用导入流程 |
+| `frontend/src/utils/markdownExport.ts` | 单篇导出：`stripAnchors` 逐行剥离 `/^\s*<!--\s*qmark-anchor:\s*<uuid>\s*-->\s*$/`（跟踪 ``` / ~~~ 围栏，与 `outline.py` 同口径，围栏内不动）；`downloadMarkdown` 以 `text/markdown` Blob 触发下载，文件名由标题清洗非法字符、空标题回退「未命名文档」 |
 
 前端状态由 `frontend/src/composables/useLibrary.ts` 承载（草稿、保存、目录树构建、层级移动与同级排序，文档请求持有序号隔离过期响应）。全局单例为确认框、轻提示、回收站与界面设置（`useConfirm.ts`、`useToast.ts`、`useTrash.ts`、`useSettings.ts`）。
 
@@ -64,6 +66,8 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，KaTeX `trust` 
 `.md` 导入：`POST /api/documents/import` 一次接收多个 `files` → 逐篇校验扩展名、2MB 上限与 UTF-8 → 走同一套 `normalize()` 与入库流程，标题取文件名（去扩展名）、一级标题或占位名并裁剪到 200 字 → 正文首个一级标题与最终标题相同时删去该行及其锚点，标题只由字段承载 → `skip_existing` 由设置页的「跳过同名文件」控制（默认开），为真时同分类同名（未删除）直接跳过。响应分 `imported` / `skipped` / `failed` 三组，单篇失败不回滚已写入的文档；前端新建菜单可选多个文件或整个笔记目录（按相对路径剔除 `.obsidian`、`.git` 等隐藏目录），导入后刷新列表、选中首篇并提示汇总。
 
 拖拽导入：`useFileDrop` 在文档区容器（`qm-docs-area`，含列表栏、正文与大纲）上监听 `dragenter` / `dragover` / `dragleave` / `drop`，拖入 `Files` 时在该区域内显示遮罩（`absolute` 覆盖容器、`pointer-events: none` 不抢落点），落下后用计数归零收遮罩；窗口层只挂 `dragover` / `drop` 拦截默认行为，容器外落下不会打开文件也不导入。条目须在事件回调内同步 `webkitGetAsEntry()` 取出，事件返回后 `items` 即被清空；目录递归读取（`readEntries` 分批，需读到空批），隐藏目录规则与目录选择器一致。取得文件后与新建菜单共用 `runImport()`：先确认未保存改动 → `importFiles()` → 汇总提示，导入目标为当前分类。
+
+导出 Markdown：文档头 meta 行的「导出 .md」打开 `ExportDialog`，选择是否保留章节锚点（每次打开默认关闭）→ 取编辑区 `draft`（未保存的改动一并导出，不读落库版本）→ 关闭时由 `stripAnchors` 剥离锚点行、代码围栏内不动 → `Blob` + `a[download]` 下载，文件名由标题清洗（`\ / : * ? " < > |` 与控制符替为 `-`，空标题回退「未命名文档」），成功后轻提示实际文件名。锚点是章节身份（题目关联挂在 `question_links.section_anchor` 上），只在导回 QMark 时有意义，故默认剔除；勾选保留则导回后章节身份与原有关联可恢复，重新生成锚点会让旧关联失效。
 
 回收站（服务端；前端入口为顶部栏「个人 → 回收站」抽屉）：`POST /api/documents/delete` 或 `/delete-batch` 写 `deleted_at` 并把直接子节点上提到被删节点的父级；`/restore` 清空该字段，原分类为空或已删除时移入暂存箱；`/purge` 才物理删除。列表默认过滤 `deleted_at IS NULL`，`deleted: true` 时返回回收站内容。前端删除入口为列表项行尾「⋯」或右键菜单，删除后用轻提示的「撤销」调 `/restore`；抽屉另提供「恢复」与「彻底删除」。
 

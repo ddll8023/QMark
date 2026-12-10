@@ -1,6 +1,7 @@
 """题库业务用例：题目 CRUD、关联维护、层级失效、小节标题快照同步、分页取页、重要性调整、归档批量清理与归档重算。"""
 
 import json
+import random
 from collections import defaultdict
 from datetime import datetime, timezone
 
@@ -220,18 +221,50 @@ def _list_conditions(query: QuestionFilterRequest) -> list:
     return conditions
 
 
+def _random_page(
+    session: Session, conditions: list, query: QuestionFilterRequest, offset: int
+) -> tuple[list[QuestionSummary], int]:
+    """在当前筛选结果内洗牌后取一页，返回 (当前页条目, 命中总数)。
+
+    洗牌放在 Python 侧而不是 SQL：`ORDER BY RAND()` 每次调用都重算，翻页会重复或漏题；
+    MySQL 的 `RAND(seed)` 对同一查询内所有行给出首值，无法排序。先取命中 id 全量，
+    用 `seed` 固定一轮的排列再切片，翻页、上一题 / 下一题才落在同一条序列上。
+    代价是每次列表请求多取一遍 id（个人题库量级为几千条，可忽略）；换 seed 即重洗。
+    """
+    ids = list(session.scalars(select(Question.id).where(*conditions)))
+    random.Random(query.seed).shuffle(ids)
+    total = len(ids)
+    page_ids = ids[offset : offset + query.page_size]
+    if not page_ids:
+        return [], total
+    rows = session.execute(
+        select(Question, Category.name)
+        .outerjoin(Category, Question.category_id == Category.id)
+        .where(Question.id.in_(page_ids))
+    ).all()
+    by_id = {question.id: (question, name) for question, name in rows}
+    # 按洗牌后的位置还原顺序：IN 查询的结果顺序由数据库决定，不能直接拿来分页。
+    ordered = [by_id[question_id] for question_id in page_ids if question_id in by_id]
+    links = _link_rows(session, [question.id for question, _ in ordered])
+    items = [_to_summary(question, name, links.get(question.id, [])) for question, name in ordered]
+    return items, total
+
+
 def list_questions(
     session: Session, query: QuestionFilterRequest
 ) -> tuple[list[QuestionSummary], int]:
     """按三级筛选取一页题目，返回 (当前页条目, 命中总数)。
 
-    排序固定按题目序号（id），方向由 query.order 决定：序号单调唯一，翻页与
-    上一题 / 下一题的顺序都随之稳定，不受改题时间影响。总数与取页同源于
+    排序默认为题目序号（id），方向由 query.order 决定：序号单调唯一，翻页与
+    上一题 / 下一题的顺序都随之稳定，不受改题时间影响。order=random 时在同一批
+    筛选结果内按 seed 洗牌，范围始终是筛选结果、不是全库。总数与取页同源于
     `_list_conditions`，页码越界时返回空页，由调用方夹到有效范围。
     """
     conditions = _list_conditions(query)
-    total = session.scalar(select(func.count(Question.id)).where(*conditions)) or 0
     offset = (query.page - 1) * query.page_size
+    if query.order == "random":
+        return _random_page(session, conditions, query, offset)
+    total = session.scalar(select(func.count(Question.id)).where(*conditions)) or 0
     rows = session.execute(
         select(Question, Category.name)
         .outerjoin(Category, Question.category_id == Category.id)

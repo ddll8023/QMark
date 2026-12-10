@@ -1,4 +1,4 @@
-<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
+<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；排序按「序号升 / 序号降 / 乱序」三态循环，乱序只打散当前筛选结果；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
@@ -13,6 +13,7 @@ import type { QuestionType } from '../api/types'
 import { requestConfirm } from '../composables/useConfirm'
 import { pushToast } from '../composables/useToast'
 import { PAGE_SIZE, useQuestionBank } from '../composables/useQuestionBank'
+import type { SortMode } from '../composables/useQuestionBank'
 import { renderMarkdown } from '../utils/markdown'
 import { relativeTime } from '../utils/format'
 
@@ -80,6 +81,18 @@ const currentNumber = computed<number>(() => {
 
 /** 总页数：题量为 0 时仍按 1 页展示，与分页条读数一致。 */
 const pageCount = computed<number>(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
+
+/** 排序三态循环：升序 → 降序 → 乱序 → 升序。乱序范围是当前筛选结果，不是全库。 */
+const nextOrder = computed<SortMode>(() =>
+  filter.order === 'asc' ? 'desc' : filter.order === 'desc' ? 'random' : 'asc',
+)
+
+/** 排序按钮的读屏说明：随当前态给出下一步动作，不只依赖图标方向。 */
+const sortHint = computed<string>(() => {
+  if (filter.order === 'asc') return '当前按序号升序排列，点击切换为降序'
+  if (filter.order === 'desc') return '当前按序号降序排列，点击切换为乱序'
+  return '当前在当前筛选结果内乱序排列，点击切回升序'
+})
 
 /** 绝对首页 / 末页：跨页翻题到端点即止，按钮置灰给出行边界，不绕回另一端。 */
 const atFirstQuestion = computed<boolean>(() => page.value <= 1 && currentIndex.value <= 0)
@@ -238,7 +251,7 @@ onMounted(async () => {
 
 <template>
   <div class="qm-qb" :data-mobile-pane="mobilePane">
-    <!-- 工具条：三级筛选收进锚定 Popover，题型与搜索常驻，题量与序号方向靠右；
+    <!-- 工具条：三级筛选收进锚定 Popover，题型与搜索常驻，题量与排序按钮靠右；
          归档题的三级筛选与题型恒为空，直接收起触发器、题型与搜索，只留题量与排序 -->
     <div class="qm-qb-bar">
       <QmFilterPopover v-if="!filter.archived" :active-count="activeFilterCount">
@@ -298,15 +311,21 @@ onMounted(async () => {
       />
       <span class="qm-qb-spacer"></span>
       <span class="qm-qb-count">{{ total }} 题</span>
-      <!-- 排序与列表同源：题量即当前筛选结果量，序号方向决定列表与上一题 / 下一题的顺序 -->
+      <!-- 排序与列表同源：题量即当前筛选结果量；升序 / 降序 / 乱序三态循环，
+           乱序只打散当前筛选结果、不是全库随机，切筛选会重洗一轮 -->
       <button
         type="button"
         class="qm-qb-sort"
-        :aria-label="`当前按题目序号${filter.order === 'asc' ? '升序' : '降序'}排列，点击切换为${filter.order === 'asc' ? '降序' : '升序'}`"
-        @click="bank.setOrder(filter.order === 'asc' ? 'desc' : 'asc')"
+        :data-order="filter.order"
+        :aria-label="sortHint"
+        @click="bank.setOrder(nextOrder)"
       >
-        <span>序号</span>
-        <svg class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <span>{{ filter.order === 'random' ? '乱序' : '序号' }}</span>
+        <svg v-if="filter.order === 'random'" class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3 5h2.2l6.6 6H15M3 11h2.2l6.6-6H15" />
+          <path d="M13.2 3.2 15 5l-1.8 1.8M13.2 9.2 15 11l-1.8 1.8" />
+        </svg>
+        <svg v-else class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
           <path :d="filter.order === 'asc' ? 'M8 12.5V3.5M4.5 7 8 3.5 11.5 7' : 'M8 3.5v9M4.5 9 8 12.5 11.5 9'" />
         </svg>
       </button>

@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field
 
 QuestionType = Literal["single_choice", "short_answer", "concept_derivation"]
 LinkFilter = Literal["all", "linked", "unlinked"]
-# 列表排序方向：题目序号（id）正序或倒序。
-SortOrder = Literal["asc", "desc"]
+# 列表排序：题目序号（id）正序、倒序，或在当前筛选结果内乱序。
+SortOrder = Literal["asc", "desc", "random"]
 
 
 class OptionIn(BaseModel):
@@ -51,7 +51,7 @@ class QuestionUpdateRequest(BaseModel):
 
 
 class QuestionFilterRequest(BaseModel):
-    """列表筛选：知识库、文档、小标题三级，叠加题型、关键词、关联状态与归档范围；排序固定按题目序号（`id`），方向由 `order` 决定；结果按 `page` / `page_size` 分页。"""
+    """列表筛选：知识库、文档、小标题三级，叠加题型、关键词、关联状态与归档范围；排序按题目序号（`id`）正序 / 倒序，或 `random` 在当前筛选结果内乱序、由 `seed` 固定这一轮的顺序；结果按 `page` / `page_size` 分页。"""
 
     category_id: int | None = None
     document_id: int | None = None
@@ -61,8 +61,11 @@ class QuestionFilterRequest(BaseModel):
     linked: LinkFilter = "all"
     # 只看归档待删除（原文全部进回收站）的题目；默认排除。
     archived: bool = False
-    # 按题目序号排序：desc 新题在前（默认），asc 旧题在前。
+    # 按题目序号排序：desc 新题在前（默认），asc 旧题在前；random 见下。
     order: SortOrder = "desc"
+    # 乱序种子：同一 seed 下洗牌结果固定，翻页与上一题 / 下一题才不会重复或漏题；
+    # 换 seed 即重洗。只在 order=random 时参与排序。
+    seed: int = 0
     # 分页：页码从 1 起；上限 200 供阅读侧整篇取题，再大就该改成分页消费。
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=50, ge=1, le=200)

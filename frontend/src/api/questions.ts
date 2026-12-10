@@ -18,8 +18,10 @@ export interface QuestionListQuery {
   linked?: 'all' | 'linked' | 'unlinked'
   /** true 只看归档待删除的题目；默认只看正常题目。 */
   archived?: boolean
-  /** 按题目序号排序：desc 新题在前（默认），asc 旧题在前。 */
-  order?: 'asc' | 'desc'
+  /** 排序：desc 新题在前（默认）、asc 旧题在前、random 在当前筛选结果内乱序。 */
+  order?: 'asc' | 'desc' | 'random'
+  /** 乱序种子：同一 seed 下洗牌结果固定，翻页与上一题 / 下一题才不会重复或漏题。 */
+  seed?: number
   /** 页码，从 1 起；服务端会夹到有效范围外返回空页。 */
   page?: number
   /** 每页条数，默认 50，上限 200。 */
@@ -53,6 +55,7 @@ export function fetchQuestions(query: QuestionListQuery = {}, signal?: AbortSign
       linked: query.linked ?? 'all',
       archived: query.archived ?? false,
       order: query.order ?? 'desc',
+      seed: query.seed ?? 0,
       page: query.page ?? 1,
       page_size: query.pageSize ?? 50,
     },

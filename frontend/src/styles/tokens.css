@@ -712,6 +712,14 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums;
 }
 .qm-meta-pill { padding: 2px 8px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); color: var(--text-2); }
+/* 导出入口贴 meta 行右端，高度压到与 pill 同档；窄屏换行时也不与前三枚挤在一处 */
+.qm-doc-export { margin-left: auto; min-height: 22px; padding: 0 6px; font-size: 11.5px; }
+/* 导出弹窗：选项行左侧两段说明上下排，开关贴右 */
+.qm-export-hint { margin: 0 0 4px; font-size: 12px; color: var(--text-3); line-height: 1.6; }
+.qm-export-option { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: 8px 0 2px; }
+.qm-export-option-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.qm-export-option-text strong { font-size: 13px; font-weight: 600; }
+.qm-export-option-text span { font-size: 11.5px; color: var(--text-3); line-height: 1.5; }
 
 /* 弹出菜单：项数多时在视口内滚动，不再整块溢出屏幕 */
 .qm-menu {
@@ -1094,7 +1102,7 @@ select.qm-input { cursor: pointer; }
 .qm-qb-head { flex: none; display: flex; align-items: center; gap: var(--space-2); padding: 14px 12px 10px 16px; }
 .qm-qb-head h1 { flex: 1; min-width: 0; margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-qb-count { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-/* 工具条：筛选触发器、题型与搜索在左，题量与序号方向靠右；方向只影响列表与上一题 / 下一题的顺序，不新增筛选项 */
+/* 工具条：筛选触发器、题型与搜索在左，题量与排序按钮靠右；排序（升 / 降 / 乱序）只影响列表与上一题 / 下一题的顺序，不新增筛选项 */
 .qm-qb-bar {
   grid-area: bar; flex: none; display: flex; align-items: center; gap: var(--space-2);
   padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--surface-2);
@@ -1107,6 +1115,8 @@ select.qm-input { cursor: pointer; }
   font-size: 11.5px; transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .qm-qb-sort:hover { color: var(--text); background: var(--surface-2); }
+/* 乱序态要给出一眼可辨的「已在乱序」：文字与图标同时换成 shuffle，再压一层强调色浅底 */
+.qm-qb-sort[data-order="random"] { color: var(--accent); background: var(--accent-soft); }
 .qm-qb-sort-icon { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 /* 筛选浮层：三级筛选纵向堆叠；宽度与高度上限由 QmFilterPopover 按触发点可用空间决定 */
 .qm-qb-filters { display: flex; flex-direction: column; gap: 8px; }

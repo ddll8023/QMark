@@ -11,6 +11,7 @@ import DocumentEditor from '../components/DocumentEditor.vue'
 import type { EditorMode } from '../components/DocumentEditor.vue'
 import DocumentList from '../components/DocumentList.vue'
 import LibraryListView from '../components/LibraryListView.vue'
+import ExportDialog from '../components/ExportDialog.vue'
 import OutlinePanel from '../components/OutlinePanel.vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
 import type { QuestionPreset } from '../components/QuestionDialog.vue'
@@ -28,6 +29,7 @@ import { pushToast } from '../composables/useToast'
 import { useLibrary } from '../composables/useLibrary'
 import { useSettings } from '../composables/useSettings'
 import { formatWords, relativeTime } from '../utils/format'
+import { downloadMarkdown, markdownFileName, stripAnchors } from '../utils/markdownExport'
 
 const lib = useLibrary()
 const { settings } = useSettings()
@@ -89,6 +91,29 @@ const showLineNumbers = ref(true)
 const focusMode = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 const folderInput = ref<HTMLInputElement | null>(null)
+/** 导出弹窗：只承载「保留章节锚点」一项选择，正文取编辑区当前内容。 */
+const exportOpen = ref(false)
+/** 弹窗里预告的文件名与真正下载时同源，避免两处各算一遍出现偏差。 */
+const exportFileName = computed<string>(() => markdownFileName(title.value))
+
+/** 打开导出弹窗：入口随当前文档渲染，这里再挡一次切换文档时的异步落空。 */
+function openExport(): void {
+  if (!currentDocument.value) return
+  exportOpen.value = true
+}
+
+/**
+ * 导出当前文档为 .md。
+ *
+ * 锚点默认剔除——外部工具读不懂那行注释；只有在勾选时才原样带出，供导回 QMark 时
+ * 保住章节身份与题目关联。内容取 draft 而非落库版本，用户看到的即导出的。
+ */
+function exportDocument(keepAnchors: boolean): void {
+  const body = keepAnchors ? draft.value : stripAnchors(draft.value)
+  const name = downloadMarkdown(title.value, body)
+  exportOpen.value = false
+  pushToast({ message: `已导出 ${name}`, duration: 2400 })
+}
 /** 导入来源：单次多选文件，或整个笔记目录。 */
 type ImportSource = 'files' | 'folder'
 
@@ -928,6 +953,7 @@ onBeforeUnmount(() => {
                 <span class="qm-meta-pill">{{ draftLineCount }} 行</span>
                 <span class="qm-meta-pill">{{ formatWords(currentDocument.word_count) }}</span>
                 <span class="qm-meta-pill">{{ currentDocument.headings.length }} 节</span>
+                <QmButton class="qm-doc-export" variant="text" @click="openExport">导出 .md</QmButton>
               </div>
             </div>
 
@@ -1028,6 +1054,13 @@ onBeforeUnmount(() => {
       @move="submitMoveDialog"
       @delete="deleteDocumentFromDialog"
       @close="docDialog = null"
+    />
+
+    <ExportDialog
+      :open="exportOpen"
+      :filename="exportFileName"
+      @confirm="exportDocument"
+      @close="exportOpen = false"
     />
 
     <CategoryDialog
