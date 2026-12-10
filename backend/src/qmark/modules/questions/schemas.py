@@ -51,7 +51,7 @@ class QuestionUpdateRequest(BaseModel):
 
 
 class QuestionFilterRequest(BaseModel):
-    """列表筛选：知识库、文档、小标题三级，叠加题型、关键词、关联状态与归档范围；排序固定按题目序号（`id`），方向由 `order` 决定。"""
+    """列表筛选：知识库、文档、小标题三级，叠加题型、关键词、关联状态与归档范围；排序固定按题目序号（`id`），方向由 `order` 决定；结果按 `page` / `page_size` 分页。"""
 
     category_id: int | None = None
     document_id: int | None = None
@@ -63,6 +63,9 @@ class QuestionFilterRequest(BaseModel):
     archived: bool = False
     # 按题目序号排序：desc 新题在前（默认），asc 旧题在前。
     order: SortOrder = "desc"
+    # 分页：页码从 1 起；上限 200 供阅读侧整篇取题，再大就该改成分页消费。
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=50, ge=1, le=200)
 
 
 class QuestionIdRequest(BaseModel):
@@ -120,3 +123,12 @@ class QuestionOut(QuestionSummary):
     options: list[OptionOut]
     answer: str
     analysis: str
+
+
+class QuestionPage(BaseModel):
+    """列表响应：分页切片 + 命中总数，`total` 供前端算页数、题量与练习位置。"""
+
+    items: list[QuestionSummary]
+    total: int
+    page: int
+    page_size: int

@@ -1164,7 +1164,25 @@ select.qm-input { cursor: pointer; }
 .qm-qb-item-id { flex: none; margin-left: auto; font-size: 10.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .qm-qb-id { flex: none; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .qm-qb-empty { margin: 0; padding: var(--space-8) var(--space-4); text-align: center; font-size: 12px; color: var(--text-3); }
-.qm-qb-foot { flex: none; margin: 0; padding: 7px 16px; border-top: 1px solid var(--line); font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* 底栏一行放两组信息：左练习位置、右分页；分页条只保留上/下页与读数，288px 放不下折叠页码组 */
+.qm-qb-foot {
+  flex: none; display: flex; align-items: center; gap: var(--space-2);
+  padding: 5px 16px; border-top: 1px solid var(--line);
+  font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums;
+}
+.qm-qb-foot-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 错误文案与练习位置同占左段：允许收缩，避免把右侧分页条挤出栏外 */
+.qm-qb-foot > .qm-error-inline { flex: 1; min-width: 0; }
+.qm-pager { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.qm-pager-step {
+  flex: none; width: 24px; height: 24px; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-2);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.qm-pager-step:hover:not(:disabled) { background: var(--chip); color: var(--text); }
+.qm-pager-step:disabled { opacity: 0.35; cursor: default; }
+.qm-pager-icon { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.qm-pager-readout { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .qm-qb-reader { grid-area: reader; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
 /* 阅读列：题头、正文、底栏的内容统一收进 760 版心并居中，操作不再跨整屏分布 */
@@ -1486,7 +1504,12 @@ html[data-theme="dark"] .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); 
   }
   .qm-qdialog { height: min(720px, calc(100dvh - 24px - env(safe-area-inset-bottom))); }
   .qm-rp { height: min(620px, calc(100dvh - 24px - env(safe-area-inset-bottom))); }
-  .qm-qb { grid-template-columns: minmax(0, 1fr); grid-template-areas: "bar" "list" "reader"; }
+  /* 窄屏两段式：列表与作答同占第 2 行（1fr），靠 display 切换。不能沿用三行 areas——
+     父级只有两行模板，第三个区域会撑出隐式行；隐藏其中一段后，空出的 1fr 行仍占满剩余高度，
+     作答区被推到屏幕下半部，上方留一大片空白。 */
+  .qm-qb { grid-template-columns: minmax(0, 1fr); grid-template-areas: none; }
+  .qm-qb-bar { grid-area: 1 / 1; }
+  .qm-qb-list, .qm-qb-reader { grid-area: 2 / 1; }
   .qm-qb[data-mobile-pane="list"] .qm-qb-reader { display: none; }
   .qm-qb[data-mobile-pane="reader"] .qm-qb-list { display: none; }
   .qm-qb-back {
@@ -1516,6 +1539,8 @@ html[data-theme="dark"] .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); 
   .qm-qb-search { order: 7; display: none; }
   .qm-qb-search.is-open { display: block; flex: 1 1 100%; min-height: 36px; }
   .qm-qb-scope { min-height: 32px; padding: 0 10px; }
+  /* 分页是窄屏的常驻操作，热区放到 32px 触控档 */
+  .qm-pager-step { width: 32px; height: 32px; }
   /* 题干是窄屏唯一可扫读的内容，字号提到正文档、行数放到 3 行 */
   .qm-qb-item-stem { font-size: 13.5px; line-height: 1.55; -webkit-line-clamp: 3; }
   .qm-qb-reader-head { padding: 10px var(--space-4) 9px; }

@@ -129,6 +129,14 @@ export interface QuestionDetail extends QuestionSummary {
   analysis: string
 }
 
+/** 题目分页：`total` 为命中总数，供算页数、题量与练习位置。 */
+export interface QuestionPage {
+  items: QuestionSummary[]
+  total: number
+  page: number
+  page_size: number
+}
+
 /** 登录状态：initialized 决定显示设置页还是登录页，username 为空表示未登录。 */
 export interface AuthStatus {
   initialized: boolean

@@ -1,9 +1,10 @@
-<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
+<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
 import QmButton from '../components/QmButton.vue'
 import QmFilterPopover from '../components/QmFilterPopover.vue'
+import QmPagination from '../components/QmPagination.vue'
 import QmTooltip from '../components/QmTooltip.vue'
 import QmSelect from '../components/QmSelect.vue'
 import QmTreeSelect from '../components/QmTreeSelect.vue'
@@ -11,7 +12,7 @@ import type { QuestionPayload } from '../api/questions'
 import type { QuestionType } from '../api/types'
 import { requestConfirm } from '../composables/useConfirm'
 import { pushToast } from '../composables/useToast'
-import { useQuestionBank } from '../composables/useQuestionBank'
+import { PAGE_SIZE, useQuestionBank } from '../composables/useQuestionBank'
 import { renderMarkdown } from '../utils/markdown'
 import { relativeTime } from '../utils/format'
 
@@ -29,7 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const bank = useQuestionBank()
-const { categories, documents, headings, questions, current, loading, error, archiveCount, filter } = bank
+const { categories, documents, headings, questions, current, loading, error, archiveCount, page, total, filter } = bank
 
 const TYPE_LABEL: Record<QuestionType, string> = {
   single_choice: '单选',
@@ -69,6 +70,21 @@ const filterDocumentTitle = computed<string>(() => {
 
 const currentIndex = computed<number>(() =>
   questions.value.findIndex((item) => item.id === current.value?.id),
+)
+
+/** 当前题在全部命中结果里的序号（跨页连续）：第 n 题 = (页码 − 1) × 每页条数 + 页内位次。 */
+const currentNumber = computed<number>(() => {
+  if (currentIndex.value < 0) return 0
+  return (page.value - 1) * PAGE_SIZE + currentIndex.value + 1
+})
+
+/** 总页数：题量为 0 时仍按 1 页展示，与分页条读数一致。 */
+const pageCount = computed<number>(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
+
+/** 绝对首页 / 末页：跨页翻题到端点即止，按钮置灰给出行边界，不绕回另一端。 */
+const atFirstQuestion = computed<boolean>(() => page.value <= 1 && currentIndex.value <= 0)
+const atLastQuestion = computed<boolean>(
+  () => page.value >= pageCount.value && currentIndex.value >= questions.value.length - 1,
 )
 
 /** 筛选触发器上的计数：让收进 Popover 的条件仍能在工具条上看出是否生效。 */
@@ -124,11 +140,9 @@ async function openQuestion(id: number): Promise<void> {
   mobilePane.value = 'reader'
 }
 
+/** 上一题 / 下一题交给题库状态：页内移动，到页边界自动翻页，跨页行为只在一处实现。 */
 async function move(step: -1 | 1): Promise<void> {
-  if (!questions.value.length) return
-  const index = currentIndex.value < 0 ? 0 : currentIndex.value
-  const next = questions.value[(index + step + questions.value.length) % questions.value.length]
-  await bank.select(next.id)
+  await bank.step(step)
 }
 
 function openCreate(): void {
@@ -175,12 +189,13 @@ async function removeCurrent(): Promise<void> {
   pushToast({ message: '题目已删除', duration: 1800 })
 }
 
-/** 归档题是「原文都在回收站」的残留：要么去回收站恢复原文，要么整体清理。 */
+/** 归档题是「原文都在回收站」的残留：要么去回收站恢复原文，要么整体清理。
+ *  清理走服务端批量删除——列表已分页，本地只有当前页，按页面条目删会漏掉其余归档题。 */
 async function cleanArchived(): Promise<void> {
-  const total = questions.value.filter((item) => item.archived_at !== null).length
-  if (!total || cleaning.value) return
+  const pending = archiveCount.value
+  if (!pending || cleaning.value) return
   const confirmed = await requestConfirm({
-    title: `彻底删除全部 ${total} 道归档题？`,
+    title: `彻底删除全部 ${pending} 道归档题？`,
     description: '归档题的关联原文都在回收站。删除后题目与关联一并移除，无法恢复；若想保留，先去回收站恢复原文。',
     confirmLabel: '全部删除',
     danger: true,
@@ -189,8 +204,8 @@ async function cleanArchived(): Promise<void> {
   cleaning.value = true
   const removed = await bank.removeArchived()
   cleaning.value = false
-  if (removed !== total) {
-    pushToast({ message: error.value || `已删除 ${removed} / ${total} 道`, duration: 2600 })
+  if (removed !== pending) {
+    pushToast({ message: error.value || `已删除 ${removed} / ${pending} 道`, duration: 2600 })
     return
   }
   pushToast({ message: `已清理 ${removed} 道归档题`, duration: 2000 })
@@ -282,7 +297,7 @@ onMounted(async () => {
         placeholder="搜索题干"
       />
       <span class="qm-qb-spacer"></span>
-      <span class="qm-qb-count">{{ questions.length }} 题</span>
+      <span class="qm-qb-count">{{ total }} 题</span>
       <!-- 排序与列表同源：题量即当前筛选结果量，序号方向决定列表与上一题 / 下一题的顺序 -->
       <button
         type="button"
@@ -307,7 +322,7 @@ onMounted(async () => {
           :aria-pressed="filter.archived"
           @click="bank.setArchived(!filter.archived)"
         >归档{{ archiveCount ? ` ${archiveCount}` : '' }}</button>
-        <QmButton v-if="filter.archived" variant="danger" :disabled="!questions.length || cleaning" :loading="cleaning" @click="cleanArchived">
+        <QmButton v-if="filter.archived" variant="danger" :disabled="!archiveCount || cleaning" :loading="cleaning" @click="cleanArchived">
           全部删除
         </QmButton>
         <QmButton v-else @click="openCreate">＋ 新建</QmButton>
@@ -341,10 +356,13 @@ onMounted(async () => {
         </p>
       </div>
 
-      <p class="qm-qb-foot">
+      <!-- 底栏用 div 而非 p：分页条是 nav，段落只允许 phrasing content，嵌进去会被浏览器提前闭合 -->
+      <div class="qm-qb-foot">
         <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
-        <span v-else>{{ loading ? '加载中…' : `第 ${currentIndex + 1 > 0 ? currentIndex + 1 : 0} / ${questions.length} 题` }}</span>
-      </p>
+        <span v-else class="qm-qb-foot-text">{{ loading ? '加载中…' : `第 ${currentNumber} / ${total} 题` }}</span>
+        <!-- 分页：只切页不改筛选，翻页后当前题不在新页即落到该页首条 -->
+        <QmPagination :page="page" :total="pageCount" @update:page="bank.goPage" />
+      </div>
     </section>
 
     <article class="qm-qb-reader" aria-label="题目详情">
@@ -442,17 +460,17 @@ onMounted(async () => {
 
         <div class="qm-qb-reader-foot">
           <div class="qm-qb-col">
-            <QmButton icon-only aria-label="上一题" @click="move(-1)">
+            <QmButton icon-only aria-label="上一题" :disabled="atFirstQuestion" @click="move(-1)">
               <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M4 10l4-4 4 4" />
               </svg>
             </QmButton>
-            <QmButton icon-only aria-label="下一题" @click="move(1)">
+            <QmButton icon-only aria-label="下一题" :disabled="atLastQuestion" @click="move(1)">
               <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M4 6l4 4 4-4" />
               </svg>
             </QmButton>
-            <span class="qm-qb-counter">{{ currentIndex + 1 }} / {{ questions.length }}</span>
+            <span class="qm-qb-counter">{{ currentNumber }} / {{ total }}</span>
             <span class="qm-qb-spacer"></span>
             <QmButton @click="toggleAnswer">{{ showAnswer ? '收起答案' : '显示答案' }}</QmButton>
           </div>

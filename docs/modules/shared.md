@@ -46,7 +46,7 @@
 
 | 关键文件 | 共同职责 | 必要使用范围 |
 | :--- | :--- | :--- |
-| `frontend/src/api/types.ts` | 后端响应模型：`Category`、`DocumentSummary`、`DocumentDetail`、`ImportResult`、`QuestionSummary`、`QuestionDetail`、`QuestionType`、`ApiEnvelope` | 组件或状态层需要响应字段类型时 |
+| `frontend/src/api/types.ts` | 后端响应模型：`Category`、`DocumentSummary`、`DocumentDetail`、`ImportResult`、`QuestionSummary`、`QuestionDetail`、`QuestionPage`、`QuestionType`、`ApiEnvelope` | 组件或状态层需要响应字段类型时 |
 | `frontend/src/api/workspace.ts` | 分类列表与文档读写的 POST 端点封装，请求与响应类型取自 `api/types.ts` | 组件需要请求后端能力时 |
 | `frontend/src/composables/useLibrary.ts` | 知识库视图状态：分类/文档列表、当前文档、草稿、加载与保存流程 | 知识库视图读写状态或处理请求竞态时 |
 | `frontend/src/composables/useTrash.ts` | 回收站单例：顶栏计数与抽屉列表共用同一份数据，恢复/彻底删除后就地移除 | 调整回收站数据来源、计数或增删动作时 |
@@ -57,6 +57,7 @@
 | `frontend/src/composables/useAnchoredLayer.ts` | 锚定浮层的定位与关闭：触发器测量、上下可用空间夹取、fixed 定位、外部 pointerdown 与 Esc 关闭、滚动与 resize 跟随、关闭后焦点归还；Esc 只关闭浮层栈顶层，`occupyLayer()` 供居中面板等非锚定浮层登记占位 | 新增或改造锚定浮层时；不要再各写一套定位 |
 | `frontend/src/components/QmButton.vue` | 统一按钮：`primary` / `secondary` / `text` / `danger` 四种语义 × `sm` 28 / `md` 34 / `lg` 44 三档，圆角与字号随档；`loading` 保留宽度并在原位显示 spinner，`iconOnly` 为方形热区且必须给 `ariaLabel`；`defineExpose({ focus })` 供父级取焦点 | 任何按钮场景；禁止再裸写原生 `<button>` 并自定义样式 |
 | `frontend/src/components/QmTooltip.vue` | 轻提示：替代原生 `title`，hover 延时出现、键盘聚焦立即出现；`position: fixed` 定位，避开目录栏等 overflow 容器裁剪，视口滚动或缩放时自动收起；`disabled` 期间不展示 | 图标按钮或禁用控件的补充说明；禁止再用原生 `title` |
+| `frontend/src/components/QmPagination.vue` | 分页条：上/下页 + 「第 x / y 页」读数，`nav aria-label="分页"`、读数 `aria-live="polite"`、端点禁用态置灰；只带降级形态（无折叠页码组与跳页） | 窄容器列表分页（如题库左栏 288px）；需要页码定位的宽容器另补完整形态 |
 | `frontend/src/composables/useConfirm.ts`、`useToast.ts` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
 | `frontend/src/utils/markdown.ts` | 共享 Markdown 渲染配置：`createMarkdown()` 供正文追加块行号，`renderMarkdown()` 供题目等纯展示片段 | 公式、GFM 或渲染规则变更时 |

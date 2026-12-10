@@ -1,10 +1,10 @@
-"""题库业务用例：题目 CRUD、关联维护、层级失效、小节标题快照同步、重要性调整与归档重算。"""
+"""题库业务用例：题目 CRUD、关联维护、层级失效、小节标题快照同步、分页取页、重要性调整、归档批量清理与归档重算。"""
 
 import json
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, exists, select, update
+from sqlalchemy import delete, exists, func, select, update
 from sqlalchemy.orm import Session
 
 from qmark.core.exceptions import DomainError, NotFoundError
@@ -194,40 +194,55 @@ def _to_summary(question: Question, category_name: str | None, links: list[LinkO
     )
 
 
-def list_questions(session: Session, query: QuestionFilterRequest) -> list[QuestionSummary]:
-    """按知识库、文档、小标题三级与题型、关键词、关联状态与归档范围筛选题目。
-
-    排序固定按题目序号（id），方向由 query.order 决定：序号单调唯一，翻页与
-    上一题 / 下一题的顺序都随之稳定，不受改题时间影响。
-    """
-    statement = select(Question, Category.name).outerjoin(Category, Question.category_id == Category.id)
+def _list_conditions(query: QuestionFilterRequest) -> list:
+    """把筛选条件收成一组 WHERE 表达式，计数与取页共用，避免两处各写一遍走偏。"""
+    conditions: list = []
     if query.category_id is not None:
-        statement = statement.where(Question.category_id == query.category_id)
+        conditions.append(Question.category_id == query.category_id)
     if query.type is not None:
-        statement = statement.where(Question.type == query.type)
+        conditions.append(Question.type == query.type)
     keyword = query.keyword.strip()
     if keyword:
         pattern = f"%{keyword}%"
-        statement = statement.where(Question.stem.like(pattern) | Question.analysis.like(pattern))
+        conditions.append(Question.stem.like(pattern) | Question.analysis.like(pattern))
     if query.document_id is not None:
-        condition = [QuestionLink.document_id == query.document_id]
+        scope = [QuestionLink.document_id == query.document_id]
         if query.section_anchor is not None:
-            condition.append(QuestionLink.section_anchor == query.section_anchor)
-        subquery = select(QuestionLink.question_id).where(*condition)
-        statement = statement.where(Question.id.in_(subquery))
-    statement = statement.where(
+            scope.append(QuestionLink.section_anchor == query.section_anchor)
+        conditions.append(Question.id.in_(select(QuestionLink.question_id).where(*scope)))
+    conditions.append(
         Question.archived_at.is_not(None) if query.archived else Question.archived_at.is_(None)
     )
     if query.linked == "linked":
-        statement = statement.where(exists().where(QuestionLink.question_id == Question.id))
+        conditions.append(exists().where(QuestionLink.question_id == Question.id))
     elif query.linked == "unlinked":
-        statement = statement.where(~exists().where(QuestionLink.question_id == Question.id))
+        conditions.append(~exists().where(QuestionLink.question_id == Question.id))
+    return conditions
 
+
+def list_questions(
+    session: Session, query: QuestionFilterRequest
+) -> tuple[list[QuestionSummary], int]:
+    """按三级筛选取一页题目，返回 (当前页条目, 命中总数)。
+
+    排序固定按题目序号（id），方向由 query.order 决定：序号单调唯一，翻页与
+    上一题 / 下一题的顺序都随之稳定，不受改题时间影响。总数与取页同源于
+    `_list_conditions`，页码越界时返回空页，由调用方夹到有效范围。
+    """
+    conditions = _list_conditions(query)
+    total = session.scalar(select(func.count(Question.id)).where(*conditions)) or 0
+    offset = (query.page - 1) * query.page_size
     rows = session.execute(
-        statement.order_by(Question.id.asc() if query.order == "asc" else Question.id.desc())
+        select(Question, Category.name)
+        .outerjoin(Category, Question.category_id == Category.id)
+        .where(*conditions)
+        .order_by(Question.id.asc() if query.order == "asc" else Question.id.desc())
+        .offset(offset)
+        .limit(query.page_size)
     ).all()
     links = _link_rows(session, [question.id for question, _ in rows])
-    return [_to_summary(question, name, links.get(question.id, [])) for question, name in rows]
+    items = [_to_summary(question, name, links.get(question.id, [])) for question, name in rows]
+    return items, total
 
 
 def get_question(session: Session, question_id: int) -> Question:
@@ -320,6 +335,21 @@ def delete_question(session: Session, question_id: int) -> None:
             raise NotFoundError("题目不存在")
         session.execute(delete(QuestionLink).where(QuestionLink.question_id == question_id))
         session.delete(question)
+
+
+def purge_archived(session: Session) -> int:
+    """一次删除全部归档待删除的题目及其关联，返回删除条数。
+
+    列表分页后前端只持有当前页，「全部清理」不能逐条按本地列表删，否则只会删掉
+    眼前这一页；这里在单事务内按归档条件整体删除，语义与用户确认文案一致。
+    """
+    with session.begin():
+        ids = list(session.scalars(select(Question.id).where(Question.archived_at.is_not(None))))
+        if not ids:
+            return 0
+        session.execute(delete(QuestionLink).where(QuestionLink.question_id.in_(ids)))
+        session.execute(delete(Question).where(Question.id.in_(ids)))
+    return len(ids)
 
 
 def linked_question_ids(session: Session, document_ids: list[int]) -> list[int]:

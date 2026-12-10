@@ -1,4 +1,4 @@
-/** 题库视图状态：三级筛选（知识库 / 文档 / 小标题）、归档范围与入口计数、题目列表、当前题详情与重要性调整。 */
+/** 题库视图状态：三级筛选（知识库 / 文档 / 小标题）、归档范围与入口计数、分页列表、当前题详情与重要性调整。 */
 import { reactive, ref } from 'vue'
 import { fetchCategories, fetchDocument, fetchDocuments } from '../api/workspace'
 import {
@@ -7,13 +7,17 @@ import {
   deleteQuestion,
   fetchQuestion,
   fetchQuestions,
+  purgeArchived,
   updateQuestion,
 } from '../api/questions'
-import type { QuestionPayload, QuestionUpdatePayload } from '../api/questions'
+import type { QuestionListQuery, QuestionPayload, QuestionUpdatePayload } from '../api/questions'
 import type { Category, DocumentSummary, Heading, QuestionDetail, QuestionSummary, QuestionType } from '../api/types'
 import { messageOf } from '../api/client'
 
 export type LinkedFilter = 'all' | 'linked' | 'unlinked'
+
+/** 每页题数：左栏一屏约 5–6 张卡片，50 条需滚 3–4 屏；上限由服务端限制为 200。 */
+export const PAGE_SIZE = 50
 
 export function useQuestionBank() {
   const categories = ref<Category[]>([])
@@ -25,6 +29,9 @@ export function useQuestionBank() {
   const error = ref<string | null>(null)
   /** 归档待删除的题量：正常态下也要在入口显示，避免只有切进去才知道有残留。 */
   const archiveCount = ref(0)
+  /** 当前页码（从 1 起）与命中总数：总数参与页数、「第 x / y 题」与跨页判断。 */
+  const page = ref(1)
+  const total = ref(0)
 
   /** 三级筛选、题型与关键词。null 表示「全部」，不参与查询条件；archived 与正常题目互斥。 */
   const filter = reactive({
@@ -77,34 +84,86 @@ export function useQuestionBank() {
     }
   }
 
-  async function load(): Promise<void> {
+  /** 当前筛选条件（不含分页），列表请求与归档计数共用，避免两处参数各写一遍。 */
+  function listQuery(): QuestionListQuery {
+    return {
+      categoryId: filter.categoryId,
+      documentId: filter.documentId,
+      sectionAnchor: filter.sectionAnchor,
+      type: filter.type,
+      keyword: filter.keyword,
+      linked: filter.linked,
+      archived: filter.archived,
+      order: filter.order,
+    }
+  }
+
+  /** 总页数：题量为 0 时仍给 1，页码读数为「第 1 / 1 页」而不是「第 0 页」。 */
+  function pageCount(count = total.value): number {
+    return Math.max(1, Math.ceil(count / PAGE_SIZE))
+  }
+
+  /**
+   * 取当前页。`pick` 决定当前题不在本页时落到哪条（默认首条，反向翻页用末条）。
+   * 删题或筛选后总数变小可能让页码越界，此时夹到末页重取一次，不把空页留在界面上。
+   */
+  async function load(options: { pick?: 'first' | 'last' } = {}): Promise<void> {
     const seq = ++listSeq
     loading.value = true
     error.value = null
     try {
-      const rows = await fetchQuestions({
-        categoryId: filter.categoryId,
-        documentId: filter.documentId,
-        sectionAnchor: filter.sectionAnchor,
-        type: filter.type,
-        keyword: filter.keyword,
-        linked: filter.linked,
-        archived: filter.archived,
-        order: filter.order,
-      })
+      let result = await fetchQuestions({ ...listQuery(), page: page.value, pageSize: PAGE_SIZE })
       if (seq !== listSeq) return
-      questions.value = rows
-      // 归档态下列表本身就是全量归档题，计数与列表同源，不再多发一次请求。
-      if (filter.archived) archiveCount.value = rows.length
-      // 当前题被筛掉或尚未选定时，落到首条，避免右侧停留在已不可见的题目上。
+      const maxPage = pageCount(result.total)
+      if (page.value > maxPage) {
+        page.value = maxPage
+        result = await fetchQuestions({ ...listQuery(), page: page.value, pageSize: PAGE_SIZE })
+        if (seq !== listSeq) return
+      }
+      questions.value = result.items
+      total.value = result.total
+      // 归档态下列表本身就是全部归档题，计数与列表同源，不再多发一次请求。
+      if (filter.archived) archiveCount.value = result.total
+      // 当前题被筛掉、已不在本页或尚未选定时落到该页首条（反向翻页落末条）。
+      const rows = questions.value
       const stillVisible = rows.some((item) => item.id === current.value?.id)
-      if (!stillVisible) await select(rows[0]?.id ?? null)
+      if (!stillVisible) {
+        const target = options.pick === 'last' ? rows[rows.length - 1] : rows[0]
+        await select(target?.id ?? null)
+      }
     } catch (cause) {
       if (seq !== listSeq) return
       error.value = messageOf(cause, '题目加载失败')
     } finally {
       if (seq === listSeq) loading.value = false
     }
+  }
+
+  /** 跳到指定页；越界夹到 1..总页数，翻页后当前题不在新页即落到页首。 */
+  async function goPage(target: number): Promise<void> {
+    const next = Math.min(Math.max(1, Math.trunc(target)), pageCount())
+    if (next === page.value) return
+    page.value = next
+    await load()
+  }
+
+  /**
+   * 上一题 / 下一题：页内移动，走到页边界时自动翻到相邻页并选中该页首条（上一题取末条）。
+   * 到绝对首页 / 末页即止，不再绕回另一端——绕回会在长题库里凭空跳几千条。
+   */
+  async function step(delta: 1 | -1): Promise<void> {
+    const rows = questions.value
+    if (!rows.length) return
+    const index = rows.findIndex((item) => item.id === current.value?.id)
+    const nextIndex = (index < 0 ? 0 : index) + delta
+    if (nextIndex >= 0 && nextIndex < rows.length) {
+      await select(rows[nextIndex].id)
+      return
+    }
+    const target = page.value + delta
+    if (target < 1 || target > pageCount()) return
+    page.value = target
+    await load({ pick: delta > 0 ? 'first' : 'last' })
   }
 
   /** 读取题目详情；force 为真时忽略「已是当前题」的短路，保存后必须用它拿到新的关联与正文。 */
@@ -127,6 +186,7 @@ export function useQuestionBank() {
     filter.documentId = null
     filter.sectionAnchor = null
     headings.value = []
+    page.value = 1
     await loadDocuments()
     await load()
   }
@@ -135,28 +195,31 @@ export function useQuestionBank() {
   async function pickDocument(id: number | null): Promise<void> {
     filter.documentId = id
     filter.sectionAnchor = null
+    page.value = 1
     await loadHeadings()
     await load()
   }
 
   async function pickSection(anchor: string | null): Promise<void> {
     filter.sectionAnchor = anchor
+    page.value = 1
     await load()
   }
 
   /** 切换「归档待删除」范围：与正常题目互斥，切回时恢复普通列表。 */
   async function setArchived(archived: boolean): Promise<void> {
     filter.archived = archived
+    page.value = 1
     await load()
     // 归档态的计数由 load 内同步；切回正常态要重新取一次，否则入口一直显示旧数量。
     if (!archived) await refreshArchiveCount()
   }
 
-  /** 归档计数独立于当前列表：正常态下也能在入口看到待清理数量。 */
+  /** 归档计数独立于当前列表：正常态下也能在入口看到待清理数量，只取总数不取条目。 */
   async function refreshArchiveCount(): Promise<void> {
     try {
-      const rows = await fetchQuestions({ archived: true })
-      archiveCount.value = rows.length
+      const result = await fetchQuestions({ archived: true, pageSize: 1 })
+      archiveCount.value = result.total
     } catch {
       // 计数只是提示，失败不打断主流程
     }
@@ -164,28 +227,35 @@ export function useQuestionBank() {
 
   async function setType(type: QuestionType | null): Promise<void> {
     filter.type = type
+    page.value = 1
     await load()
   }
 
   async function setKeyword(keyword: string): Promise<void> {
     filter.keyword = keyword
+    page.value = 1
     await load()
   }
 
-  /** 切换题目序号的排序方向：重拉列表，上一题 / 下一题随之按新顺序走。 */
+  /** 切换题目序号的排序方向：重拉列表并回到第 1 页，上一题 / 下一题随之按新顺序走。 */
   async function setOrder(order: 'asc' | 'desc'): Promise<void> {
     if (filter.order === order) return
     filter.order = order
+    page.value = 1
     await load()
   }
 
-  /** 保存新题或改题；成功后重拉列表并强制刷新当前题详情。 */
+  /** 保存新题或改题；成功后重拉列表并强制刷新当前题详情。
+   *  新建要落到该题所在页：desc 新题在末页之后的首位即第 1 页，asc 在末页；改题不动页码。 */
   async function save(payload: QuestionPayload, id?: number): Promise<boolean> {
     error.value = null
     try {
       const saved = id === undefined
         ? await createQuestion(payload)
         : await updateQuestion({ ...payload, id } as QuestionUpdatePayload)
+      if (id === undefined) {
+        page.value = filter.order === 'desc' ? 1 : pageCount(total.value + 1)
+      }
       await load()
       // 当前题可能仍是同一 id：必须强制重取，否则关联与正文停留在编辑前的详情
       await select(saved.id, true)
@@ -227,24 +297,17 @@ export function useQuestionBank() {
     }
   }
 
-  /** 批量清理归档题：串行删除后统一重拉，避免逐条刷新列表；返回实际删除条数。 */
+  /** 批量清理归档题：交给服务端一次删除全部归档题，返回实际删除条数。 */
   async function removeArchived(): Promise<number> {
-    const targets = questions.value.filter((item) => item.archived_at !== null).map((item) => item.id)
-    if (!targets.length) return 0
     error.value = null
-    let removed = 0
-    for (const id of targets) {
-      try {
-        await deleteQuestion(id)
-        if (current.value?.id === id) current.value = null
-        removed += 1
-      } catch (cause) {
-        error.value = messageOf(cause, '删除失败')
-        break
-      }
+    try {
+      const { removed } = await purgeArchived()
+      await load()
+      return removed
+    } catch (cause) {
+      error.value = messageOf(cause, '删除失败')
+      return 0
     }
-    await load()
-    return removed
   }
 
   return {
@@ -256,11 +319,15 @@ export function useQuestionBank() {
     loading,
     error,
     archiveCount,
+    page,
+    total,
     filter,
     loadCategories,
     loadDocuments,
     loadHeadings,
     load,
+    goPage,
+    step,
     select,
     pickCategory,
     pickDocument,

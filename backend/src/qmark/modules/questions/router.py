@@ -1,4 +1,4 @@
-"""题库接口：列表、详情、增删改与重要性调整；全部 POST，与既有模块一致。"""
+"""题库接口：列表（分页）、详情、增删改、重要性调整与归档批量清理；全部 POST，与既有模块一致。"""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -11,6 +11,7 @@ from qmark.modules.questions.schemas import (
     QuestionFilterRequest,
     QuestionIdRequest,
     QuestionImportanceRequest,
+    QuestionPage,
     QuestionUpdateRequest,
 )
 
@@ -21,9 +22,10 @@ router = APIRouter(prefix="/questions", tags=["questions"])
 def list_questions(
     payload: QuestionFilterRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """按知识库、文档、小标题与题型筛选；响应不含答案与解析。"""
-    questions = service.list_questions(session, payload)
-    return success([item.model_dump() for item in questions])
+    """按知识库、文档、小标题与题型筛选并分页；响应不含答案与解析，`total` 为命中总数。"""
+    items, total = service.list_questions(session, payload)
+    page = QuestionPage(items=items, total=total, page=payload.page, page_size=payload.page_size)
+    return success(page.model_dump())
 
 
 @router.post("/detail", summary="题目详情")
@@ -65,3 +67,10 @@ def delete_question(payload: QuestionIdRequest, session: Session = Depends(get_d
     """物理删除题目及其关联，不可恢复。"""
     service.delete_question(session, payload.id)
     return success()
+
+
+@router.post("/purge-archived", summary="清空归档待删除题目")
+def purge_archived(session: Session = Depends(get_db)) -> dict[str, object]:
+    """一次删除全部归档题及其关联；列表分页后前端拿不到全量，批量清理必须由服务端完成。"""
+    removed = service.purge_archived(session)
+    return success({"removed": removed})

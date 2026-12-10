@@ -1,7 +1,7 @@
 <!-- 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；点条目就地打开预览弹窗，右上角 ↗ 另开标签页去题库作答；建题时带上文档与小标题。 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { fetchQuestions } from '../api/questions'
+import { fetchAllQuestions } from '../api/questions'
 import type { QuestionSummary } from '../api/types'
 import { messageOf } from '../api/client'
 import { relativeTime } from '../utils/format'
@@ -57,7 +57,8 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = null
   try {
-    questions.value = await fetchQuestions({ documentId: props.documentId })
+    // 阅读侧按单篇文档取题，仍在本地按「本篇 / 本小节」切换，故逐页取满而不再分页展示
+    questions.value = await fetchAllQuestions({ documentId: props.documentId })
   } catch (cause) {
     error.value = messageOf(cause, '题目加载失败')
   } finally {
