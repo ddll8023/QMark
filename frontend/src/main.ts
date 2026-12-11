@@ -18,3 +18,20 @@ app.config.errorHandler = (error, _instance, info) => {
 }
 
 app.mount('#app')
+
+/**
+ * 代码复制走一次全局委托：代码卡片由 Markdown 渲染器直出在 v-html 里，
+ * 逐处绑定事件必漏，且卡片结构变了就要跟着改。
+ */
+document.addEventListener('click', (event) => {
+  const target = event.target as HTMLElement | null
+  const button = target?.closest<HTMLButtonElement>('.qm-code-copy')
+  if (!button) return
+  const code = button.closest('.qm-code-card')?.querySelector('code')
+  if (!code) return
+  navigator.clipboard?.writeText(code.textContent ?? '').catch(() => undefined)
+  button.textContent = '已复制'
+  window.setTimeout(() => {
+    button.textContent = '复制'
+  }, 1400)
+})

@@ -15,7 +15,7 @@ import {
 } from '@codemirror/view'
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import katex from 'katex'
-import { createMarkdown, renderMarkdown } from '../utils/markdown'
+import { createMarkdown, renderCodeCard, renderMarkdown } from '../utils/markdown'
 import type { Heading } from '../api/types'
 
 export type EditorMode = 'live' | 'source' | 'read'
@@ -108,39 +108,11 @@ class BulletWidget extends WidgetType {
   }
 }
 
-/** 构造代码块卡片（语言头 + 一键复制 + pre/code），供纯净阅读与实时预览块级渲染复用。 */
-function buildCodeCard(lang: string, codeText: string, existingPre?: HTMLElement): HTMLElement {
-  const card = document.createElement('div')
-  card.className = 'qm-code-card'
-  const head = document.createElement('div')
-  head.className = 'qm-code-head'
-  const label = document.createElement('span')
-  label.textContent = lang || 'code'
-  const copy = document.createElement('button')
-  copy.type = 'button'
-  copy.className = 'qm-code-copy'
-  copy.textContent = '复制'
-  copy.addEventListener('click', (event) => {
-    event.stopPropagation()
-    navigator.clipboard?.writeText(codeText).catch(() => undefined)
-    copy.textContent = '已复制'
-    window.setTimeout(() => {
-      copy.textContent = '复制'
-    }, 1400)
-  })
-  head.append(label, copy)
-
-  if (existingPre) {
-    existingPre.replaceWith(card)
-    card.append(head, existingPre)
-  } else {
-    const pre = document.createElement('pre')
-    const code = document.createElement('code')
-    code.textContent = codeText
-    pre.appendChild(code)
-    card.append(head, pre)
-  }
-  return card
+/** 构造代码块卡片：结构与纯 Markdown 渲染同源，复制由全局委托处理。 */
+function buildCodeCard(lang: string, codeText: string): HTMLElement {
+  const host = document.createElement('div')
+  host.innerHTML = renderCodeCard(lang, codeText)
+  return host.firstElementChild as HTMLElement
 }
 
 /** 点击非聚焦预览块时将光标移入源码起始位置以展开编辑。 */
@@ -924,7 +896,7 @@ function sourceHeadingIndex(anchor: string, source: string, lines: number[]): nu
   return position < lines.length ? position : -1
 }
 
-/** 渲染纯净阅读 HTML，并为代码块注入语言头与复制按钮。 */
+/** 渲染纯净阅读 HTML；代码卡片与表格容器已由 Markdown 渲染器产出，这里只补大纲锚点。 */
 function renderReadHtml(): void {
   if (props.mode !== 'read') return
   const source = (props.modelValue || '').replace(/^[ \t]*<!--\s*qmark-anchor:[^>]*-->[ \t]*$/gm, '')
@@ -936,14 +908,6 @@ function renderReadHtml(): void {
     props.headings.forEach((heading, index) => {
       const element = titles[index] as HTMLElement | undefined
       if (element) element.id = heading.anchor
-    })
-    // 为代码块包装头部栏与复制按钮
-    root.querySelectorAll('pre').forEach((pre) => {
-      if (pre.parentElement?.classList.contains('qm-code-card')) return
-      const code = pre.querySelector('code')
-      const langClass = [...(code?.classList ?? [])].find((c) => c.startsWith('language-'))
-      const lang = langClass ? langClass.replace('language-', '') : 'code'
-      buildCodeCard(lang, code?.textContent ?? '', pre)
     })
   })
 }

@@ -35,7 +35,15 @@
   --accent-soft: rgba(0, 113, 227, 0.1);
   --active-line-bg: rgba(0, 113, 227, 0.045);
   --code-bg: #f4f5f8;
-  --code-head: #eceef2;
+  /* 语法着色：仅在代码块内使用，不参与界面语义色；深色由 html[data-theme] 覆盖 */
+  --tk-key: #9b2393;
+  --tk-str: #c41a16;
+  --tk-com: #8a8a8f;
+  --tk-num: #1c00cf;
+  --tk-fn: #3e8087;
+  --tk-attr: #0f68a0;
+  /* 宽表格右缘渐隐：提示还能横向滚动。深色底上浅色阴影不可见，暗色改为加重压边 */
+  --table-fade: rgba(0, 0, 0, 0.16);
   --chip: #ececee;
   --danger: #d70015;
   /* 判对用的语义色：既有令牌只有 danger，做题反馈需要成对的正误两档 */
@@ -73,7 +81,13 @@ html[data-theme="dark"] {
   --accent-soft: rgba(10, 132, 255, 0.16);
   --active-line-bg: rgba(10, 132, 255, 0.08);
   --code-bg: #161618;
-  --code-head: #232326;
+  --tk-key: #fc5fa3;
+  --tk-str: #fc6a5d;
+  --tk-com: #7f8c98;
+  --tk-num: #d0bf69;
+  --tk-fn: #67b7a4;
+  --tk-attr: #41a1c0;
+  --table-fade: rgba(0, 0, 0, 0.85);
   --chip: #3a3a3c;
   --danger: #ff453a;
   --ok: #32d74b;
@@ -560,37 +574,81 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 }
 .qm-preview blockquote p, .qm-cm-block-widget blockquote p { margin: 4px 0; }
 .qm-preview hr, .qm-cm-block-widget hr { border: 0; height: 1px; background: var(--line-strong); margin: 24px 0; }
-.qm-preview code, .qm-cm-block-widget code {
-  font-family: var(--mono); background: var(--code-bg); border: 1px solid var(--line);
-  padding: 1px 5px; border-radius: var(--radius-sm); font-size: 0.87em; color: var(--accent);
+/* 行内代码：正文、实时预览与题目四处共用一套，去掉蓝色以免与链接混淆 */
+:is(.qm-preview, .qm-cm-block-widget, .qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body)
+  :not(pre) > code {
+  font-family: var(--mono); font-size: 0.87em; font-weight: 500;
+  background: var(--chip); border: 1px solid transparent;
+  padding: 1.5px 5.5px; border-radius: var(--radius-sm); color: var(--text);
 }
+/* 代码卡片：语言头只做定位不铺底色，复制按钮悬停出现；无 hover 设备常显 */
 .qm-code-card {
-  margin: 14px 0; border-radius: var(--radius-md); overflow: hidden;
+  margin: 16px 0; border-radius: var(--radius-md); overflow: hidden;
   border: 1px solid var(--line-strong); background: var(--code-bg);
+  box-shadow: var(--shadow-btn);
 }
 .qm-code-head {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 5px 12px; background: var(--code-head); border-bottom: 1px solid var(--line);
-  font-family: var(--mono); font-size: 11px; color: var(--text-3);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 7px 14px; border-bottom: 1px dashed var(--line-strong);
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-3);
 }
+.qm-code-lang { display: inline-flex; align-items: center; gap: 6px; }
+.qm-code-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); opacity: 0.5; }
 .qm-code-copy {
-  border: 0; padding: 2px 7px; border-radius: 4px;
-  font-family: var(--font); font-size: 11px; color: var(--text-2); cursor: pointer;
+  border: 0; padding: 2px 7px; border-radius: 4px; background: transparent;
+  font-family: var(--font); font-size: 11px; letter-spacing: 0; text-transform: none;
+  color: var(--text-3); cursor: pointer; opacity: 0;
+  transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
+.qm-code-card:hover .qm-code-copy,
+.qm-code-copy:focus-visible { opacity: 1; }
 .qm-code-copy:hover { background: var(--chip); color: var(--text); }
-.qm-preview pre, .qm-cm-block-widget pre { background: var(--code-bg); padding: 14px 16px; margin: 0; overflow-x: auto; line-height: 1.65; }
-.qm-preview pre code, .qm-cm-block-widget pre code { background: transparent; border: 0; padding: 0; color: var(--text); }
-.qm-preview table, .qm-cm-block-widget table {
-  display: block; max-width: 100%; width: max-content; min-width: 100%; overflow-x: auto;
-  border-collapse: separate; border-spacing: 0; margin: 16px 0;
-  font-size: 0.92em; border: 1px solid var(--line-strong); border-radius: var(--radius-md);
-  font-variant-numeric: tabular-nums;
+@media (hover: none) { .qm-code-copy { opacity: 1; } }
+.qm-code-card pre {
+  margin: 0; padding: 12px 16px 14px; overflow-x: auto; background: transparent;
+  font-family: var(--mono); font-size: 12.5px; line-height: 1.72; color: var(--text);
 }
-.qm-preview th, .qm-preview td,
-.qm-cm-block-widget th, .qm-cm-block-widget td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--line); }
-.qm-preview th, .qm-cm-block-widget th { background: var(--surface-2); font-weight: 650; color: var(--text); }
-.qm-preview tbody tr:hover td, .qm-cm-block-widget tbody tr:hover td { background: var(--surface-2); }
-.qm-preview tr:last-child td, .qm-cm-block-widget tr:last-child td { border-bottom: 0; }
+.qm-code-card pre code {
+  display: block; background: transparent; border: 0; padding: 0;
+  color: inherit; font: inherit; white-space: normal;
+}
+/* 行号由 data-n 生成：不进选区，复制仍得到纯源码；宽度按四位行号留量 */
+.qm-line { display: block; white-space: pre; min-height: 1.72em; }
+.qm-line::before {
+  content: attr(data-n); display: inline-block; width: 2.6em; margin-right: 12px;
+  text-align: right; color: var(--text-3); opacity: 0.6;
+  font-variant-numeric: tabular-nums; user-select: none;
+}
+/* 无语言标记的纯文本块不给行号：这类块多是日志片段或示意，编号只会增加噪音 */
+.qm-code-card[data-lang="code"] .qm-line::before { display: none; }
+.tk-key { color: var(--tk-key); font-weight: 600; }
+.tk-str { color: var(--tk-str); }
+.tk-com { color: var(--tk-com); font-style: italic; }
+.tk-num { color: var(--tk-num); }
+.tk-fn { color: var(--tk-fn); }
+.tk-attr { color: var(--tk-attr); }
+.qm-qb-option-body .qm-code-card { margin: 8px 0; }
+/* 表格容器承担圆角与横向滚动：滚动发生在包裹层，表头底色与斑马纹才不会被裁断 */
+.qm-table-wrap {
+  margin: 16px 0; max-width: 100%; overflow-x: auto;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: inset -16px 0 16px -16px var(--table-fade);
+}
+.qm-table-wrap table {
+  width: 100%; min-width: max-content; margin: 0;
+  border-collapse: collapse; font-size: 0.92em; font-variant-numeric: tabular-nums;
+}
+.qm-table-wrap th, .qm-table-wrap td {
+  padding: 8px 12px; text-align: left; vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.qm-table-wrap th { background: var(--surface-2); font-weight: 650; color: var(--text); }
+.qm-table-wrap tbody tr:nth-child(even) td { background: var(--surface-2); }
+.qm-table-wrap tbody tr:hover td { background: var(--chip); }
+.qm-table-wrap tr:last-child td { border-bottom: 0; }
+.qm-table-wrap code { white-space: nowrap; }
 .qm-preview .katex-display, .qm-cm-block-widget .katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; }
 /* 图片按固有尺寸会撑破正文列，横向溢出被画布裁掉，需显式收进列宽。 */
 .qm-preview img, .qm-cm-block-widget img {
@@ -1199,16 +1257,51 @@ select.qm-input { cursor: pointer; }
 .qm-pager-icon { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .qm-pager-readout { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.qm-qb-reader { grid-area: reader; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
-/* 阅读列：题头、正文、底栏的内容统一收进 760 版心并居中，操作不再跨整屏分布 */
+.qm-qb-reader { position: relative; grid-area: reader; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+/* 阅读列：正文与底栏统一收进 760 版心并居中 */
 .qm-qb-col { width: min(760px, 100%); margin: 0 auto; }
-.qm-qb-reader-head { flex: none; padding: 10px 24px 9px; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--text-3); }
-.qm-qb-head-main { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .qm-qb-back { display: none; }
-.qm-qb-meta-item { display: inline-flex; align-items: center; min-width: 0; }
-/* 重要性步进器：题头里的低权重控件，沿用次级色与发丝线，不与题型徽章争注意力 */
+/* 序号与题型紧贴题干：阅读动线从题号开始，不再用一整条题头承载元信息 */
+.qm-qb-tagline {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  margin: 0 0 8px; padding-right: 168px;
+}
+.qm-qb-tagline-cat {
+  min-width: 0; font-size: 11px; color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* 悬浮簇：分类之外的全部题头信息收在这里。不悬停时压到 35%，不抢正文注意力；
+   命中区仍是完整控件尺寸，悬停或键盘聚焦即恢复实色。右缘对齐 760 版心，宽屏不飘到面板边上 */
+.qm-qb-fab {
+  position: absolute; top: 10px; right: max(12px, calc((100% - 760px) / 2)); z-index: 6;
+  display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-pill);
+  background: var(--glass-bg); backdrop-filter: blur(16px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  box-shadow: var(--shadow-btn); opacity: 0.35;
+  transition: opacity var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.qm-qb-fab:hover,
+.qm-qb-fab:focus-within { opacity: 1; box-shadow: var(--float-shadow); }
+/* 触屏没有 hover，半透明会变成常驻低可见度，这里直接给实色 */
+@media (hover: none) {
+  .qm-qb-fab { opacity: 1; }
+}
+.qm-qb-fab.is-readonly { opacity: 1; padding: 0 10px; gap: 3px; font-size: 11px; color: var(--text-2); }
+.qm-qb-fab .qm-mini { height: 20px; padding: 0 6px; font-size: 11px; }
+.qm-qb-fab .qm-qb-importance { height: 20px; padding: 0 2px; gap: 0; border: 0; background: transparent; }
+.qm-qb-fab .qm-qb-importance-value { min-width: 14px; font-size: 11px; }
+.qm-qb-fab .qm-qb-step { width: 16px; height: 16px; }
+.qm-qb-fab-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+  height: 20px; padding: 0 5px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text-2); font-size: 11px;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.qm-qb-fab-link:hover { background: var(--chip); color: var(--text); }
+.qm-qb-fab-count { font-variant-numeric: tabular-nums; }
+/* 重要性步进器：低权重控件，沿用次级色与发丝线，不与题型徽章争注意力 */
 .qm-qb-importance { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px 0 8px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-2); }
-.qm-qb-importance-label { font-size: 11px; color: var(--text-3); }
 .qm-qb-importance-value { min-width: 18px; text-align: center; font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .qm-qb-step {
   width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
@@ -1217,26 +1310,12 @@ select.qm-input { cursor: pointer; }
 }
 .qm-qb-step:hover { background: var(--chip); color: var(--text); }
 .qm-qb-step:active { transform: scale(0.94); }
-.qm-qb-actions { display: flex; align-items: center; gap: 2px; flex: none; }
-/* 关联位置独立一行：长路径不与「编辑 / 删除」争行，chips 可换行 */
-.qm-qb-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
-.qm-qb-links-label { flex: none; font-size: 11px; color: var(--text-3); }
-.qm-qb-link {
-  display: inline-flex; align-items: center; gap: 5px; max-width: 280px; height: 24px;
-  padding: 0 8px; border: 1px solid var(--line); border-radius: 6px;
-  background: var(--surface-2); color: var(--text-2); font-size: 11.5px;
-  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease),
-    color var(--dur) var(--ease), transform var(--dur) var(--ease);
-}
-.qm-qb-link:hover:not(:disabled) { border-color: var(--line-strong); background: var(--surface); color: var(--text); }
-.qm-qb-link:disabled { color: var(--text-3); text-decoration: line-through; cursor: default; }
 .qm-qb-link-icon {
   flex: none; width: 11px; height: 11px; opacity: 0.75;
   fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
 }
-.qm-qb-link-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qm-qb-spacer { flex: 1; }
-.qm-qb-reader-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 26px 24px 8px; }
+.qm-qb-reader-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 24px 8px; }
 .qm-qb-archived-note { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-4); padding: 8px 12px; border-radius: var(--radius); background: rgba(215, 0, 21, 0.06); color: var(--danger); font-size: 12px; line-height: 1.6; }
 
 .qm-qb-archived-note .qm-mini { flex: none; }
@@ -1272,11 +1351,22 @@ select.qm-input { cursor: pointer; }
 .qm-qb-analysis { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--surface-2); font-size: 12.5px; line-height: 1.72; color: var(--text-2); }
 .qm-qb-analysis p { margin: 0 0 8px; }
 .qm-qb-analysis p:last-child { margin: 0; }
+/* 题目区沿用正文的元素排版：此前题库只定了字号，链接、引用、分割线与列表都退回浏览器默认值 */
+:is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) a { color: var(--accent); text-decoration: none; font-weight: 500; }
+:is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) a:hover { text-decoration: underline; text-underline-offset: 2px; }
+:is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) blockquote {
+  margin: 12px 0; padding: 8px 12px; border-left: 3px solid var(--accent);
+  background: var(--accent-soft); border-radius: 0 var(--radius) var(--radius) 0;
+}
+:is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) blockquote p { margin: 4px 0; }
+:is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) hr { border: 0; height: 1px; background: var(--line-strong); margin: 20px 0; }
+:is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) ul,
+:is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) ol { margin: 8px 0; padding-left: 22px; }
+:is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) li { margin: 4px 0; }
+:is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) li::marker { color: var(--accent); }
 /* 阅读区只纵向滚动（`.qm-qb-reader-body` 为 overflow-y:auto + overflow-x:hidden），宽内容改由各自块承担
-   横向滚动：代码块、表格、独立公式与内联 SVG 都不再把整个作答区拖成可横移的画布。缺了这一层，收紧外层
-   后会变成静默裁切。 */
-.qm-qb-stem pre, .qm-qb-prose pre, .qm-qb-analysis pre, .qm-qb-option-body pre { max-width: 100%; overflow-x: auto; }
-.qm-qb-stem table, .qm-qb-prose table, .qm-qb-analysis table, .qm-qb-option-body table { display: block; max-width: 100%; overflow-x: auto; }
+   横向滚动：代码走 .qm-code-card、表格走 .qm-table-wrap、公式与内联 SVG 各自横滚，都不再把整个作答区
+   拖成可横移的画布。表格不再用 display:block 兜底——那会让包裹层里的表格失去表格布局。 */
 .qm-qb-stem .katex-display, .qm-qb-prose .katex-display, .qm-qb-analysis .katex-display, .qm-qb-option-body .katex-display { overflow-x: auto; overflow-y: hidden; }
 /* 题目区图片与安全内联 SVG 自适应约束，避免大图撑破阅读列或选项框 */
 .qm-qb-stem img,
@@ -1317,13 +1407,8 @@ select.qm-input { cursor: pointer; }
 .qm-qb-item-state.ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
 .qm-qb-item-state.no { border-color: var(--danger); background: rgba(215, 0, 21, 0.07); color: var(--danger); }
 .qm-qb-item-state.done { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
-/* 本轮题头的只读权重：加权在抽题时已定，作答中只展示不改 */
-.qm-qb-weight {
-  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
-  border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-2);
-  font-size: 11px; color: var(--text-2);
-}
-.qm-qb-weight b { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* 本轮态的只读权重：加权在抽题时已定，作答中只展示不改，挂在悬浮簇里 */
+.qm-qb-fab.is-readonly b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .qm-qb-weight-sep { color: var(--text-3); }
 /* 结算：内联在作答区，列宽与题卡一致，按钮只留「再出一轮 / 回到题库」 */
 .qm-qb-summary { padding-top: var(--space-5); }
@@ -1499,7 +1584,7 @@ select.qm-input { cursor: pointer; }
   .qm-brand-name { display: none; }
 }
 @media (max-width: 760px) {
-  .qm-qb-reader-body { padding: var(--space-5) var(--space-4) var(--space-2); }
+  .qm-qb-reader-body { padding: 10px var(--space-4) var(--space-2); }
   .qm-qdialog .qm-qrow,
   .qm-qdialog .qm-qrow-3 { grid-template-columns: 1fr; }
 }
@@ -1636,9 +1721,10 @@ html[data-theme="dark"] .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); 
   .qm-pager-step { width: 32px; height: 32px; }
   /* 题干是窄屏唯一可扫读的内容，字号提到正文档、行数放到 3 行 */
   .qm-qb-item-stem { font-size: 13.5px; line-height: 1.55; -webkit-line-clamp: 3; }
-  .qm-qb-reader-head { padding: 10px var(--space-4) 9px; }
-  /* 窄屏题头放不下「重要性」三字：按钮的 aria-label 已说明含义，只留数值与 ± */
-  .qm-qb-importance-label { display: none; }
+  /* 窄屏：标签行右侧给悬浮簇让位；触屏没有 hover，常驻实色并抬到 32px 热区 */
+  .qm-qb-tagline { padding-right: 120px; gap: 6px; }
+  .qm-qb-fab { top: 6px; right: 8px; height: 32px; opacity: 1; }
+  .qm-qb-fab .qm-mini { height: 24px; padding: 0 7px; font-size: 11.5px; }
   .qm-qb-reader-foot { padding: 9px var(--space-4) calc(9px + env(safe-area-inset-bottom)); }
   .qm-qb-reader-foot .qm-btn { min-height: 40px; }
   .qm-qb-reader-foot .qm-btn.is-icon { width: 40px; min-width: 40px; }

@@ -60,7 +60,8 @@
 | `frontend/src/components/QmPagination.vue` | 分页条：上/下页 + 「第 x / y 页」读数，`nav aria-label="分页"`、读数 `aria-live="polite"`、端点禁用态置灰；只带降级形态（无折叠页码组与跳页） | 窄容器列表分页（如题库左栏 288px）；需要页码定位的宽容器另补完整形态 |
 | `frontend/src/composables/useConfirm.ts`、`useToast.ts` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
-| `frontend/src/utils/markdown.ts` | 共享 Markdown 渲染配置：`createMarkdown()` 供正文追加块行号，`renderMarkdown()` 供题目等纯展示片段 | 公式、GFM 或渲染规则变更时 |
+| `frontend/src/utils/markdown.ts` | 共享 Markdown 渲染配置：`createMarkdown()` 供正文追加块行号，`renderMarkdown()` 供题目等纯展示片段；代码卡片与表格容器在此统一产出 | 公式、GFM、代码块或表格渲染规则变更时 |
+| `frontend/src/utils/highlight.ts` | 代码着色：`highlightCode()` 逐行输出 `qm-line` + `tk-*`，`normalizeLang()` 归一语言别名，无外部高亮库 | 增删语言、调整着色 token 或行号结构时 |
 | `frontend/src/utils/logger.ts` | 前端日志出口：统一 `[qmark]` 前缀与结构化上下文；开发期全级别输出，生产仅保留 error 与可公开的诊断字段 | 需要输出诊断日志或调整输出级别时 |
 
 `draft` 是编辑期内存副本，切换文档或分类前需经确认才丢弃；权威数据仍在数据库。

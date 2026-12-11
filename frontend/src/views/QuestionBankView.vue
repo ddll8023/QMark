@@ -1,4 +1,4 @@
-<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；排序入口在列表表头的菜单里（升 / 降直接选定）；出题是本页功能而非独立模块——工具条右端「出题」按当前筛选抽一轮，工具条换成进度条、左栏换成本轮清单、右栏直接作答，交卷后在作答区内联结算；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
+<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；排序入口在列表表头的菜单里（升 / 降直接选定）；出题是本页功能而非独立模块——工具条右端「出题」按当前筛选抽一轮，工具条换成进度条、左栏换成本轮清单、右栏直接作答，交卷后在作答区内联结算；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头并入正文只留序号与题型，分类、关联、重要性 ±1、编辑与删除收进右上悬浮簇。 -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ContextMenu from '../components/ContextMenu.vue'
@@ -8,7 +8,6 @@ import QuizSetupDialog from '../components/QuizSetupDialog.vue'
 import QmButton from '../components/QmButton.vue'
 import QmFilterPopover from '../components/QmFilterPopover.vue'
 import QmPagination from '../components/QmPagination.vue'
-import QmTooltip from '../components/QmTooltip.vue'
 import QmSelect from '../components/QmSelect.vue'
 import QmTreeSelect from '../components/QmTreeSelect.vue'
 import type { QuestionPayload } from '../api/questions'
@@ -251,6 +250,49 @@ watch(current, (value) => {
 /** 关联标签：有小标题时显示到小节，整篇文档时标注「整篇」；已删文档只展示不跳转。 */
 function linkLabel(link: { document_title: string; section_title: string }): string {
   return link.section_title ? `${link.document_title} › ${link.section_title}` : `${link.document_title} · 整篇`
+}
+
+/** 悬浮簇只放得下一颗关联图标：路径进提示层，多条时按钮上带数量、点击开菜单。 */
+const linkMenu = ref({ open: false, x: 0, y: 0 })
+
+const fabLinkTip = computed<string>(() => {
+  const links = activeQuestion.value?.links ?? []
+  if (links.length > 1) return `共 ${links.length} 处关联原文`
+  const only = links[0]
+  return only ? `回到原文：${linkLabel(only)}` : '回到原文'
+})
+
+const linkMenuItems = computed<ContextMenuItem[]>(() =>
+  (activeQuestion.value?.links ?? []).map((link) => ({
+    key: `${link.document_id}:${link.section_anchor}`,
+    label: link.document_deleted ? `${linkLabel(link)}（原文已删除）` : linkLabel(link),
+  })),
+)
+
+function openLink(link: { document_id: number; category_id: number; section_anchor: string }): void {
+  emit('open-document', {
+    documentId: link.document_id,
+    categoryId: link.category_id,
+    anchor: link.section_anchor,
+  })
+}
+
+/** 单处直接跳原文；多处才开菜单，避免为了一个链接多一次点击。 */
+function onFabLink(event: MouseEvent): void {
+  const links = activeQuestion.value?.links ?? []
+  if (links.length === 1) {
+    const only = links[0]
+    if (only && !only.document_deleted) openLink(only)
+    return
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  linkMenu.value = { open: true, x: Math.max(8, rect.right - 240), y: rect.bottom + 6 }
+}
+
+function chooseLink(key: string): void {
+  linkMenu.value.open = false
+  const link = activeQuestion.value?.links.find((item) => `${item.document_id}:${item.section_anchor}` === key)
+  if (link && !link.document_deleted) openLink(link)
 }
 
 function filterLabel(): string {
@@ -646,60 +688,48 @@ onMounted(async () => {
       </div>
 
       <template v-else-if="activeQuestion">
-        <div class="qm-qb-reader-head">
-          <div class="qm-qb-col qm-qb-head-main">
-            <button v-if="!quizActive" type="button" class="qm-qb-back" aria-label="返回题目列表" @click="mobilePane = 'list'">
-              <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M10 3.5L5.5 8 10 12.5" />
-              </svg>
-              <span>列表</span>
-            </button>
-            <span class="qm-qb-badge" :data-type="activeQuestion.type">{{ TYPE_LABEL[activeQuestion.type] }}</span>
-            <span class="qm-qb-id">#{{ activeQuestion.id }}</span>
-            <span class="qm-qb-meta-item">{{ activeQuestion.category_name || '未分类' }}</span>
-            <!-- 浏览态：重要性步进器是题头唯一入口，±1 由服务端原子加减，不设上下限 -->
-            <div v-if="!quizActive" class="qm-qb-importance" role="group" aria-label="题目重要性">
-              <span class="qm-qb-importance-label">重要性</span>
-              <button type="button" class="qm-qb-step" aria-label="降低重要性" @click="bump(-1)">−</button>
-              <span class="qm-qb-importance-value">{{ activeQuestion.importance }}</span>
-              <button type="button" class="qm-qb-step" aria-label="提高重要性" @click="bump(1)">＋</button>
-            </div>
-            <!-- 本轮态：加权在抽题时已定，这里只读显示，作答中不再改 -->
-            <div v-else class="qm-qb-weight" aria-label="本题抽题权重">
-              重要性 <b>{{ activeQuestion.importance }}</b>
-              <span class="qm-qb-weight-sep">·</span>
-              抽出权重 <b>{{ quizWeight(activeQuestion.importance) }}</b>
-            </div>
-            <span class="qm-qb-spacer"></span>
-            <div v-if="!quizActive" class="qm-qb-actions">
-              <button type="button" class="qm-mini" @click="openEdit">编辑</button>
-              <button type="button" class="qm-mini danger" @click="removeCurrent">删除</button>
-            </div>
+        <!-- 题头并入正文：常驻只留序号与题型，分类、关联、重要性、编辑、删除收进右上悬浮簇 -->
+        <div v-if="!quizActive" class="qm-qb-fab" role="group" aria-label="题目信息与操作">
+          <button
+            v-if="activeQuestion.links.length"
+            type="button"
+            class="qm-qb-fab-link"
+            :aria-label="fabLinkTip"
+            @click="onFabLink"
+          >
+            <svg class="qm-qb-link-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M6 3h7v7M13 3 4.5 11.5" />
+            </svg>
+            <span v-if="activeQuestion.links.length > 1" class="qm-qb-fab-count">{{ activeQuestion.links.length }}</span>
+          </button>
+          <div class="qm-qb-importance" role="group" aria-label="题目重要性">
+            <button type="button" class="qm-qb-step" aria-label="降低重要性" @click="bump(-1)">−</button>
+            <span class="qm-qb-importance-value">{{ activeQuestion.importance }}</span>
+            <button type="button" class="qm-qb-step" aria-label="提高重要性" @click="bump(1)">＋</button>
           </div>
-          <div v-if="!quizActive && activeQuestion.links.length" class="qm-qb-col qm-qb-links">
-            <span class="qm-qb-links-label">关联位置</span>
-            <QmTooltip
-              v-for="link in activeQuestion.links"
-              :key="`${link.document_id}-${link.section_anchor}`"
-              :text="link.document_deleted ? '原文已在回收站' : '回到原文'"
-            >
-              <button
-                type="button"
-                class="qm-qb-link"
-                :disabled="link.document_deleted"
-                @click="emit('open-document', { documentId: link.document_id, categoryId: link.category_id, anchor: link.section_anchor })"
-              >
-                <svg class="qm-qb-link-icon" viewBox="0 0 16 16" aria-hidden="true">
-                  <path d="M6 3h7v7M13 3 4.5 11.5" />
-                </svg>
-                <span class="qm-qb-link-text">{{ linkLabel(link) }}</span>
-              </button>
-            </QmTooltip>
-          </div>
+          <button type="button" class="qm-mini" @click="openEdit">编辑</button>
+          <button type="button" class="qm-mini danger" @click="removeCurrent">删除</button>
+        </div>
+        <div v-else class="qm-qb-fab is-readonly" aria-label="本题抽题权重">
+          重要性 <b>{{ activeQuestion.importance }}</b>
+          <span class="qm-qb-weight-sep">·</span>
+          权重 <b>{{ quizWeight(activeQuestion.importance) }}</b>
         </div>
 
         <div class="qm-qb-reader-body">
           <div class="qm-qb-col">
+            <!-- 序号与题型贴在题干上方：阅读动线的起点就是这两项，不再占一整条题头 -->
+            <div class="qm-qb-tagline">
+              <button v-if="!quizActive" type="button" class="qm-qb-back" aria-label="返回题目列表" @click="mobilePane = 'list'">
+                <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M10 3.5L5.5 8 10 12.5" />
+                </svg>
+                <span>列表</span>
+              </button>
+              <span class="qm-qb-id">#{{ activeQuestion.id }}</span>
+              <span class="qm-qb-badge" :data-type="activeQuestion.type">{{ TYPE_LABEL[activeQuestion.type] }}</span>
+              <span v-if="activeQuestion.category_name" class="qm-qb-tagline-cat">{{ activeQuestion.category_name }}</span>
+            </div>
             <p v-if="!quizActive && activeQuestion.archived_at" class="qm-qb-archived-note">
               关联原文已进入回收站，题目已归档待删除；恢复原文后会自动回到题库。
               <button type="button" class="qm-mini" @click="emit('open-trash')">去回收站恢复原文</button>
@@ -773,6 +803,16 @@ onMounted(async () => {
       :items="sortMenuItems"
       @select="chooseOrder"
       @close="sortMenu.open = false"
+    />
+
+    <!-- 多处关联时才出现：悬浮簇里只有一个「↗」的位置 -->
+    <ContextMenu
+      :open="linkMenu.open"
+      :x="linkMenu.x"
+      :y="linkMenu.y"
+      :items="linkMenuItems"
+      @select="chooseLink"
+      @close="linkMenu.open = false"
     />
 
     <QuestionDialog
