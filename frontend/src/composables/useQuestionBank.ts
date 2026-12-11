@@ -15,8 +15,8 @@ import type { Category, DocumentSummary, Heading, QuestionDetail, QuestionSummar
 import { messageOf } from '../api/client'
 
 export type LinkedFilter = 'all' | 'linked' | 'unlinked'
-/** 列表排序态：按序号升 / 降，或在当前筛选结果内乱序（范围永远是筛选结果，不是全库）。 */
-export type SortMode = 'asc' | 'desc' | 'random'
+/** 列表排序态：按题目序号升 / 降。乱序已由题库内出题承接，不再作为列表排序。 */
+export type SortMode = 'asc' | 'desc'
 
 /** 每页题数：左栏一屏约 5–6 张卡片，50 条需滚 3–4 屏；上限由服务端限制为 200。 */
 export const PAGE_SIZE = 50
@@ -44,10 +44,8 @@ export function useQuestionBank() {
     keyword: '',
     linked: 'all' as LinkedFilter,
     archived: false,
-    /** 列表排序：desc 新题在前（默认）、asc 旧题在前、random 在当前筛选结果内乱序。 */
+    /** 列表排序：desc 新题在前（默认）、asc 旧题在前。 */
     order: 'desc' as SortMode,
-    /** 乱序种子：同一轮内固定，翻页与上一题 / 下一题落在同一条序列上；换种子即重洗。 */
-    seed: 0,
   })
 
   /** 请求序号：筛选切换较快时丢弃过期响应。 */
@@ -99,19 +97,12 @@ export function useQuestionBank() {
       linked: filter.linked,
       archived: filter.archived,
       order: filter.order,
-      seed: filter.seed,
     }
   }
 
-  /** 重新抽乱序种子：只在乱序态有意义，同一轮内不重抽，翻页才不会重复或漏题。 */
-  function reseed(): void {
-    filter.seed = Math.floor(Math.random() * 2 ** 31)
-  }
-
-  /** 筛选条件变化：回第 1 页；乱序态另换一轮种子——顺序是在当前筛选结果内洗的，范围变了就该重洗。 */
+  /** 筛选条件变化：回到第 1 页。 */
   function beginFilter(): void {
     page.value = 1
-    if (filter.order === 'random') reseed()
   }
 
   /** 总页数：题量为 0 时仍给 1，页码读数为「第 1 / 1 页」而不是「第 0 页」。 */
@@ -253,18 +244,16 @@ export function useQuestionBank() {
     await load()
   }
 
-  /** 切换列表排序：升序 → 降序 → 乱序 → 升序；进入乱序或点回乱序都重抽种子，
-   *  等于在当前筛选结果内重新洗一轮。页码一律回第 1 页，上一题 / 下一题随新顺序走。 */
+  /** 切换列表排序：升序 ↔ 降序，页码一律回第 1 页，上一题 / 下一题随新顺序走。 */
   async function setOrder(order: SortMode): Promise<void> {
-    if (filter.order === order && order !== 'random') return
+    if (filter.order === order) return
     filter.order = order
     beginFilter()
     await load()
   }
 
   /** 保存新题或改题；成功后重拉列表并强制刷新当前题详情。
-   *  新建要落到该题所在页：desc 新题在末页之后的首位即第 1 页，asc 在末页；改题不动页码。
-   *  乱序态没有「新题所在页」可言，重洗一轮并回第 1 页，新题由随后的强制取详情展示。 */
+   *  新建要落到该题所在页：desc 新题在末页之后的首位即第 1 页，asc 在末页；改题不动页码。 */
   async function save(payload: QuestionPayload, id?: number): Promise<boolean> {
     error.value = null
     try {
@@ -272,8 +261,7 @@ export function useQuestionBank() {
         ? await createQuestion(payload)
         : await updateQuestion({ ...payload, id } as QuestionUpdatePayload)
       if (id === undefined) {
-        if (filter.order === 'random') beginFilter()
-        else page.value = filter.order === 'desc' ? 1 : pageCount(total.value + 1)
+        page.value = filter.order === 'desc' ? 1 : pageCount(total.value + 1)
       }
       await load()
       // 当前题可能仍是同一 id：必须强制重取，否则关联与正文停留在编辑前的详情

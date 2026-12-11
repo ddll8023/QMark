@@ -114,7 +114,7 @@ export interface QuestionSummary {
   type: QuestionType
   stem: string
   links: QuestionLink[]
-  /** 重要性评判：默认 0，供随机出题等后续模块加权参考。 */
+  /** 重要性评判：默认 0；出题加权用，权重为 max(1, 1 + importance)。 */
   importance: number
   /** 非空表示已归档待删除：关联文档全部进了回收站。 */
   archived_at: string | null

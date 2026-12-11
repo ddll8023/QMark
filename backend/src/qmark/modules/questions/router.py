@@ -1,4 +1,4 @@
-"""题库接口：列表（分页）、详情、增删改、重要性调整与归档批量清理；全部 POST，与既有模块一致。"""
+"""题库接口：列表（分页）、详情、增删改、重要性调整、按筛选范围出题与归档批量清理；全部 POST，与既有模块一致。"""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -13,6 +13,8 @@ from qmark.modules.questions.schemas import (
     QuestionImportanceRequest,
     QuestionPage,
     QuestionUpdateRequest,
+    QuizPage,
+    QuizRequest,
 )
 
 router = APIRouter(prefix="/questions", tags=["questions"])
@@ -33,6 +35,17 @@ def get_question(payload: QuestionIdRequest, session: Session = Depends(get_db))
     """返回题干、选项、答案、解析与关联列表。"""
     question = service.get_question(session, payload.id)
     return success(service.question_to_out(session, question).model_dump())
+
+
+@router.post("/quiz", summary="按筛选范围出题")
+def build_quiz(payload: QuizRequest, session: Session = Depends(get_db)) -> dict[str, object]:
+    """按知识库、文档、小标题、题型与关键词抽一轮题；含答案与解析，供前端判分。
+
+    `total` 是命中可抽总数，`requested` 是请求题量，不足时由前端提示实际题量。
+    """
+    items, total = service.build_quiz(session, payload)
+    page = QuizPage(items=items, total=total, requested=payload.count)
+    return success(page.model_dump())
 
 
 @router.post("/create", summary="新建题目")

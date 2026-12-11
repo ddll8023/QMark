@@ -1,4 +1,4 @@
-/** 题库端点封装：题目读写、分页列表与重要性调整，字段保持后端 snake_case。 */
+/** 题库端点封装：题目读写、分页列表、出题与重要性调整，字段保持后端 snake_case。 */
 import { post } from './client'
 import type { QuestionDetail, QuestionPage, QuestionSummary, QuestionType } from './types'
 
@@ -18,14 +18,36 @@ export interface QuestionListQuery {
   linked?: 'all' | 'linked' | 'unlinked'
   /** true 只看归档待删除的题目；默认只看正常题目。 */
   archived?: boolean
-  /** 排序：desc 新题在前（默认）、asc 旧题在前、random 在当前筛选结果内乱序。 */
-  order?: 'asc' | 'desc' | 'random'
-  /** 乱序种子：同一 seed 下洗牌结果固定，翻页与上一题 / 下一题才不会重复或漏题。 */
-  seed?: number
+  /** 排序：desc 新题在前（默认）、asc 旧题在前。乱序已由出题承接。 */
+  order?: 'asc' | 'desc'
   /** 页码，从 1 起；服务端会夹到有效范围外返回空页。 */
   page?: number
   /** 每页条数，默认 50，上限 200。 */
   pageSize?: number
+}
+
+/** 出题入参：筛选字段与列表同义，题型多选（空数组为全部），count 为期望题量。 */
+export interface QuizQuery {
+  categoryId?: number | null
+  documentId?: number | null
+  sectionAnchor?: string | null
+  /** 多选题型：留空表示全部；「仅主观」传简答 + 概念/推导。 */
+  types?: QuestionType[]
+  keyword?: string
+  linked?: 'all' | 'linked' | 'unlinked'
+  /** 期望题量，实际返回 min(count, 命中数)。 */
+  count?: number
+  /** 按 importance 加权（权重 = max(1, 1 + importance)）；false 为等概率。 */
+  weighted?: boolean
+  /** 本轮种子：前端每轮重抽一次，同一 seed 下抽出的题与顺序固定。 */
+  seed?: number
+}
+
+/** 出题响应：整轮题目含答案与解析；total 是命中可抽总数，requested 是请求题量。 */
+export interface QuizResult {
+  items: QuestionDetail[]
+  total: number
+  requested: number
 }
 
 export interface QuestionPayload {
@@ -55,9 +77,27 @@ export function fetchQuestions(query: QuestionListQuery = {}, signal?: AbortSign
       linked: query.linked ?? 'all',
       archived: query.archived ?? false,
       order: query.order ?? 'desc',
-      seed: query.seed ?? 0,
       page: query.page ?? 1,
       page_size: query.pageSize ?? 50,
+    },
+    { signal },
+  )
+}
+
+/** 按当前筛选范围抽一轮题；一次返回整轮题目，含答案与解析，判分在前端完成。 */
+export function buildQuiz(query: QuizQuery = {}, signal?: AbortSignal): Promise<QuizResult> {
+  return post<QuizResult>(
+    '/questions/quiz',
+    {
+      category_id: query.categoryId ?? null,
+      document_id: query.documentId ?? null,
+      section_anchor: query.sectionAnchor ?? null,
+      types: query.types ?? [],
+      keyword: query.keyword ?? '',
+      linked: query.linked ?? 'all',
+      count: query.count ?? 10,
+      weighted: query.weighted ?? true,
+      seed: query.seed ?? 0,
     },
     { signal },
   )

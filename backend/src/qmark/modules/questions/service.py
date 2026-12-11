@@ -1,4 +1,4 @@
-"""题库业务用例：题目 CRUD、关联维护、层级失效、小节标题快照同步、分页取页、重要性调整、归档批量清理与归档重算。"""
+"""题库业务用例：题目 CRUD、关联维护、层级失效、小节标题快照同步、分页取页、重要性调整、按筛选范围出题、归档批量清理与归档重算。"""
 
 import json
 import random
@@ -25,6 +25,7 @@ from qmark.modules.questions.schemas import (
     QuestionSummary,
     QuestionType,
     QuestionUpdateRequest,
+    QuizRequest,
 )
 
 CHOICE_TYPES = {"single_choice"}
@@ -195,6 +196,19 @@ def _to_summary(question: Question, category_name: str | None, links: list[LinkO
     )
 
 
+def _to_out(question: Question, category_name: str | None, links: list[LinkOut]) -> QuestionOut:
+    """在列表项之上补齐选项、答案与解析，供详情与出题共用。"""
+    return QuestionOut(
+        **_to_summary(question, category_name, links).model_dump(),
+        options=[
+            OptionOut(key=item.key, content=item.content)
+            for item in _parse_options(question.options_json)
+        ],
+        answer=question.answer,
+        analysis=question.analysis,
+    )
+
+
 def _list_conditions(query: QuestionFilterRequest) -> list:
     """把筛选条件收成一组 WHERE 表达式，计数与取页共用，避免两处各写一遍走偏。"""
     conditions: list = []
@@ -221,32 +235,78 @@ def _list_conditions(query: QuestionFilterRequest) -> list:
     return conditions
 
 
-def _random_page(
-    session: Session, conditions: list, query: QuestionFilterRequest, offset: int
-) -> tuple[list[QuestionSummary], int]:
-    """在当前筛选结果内洗牌后取一页，返回 (当前页条目, 命中总数)。
+def _weighted_sample(
+    ids: list[int], weights: list[float], count: int, seed: int
+) -> list[int]:
+    """按权重不放回抽样，返回抽中的 id 序列。
 
-    洗牌放在 Python 侧而不是 SQL：`ORDER BY RAND()` 每次调用都重算，翻页会重复或漏题；
-    MySQL 的 `RAND(seed)` 对同一查询内所有行给出首值，无法排序。先取命中 id 全量，
-    用 `seed` 固定一轮的排列再切片，翻页、上一题 / 下一题才落在同一条序列上。
-    代价是每次列表请求多取一遍 id（个人题库量级为几千条，可忽略）；换 seed 即重洗。
+    逐次抽取：每次按当前剩余集合的权重和取一个随机落点，命中谁就把谁取出，
+    下一次不再参与——不放回保证一轮内不重复。抽样放在 Python 侧而不是 SQL，
+    因为跨 SQLite / MySQL 的加权随机排序没有一致写法，且个人题库量级在内存里
+    抽样代价可以忽略。`seed` 固定则整轮结果固定，同一轮重新进入也能复现。
     """
-    ids = list(session.scalars(select(Question.id).where(*conditions)))
-    random.Random(query.seed).shuffle(ids)
-    total = len(ids)
-    page_ids = ids[offset : offset + query.page_size]
-    if not page_ids:
+    rng = random.Random(seed)
+    pool = list(zip(ids, weights))
+    picked: list[int] = []
+    for _ in range(min(count, len(pool))):
+        total = sum(weight for _, weight in pool)
+        if total <= 0:
+            index = rng.randrange(len(pool))
+        else:
+            target = rng.random() * total
+            acc = 0.0
+            index = len(pool) - 1
+            for position, (_, weight) in enumerate(pool):
+                acc += weight
+                if target <= acc:
+                    index = position
+                    break
+        picked.append(pool.pop(index)[0])
+    return picked
+
+
+def build_quiz(session: Session, payload: QuizRequest) -> tuple[list[QuestionOut], int]:
+    """在当前筛选范围内抽一轮题，返回 (整轮题目, 命中可抽总数)。
+
+    筛选复用 `_list_conditions`——出题与列表是同一个范围，不另写一套条件，
+    否则「出题抽到的题在列表里看不到」这类漂移迟早出现。题型为多选时补一条
+    `IN` 条件；归档题不参与（出题只抽正常题）。加权关闭时权重全为 1，即等概率。
+    """
+    conditions = _list_conditions(
+        QuestionFilterRequest(
+            category_id=payload.category_id,
+            document_id=payload.document_id,
+            section_anchor=payload.section_anchor,
+            keyword=payload.keyword,
+            linked=payload.linked,
+            archived=False,
+        )
+    )
+    if payload.types:
+        conditions.append(Question.type.in_(payload.types))
+    rows = session.execute(select(Question.id, Question.importance).where(*conditions)).all()
+    total = len(rows)
+    if not rows:
         return [], total
-    rows = session.execute(
+    weights = [
+        max(1.0, 1.0 + float(importance or 0)) if payload.weighted else 1.0
+        for _, importance in rows
+    ]
+    picked = _weighted_sample([item[0] for item in rows], weights, payload.count, payload.seed)
+    if not picked:
+        return [], total
+    result = session.execute(
         select(Question, Category.name)
         .outerjoin(Category, Question.category_id == Category.id)
-        .where(Question.id.in_(page_ids))
+        .where(Question.id.in_(picked))
     ).all()
-    by_id = {question.id: (question, name) for question, name in rows}
-    # 按洗牌后的位置还原顺序：IN 查询的结果顺序由数据库决定，不能直接拿来分页。
-    ordered = [by_id[question_id] for question_id in page_ids if question_id in by_id]
+    by_id = {question.id: (question, name) for question, name in result}
+    # 按抽出的顺序还原：IN 查询的结果顺序由数据库决定，不能直接当作本轮题序。
+    ordered = [by_id[question_id] for question_id in picked if question_id in by_id]
     links = _link_rows(session, [question.id for question, _ in ordered])
-    items = [_to_summary(question, name, links.get(question.id, [])) for question, name in ordered]
+    items = [
+        _to_out(question, name, links.get(question.id, [])) for question, name in ordered
+    ]
     return items, total
 
 
@@ -255,15 +315,12 @@ def list_questions(
 ) -> tuple[list[QuestionSummary], int]:
     """按三级筛选取一页题目，返回 (当前页条目, 命中总数)。
 
-    排序默认为题目序号（id），方向由 query.order 决定：序号单调唯一，翻页与
-    上一题 / 下一题的顺序都随之稳定，不受改题时间影响。order=random 时在同一批
-    筛选结果内按 seed 洗牌，范围始终是筛选结果、不是全库。总数与取页同源于
+    排序为题目序号（id），方向由 query.order 决定：序号单调唯一，翻页与
+    上一题 / 下一题的顺序都随之稳定，不受改题时间影响。总数与取页同源于
     `_list_conditions`，页码越界时返回空页，由调用方夹到有效范围。
     """
     conditions = _list_conditions(query)
     offset = (query.page - 1) * query.page_size
-    if query.order == "random":
-        return _random_page(session, conditions, query, offset)
     total = session.scalar(select(func.count(Question.id)).where(*conditions)) or 0
     rows = session.execute(
         select(Question, Category.name)
@@ -290,13 +347,7 @@ def question_to_out(session: Session, question: Question) -> QuestionOut:
     """组装详情响应：分类名与关联列表都补齐，供前端直接渲染。"""
     category = session.get(Category, question.category_id)
     links = _link_rows(session, [question.id]).get(question.id, [])
-    summary = _to_summary(question, category.name if category else None, links)
-    return QuestionOut(
-        **summary.model_dump(),
-        options=[OptionOut(key=item.key, content=item.content) for item in _parse_options(question.options_json)],
-        answer=question.answer,
-        analysis=question.analysis,
-    )
+    return _to_out(question, category.name if category else None, links)
 
 
 def create_question(session: Session, payload: QuestionCreateRequest) -> Question:
@@ -350,7 +401,8 @@ def update_question(session: Session, payload: QuestionUpdateRequest) -> Questio
 def bump_importance(session: Session, question_id: int, delta: int) -> Question:
     """按增量调整题目重要性，返回调整后的题目。
 
-    不夹取范围：这里只忠实记录用户的 ±1 调整，怎么加权由随机出题等消费方决定。
+    不夹取范围：这里只忠实记录用户的 ±1 调整；加权口径在出题侧确定
+    （`/questions/quiz` 按 `max(1, 1 + importance)` 计算权重）。
     """
     with session.begin():
         question = session.get(Question, question_id)

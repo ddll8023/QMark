@@ -1111,7 +1111,7 @@ select.qm-input { cursor: pointer; }
 }
 .qm-qb-types { flex: none; }
 .qm-qb-types .qm-seg-item { min-height: 26px; padding: 0 10px; font-size: 12px; }
-/* 排序入口贴在列表表头：透明底融进表头，hover 与乱序态才上底色。
+/* 排序入口贴在列表表头：透明底融进表头，hover 才上底色。
    桌面 288px 表头放不下第四个带文案的控件，只留图标（当前态由 aria-label 播报）；窄屏表头宽裕，补回文案 */
 .qm-qb-sort {
   flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -1122,8 +1122,6 @@ select.qm-input { cursor: pointer; }
 }
 .qm-qb-sort:hover { color: var(--text); background: var(--chip); }
 .qm-qb-sort-label { display: none; }
-/* 乱序态要给出一眼可辨的「已在乱序」：文字与图标同时换成 shuffle，再压一层强调色浅底 */
-.qm-qb-sort[data-order="random"] { color: var(--accent); background: var(--accent-soft); }
 .qm-qb-sort-icon { width: 11px; height: 11px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 /* 筛选浮层：三级筛选纵向堆叠；宽度与高度上限由 QmFilterPopover 按触发点可用空间决定 */
 .qm-qb-filters { display: flex; flex-direction: column; gap: 8px; }
@@ -1300,6 +1298,82 @@ select.qm-input { cursor: pointer; }
 .qm-qb-reader-foot { flex: none; padding: 9px 24px; border-top: 1px solid var(--line); }
 .qm-qb-reader-foot .qm-qb-col { display: flex; align-items: center; gap: var(--space-2); }
 .qm-qb-counter { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* ── 题库出题：本轮工具条、清单状态点、只读权重与内联结算 ── */
+/* 工具条本轮态：进度条吃掉中间余量，读数与退出固定在两端；窄屏隐藏加权标记让位给退出按钮 */
+.qm-qb-runbar { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-width: 0; }
+.qm-qb-run-count { flex: none; font-size: 12px; font-weight: 600; }
+.qm-qb-run-count b { font-variant-numeric: tabular-nums; }
+.qm-qb-run-track { flex: 1; min-width: 0; height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; }
+.qm-qb-run-track i { display: block; height: 100%; background: var(--accent); transition: width 160ms var(--ease); }
+.qm-qb-run-answered,
+.qm-qb-run-flag { flex: none; font-size: 11px; color: var(--text-3); }
+/* 状态点：与徽标同高，靠卡片右上——扫读本轮进度时不经过元信息行 */
+.qm-qb-item-state {
+  flex: none; margin-left: auto; width: 16px; height: 16px; border-radius: 50%;
+  border: 1px solid var(--line-strong); display: grid; place-items: center;
+  font-size: 10px; line-height: 1; color: var(--text-3);
+}
+.qm-qb-item-state.ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.qm-qb-item-state.no { border-color: var(--danger); background: rgba(215, 0, 21, 0.07); color: var(--danger); }
+.qm-qb-item-state.done { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+/* 本轮题头的只读权重：加权在抽题时已定，作答中只展示不改 */
+.qm-qb-weight {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px;
+  border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-2);
+  font-size: 11px; color: var(--text-2);
+}
+.qm-qb-weight b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.qm-qb-weight-sep { color: var(--text-3); }
+/* 结算：内联在作答区，列宽与题卡一致，按钮只留「再出一轮 / 回到题库」 */
+.qm-qb-summary { padding-top: var(--space-5); }
+.qm-qb-summary h2 { margin: 0 0 4px; font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.qm-qb-summary-lede { margin: 0 0 var(--space-5); font-size: 12.5px; color: var(--text-2); }
+.qm-qb-summary-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
+  margin: 0; background: var(--line); border: 1px solid var(--line);
+  border-radius: var(--radius-md); overflow: hidden;
+}
+.qm-qb-summary-grid > div { padding: 13px var(--space-4); background: var(--surface); }
+.qm-qb-summary-grid dt { font-size: 11px; color: var(--text-3); }
+.qm-qb-summary-grid dd {
+  margin: 4px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.qm-qb-summary-grid dd.ok { color: var(--ok); }
+.qm-qb-summary-grid dd.no { color: var(--danger); }
+.qm-qb-summary-note { margin: var(--space-3) 0 0; font-size: 11.5px; color: var(--text-3); }
+.qm-qb-summary-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-5); }
+
+/* 出题设置弹窗：比确认框略宽以容纳三档题型与题量步进器；范围只读展示，不在弹窗里重选 */
+.qm-quiz-dialog { width: 420px; margin-block: auto; }
+.qm-quiz-lede { margin: 4px 0 0; }
+.qm-quiz-scope { display: flex; flex-direction: column; gap: 3px; margin-top: var(--space-4); }
+.qm-quiz-scope .qm-field-label { margin: 0; }
+.qm-quiz-scope-value { font-size: 12.5px; color: var(--text); word-break: break-word; }
+.qm-quiz-count { display: flex; align-items: center; gap: var(--space-2); }
+.qm-quiz-count-input { width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+.qm-quiz-quick { display: flex; gap: 4px; margin-left: var(--space-1); }
+.qm-quiz-quick-item {
+  height: 24px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--chip);
+  font-size: 11.5px; color: var(--text-2);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.qm-quiz-quick-item:hover { color: var(--text); }
+.qm-quiz-quick-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.qm-quiz-toggle { display: flex; align-items: flex-start; gap: var(--space-3); }
+.qm-quiz-toggle-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--text-3); }
+.qm-quiz-toggle-text strong { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.qm-quiz-note {
+  margin: var(--space-3) 0 0; padding: 7px 10px; border-radius: var(--radius);
+  background: var(--accent-soft); color: var(--accent); font-size: 11.5px;
+}
+
+/* 窄屏：本轮工具条只留进度、已完成与退出，加权标记让位——它在本轮内不可改，只是说明 */
+@media (max-width: 767px) {
+  .qm-qb-run-flag { display: none; }
+  .qm-qb-run-answered { margin-left: auto; }
+}
 
 /* 右栏页签：大纲与题目共用一列，页签取代大纲自带的表头 */
 .qm-right-tabs { flex: none; display: flex; gap: 16px; padding: 12px 16px 0; border-bottom: 1px solid var(--line); }

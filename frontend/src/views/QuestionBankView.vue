@@ -1,9 +1,10 @@
-<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；排序入口在列表表头的菜单里（升 / 降 / 乱序直接选定），乱序只打散当前筛选结果；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
+<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；排序入口在列表表头的菜单里（升 / 降直接选定）；出题是本页功能而非独立模块——工具条右端「出题」按当前筛选抽一轮，工具条换成进度条、左栏换成本轮清单、右栏直接作答，交卷后在作答区内联结算；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头带重要性 ±1 步进器。 -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ContextMenu from '../components/ContextMenu.vue'
 import type { ContextMenuItem } from '../components/ContextMenu.vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
+import QuizSetupDialog from '../components/QuizSetupDialog.vue'
 import QmButton from '../components/QmButton.vue'
 import QmFilterPopover from '../components/QmFilterPopover.vue'
 import QmPagination from '../components/QmPagination.vue'
@@ -11,11 +12,12 @@ import QmTooltip from '../components/QmTooltip.vue'
 import QmSelect from '../components/QmSelect.vue'
 import QmTreeSelect from '../components/QmTreeSelect.vue'
 import type { QuestionPayload } from '../api/questions'
-import type { QuestionType } from '../api/types'
+import type { QuestionDetail, QuestionType } from '../api/types'
 import { requestConfirm } from '../composables/useConfirm'
 import { pushToast } from '../composables/useToast'
 import { PAGE_SIZE, useQuestionBank } from '../composables/useQuestionBank'
 import type { SortMode } from '../composables/useQuestionBank'
+import { useQuizRun } from '../composables/useQuizRun'
 import { renderMarkdown } from '../utils/markdown'
 import { relativeTime } from '../utils/format'
 
@@ -34,6 +36,42 @@ const emit = defineEmits<{
 
 const bank = useQuestionBank()
 const { categories, documents, headings, questions, current, loading, error, archiveCount, page, total, filter } = bank
+/** 出题本轮：与题库列表分开持有，退出即清空；作答与结算都发生在本页骨架内。 */
+const quiz = useQuizRun()
+/** 模板里用解构出的 ref 直接判断，避免到处写 `quiz.xxx.value`。 */
+const {
+  active: quizActive,
+  finished: quizFinished,
+  setupOpen: quizSetupOpen,
+  loading: quizLoading,
+  error: quizError,
+  items: quizItems,
+  index: quizIndex,
+  setup: quizSetup,
+  result: quizResult,
+  reviewing: quizReviewing,
+} = quiz
+
+/** 结算卡开关：交卷后显示，点清单回看某题时让位给题卡。 */
+const quizShowSummary = computed<boolean>(() => quizActive.value && quizFinished.value && !quizReviewing.value)
+
+/** 工具条进度：交卷后固定满格，读数改为「已结束」，避免「1 / 1」在结算后仍像进行中。 */
+const quizProgress = computed<number>(() => {
+  if (quizFinished.value) return 100
+  return ((quizIndex.value + 1) / Math.max(1, quizItems.value.length)) * 100
+})
+
+/** 结算后回看某题：切回题卡，作答与答案保留只读展示。 */
+function reviewQuestion(index: number): void {
+  quiz.jump(index)
+  quiz.review()
+}
+
+/** 结算用时：elapsedMs 在交卷时定格，这里做展示格式化，模板不必调函数。 */
+const quizElapsed = computed<string>(() => {
+  const seconds = Math.floor(quiz.elapsedMs.value / 1000)
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+})
 
 const TYPE_LABEL: Record<QuestionType, string> = {
   single_choice: '单选',
@@ -41,9 +79,10 @@ const TYPE_LABEL: Record<QuestionType, string> = {
   concept_derivation: '概念/推导',
 }
 
-/** 作答状态按题重置：换题即清空选择与展开状态；移动端默认停留在列表，深链直达时进入作答视图。 */
-const chosen = ref<string | null>(null)
-const revealed = ref(false)
+/** 作答状态按题重置：换题即清空选择与展开状态；移动端默认停留在列表，深链直达时进入作答视图。
+ *  本轮态的状态由 useQuizRun 持有，这里只服务浏览态。 */
+const localChosen = ref<string | null>(null)
+const localRevealed = ref(false)
 const mobilePane = ref<'list' | 'reader'>(props.focus ? 'reader' : 'list')
 const dialogOpen = ref(false)
 const editing = ref(false)
@@ -84,14 +123,14 @@ const currentNumber = computed<number>(() => {
 /** 总页数：题量为 0 时仍按 1 页展示，与分页条读数一致。 */
 const pageCount = computed<number>(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 
-/** 排序可选项：菜单直接指定目标态，short 供表头入口显示，label 供菜单与读屏使用。 */
+/** 排序可选项：菜单直接指定目标态，short 供表头入口显示，label 供菜单与读屏使用。
+ *  乱序已由出题承接（任务表 2026-12-10「乱序功能改成单独的出题模块」），列表只留升 / 降。 */
 const SORT_OPTIONS: { value: SortMode; label: string; short: string }[] = [
   { value: 'desc', label: '序号降序', short: '降序' },
   { value: 'asc', label: '序号升序', short: '升序' },
-  { value: 'random', label: '乱序', short: '乱序' },
 ]
 
-/** 表头入口的当前态文案：乱序要一眼可辨，其余用方向词。 */
+/** 表头入口的当前态文案：只区分方向。 */
 const sortLabel = computed<string>(
   () => SORT_OPTIONS.find((item) => item.value === filter.order)?.short ?? '降序',
 )
@@ -117,10 +156,10 @@ function openSortMenu(event: MouseEvent): void {
   sortMenu.open = true
 }
 
-/** 选态即生效：setOrder 收目标态，乱序会重洗一轮并回第 1 页。 */
+/** 选态即生效：setOrder 收目标态，升 / 降直接切换并回第 1 页。 */
 function chooseOrder(key: string): void {
   sortMenu.open = false
-  if (key === 'asc' || key === 'desc' || key === 'random') void bank.setOrder(key)
+  if (key === 'asc' || key === 'desc') void bank.setOrder(key)
 }
 
 /** 绝对首页 / 末页：跨页翻题到端点即止，按钮置灰给出行边界，不绕回另一端。 */
@@ -140,13 +179,72 @@ const activeFilterCount = computed<number>(() => {
   return count
 })
 
-const isChoice = computed<boolean>(() => current.value?.type === 'single_choice')
-const showAnswer = computed<boolean>(() => revealed.value || (isChoice.value && chosen.value !== null))
-const isCorrect = computed<boolean>(() => chosen.value !== null && chosen.value === current.value?.answer)
+/* ── 作答区取数：本轮态优先，否则取题库选中题 ──
+   同一套模板服务「浏览」与「出题中」两种态，避免维护两份题干 / 选项 / 答案结构。 */
+const activeQuestion = computed(() => (quiz.active.value ? quiz.current.value : current.value))
+const activeChosen = computed<string | null>(() =>
+  quiz.active.value ? quiz.chosen.value : localChosen.value,
+)
+const activeRevealed = computed<boolean>(() => {
+  if (!quiz.active.value) return localRevealed.value
+  const item = quiz.current.value
+  return item ? Boolean(quiz.revealed[item.id]) : false
+})
+const activeIsChoice = computed<boolean>(() => activeQuestion.value?.type === 'single_choice')
+const activeShowAnswer = computed<boolean>(() =>
+  activeIsChoice.value ? activeChosen.value !== null : activeRevealed.value,
+)
+const activeCorrect = computed<boolean>(
+  () => activeChosen.value !== null && activeChosen.value === activeQuestion.value?.answer,
+)
+
+/** 上一题 / 下一题的可用性与序号：两态共用一套读数。 */
+const activeFirst = computed<boolean>(() =>
+  quiz.active.value ? quiz.index.value <= 0 : atFirstQuestion.value,
+)
+const activeLast = computed<boolean>(() =>
+  quiz.active.value ? quiz.index.value >= quiz.items.value.length - 1 : atLastQuestion.value,
+)
+const activeNumber = computed<number>(() =>
+  quiz.active.value ? quiz.currentNumber.value : currentNumber.value,
+)
+const activeTotal = computed<number>(() =>
+  quiz.active.value ? quiz.items.value.length : total.value,
+)
+
+/** 出题范围摘要：让「沿用题库筛选」在设置弹窗里可见，不必靠记忆判断会抽到哪些题。 */
+const quizScopeLabel = computed<string>(() => {
+  const parts: string[] = []
+  if (filter.categoryId === null) parts.push('全部知识库')
+  else parts.push(categories.value.find((item) => item.id === filter.categoryId)?.name ?? '所选知识库')
+  if (filter.documentId !== null) {
+    parts.push(documents.value.find((item) => item.id === filter.documentId)?.title ?? '所选文档')
+  }
+  if (filter.sectionAnchor) parts.push('所选小节')
+  if (filter.type !== null) parts.push(TYPE_LABEL[filter.type])
+  if (keyword.value.trim()) parts.push(`关键词 ${keyword.value.trim()}`)
+  return parts.join(' · ')
+})
+
+/** 本轮清单的状态点：单选按对 / 错，主观题按是否已展开参考答案。 */
+function quizStateOf(item: QuestionDetail): { cls: string; mark: string } {
+  const answered = quiz.answers[item.id] !== undefined
+  const revealed = Boolean(quiz.revealed[item.id])
+  if (!answered && !revealed) return { cls: '', mark: '' }
+  if (item.type === 'single_choice') {
+    return quiz.answers[item.id] === item.answer ? { cls: 'ok', mark: '✓' } : { cls: 'no', mark: '✕' }
+  }
+  return revealed ? { cls: 'done', mark: '·' } : { cls: '', mark: '' }
+}
+
+/** 抽题权重：与后端同一条口径，只用于展示「这道题为什么容易被抽到」。 */
+function quizWeight(importance: number): number {
+  return Math.max(1, importance + 1)
+}
 
 watch(current, (value) => {
-  chosen.value = null
-  revealed.value = false
+  localChosen.value = null
+  localRevealed.value = false
   if (!value) mobilePane.value = 'list'
 })
 
@@ -160,14 +258,23 @@ function filterLabel(): string {
   return categories.value.find((item) => item.id === filter.categoryId)?.name ?? '全部题目'
 }
 
-function choose(key: string): void {
-  if (!isChoice.value) return
-  chosen.value = key
-  revealed.value = true
+/** 单选点选即判：本轮交给 useQuizRun（判过不重判），浏览态就地记两个本地状态。 */
+function chooseOption(key: string): void {
+  if (quiz.active.value) {
+    quiz.choose(key)
+    return
+  }
+  if (!activeIsChoice.value) return
+  localChosen.value = key
+  localRevealed.value = true
 }
 
 function toggleAnswer(): void {
-  revealed.value = !revealed.value
+  if (quiz.active.value) {
+    quiz.toggleReveal()
+    return
+  }
+  localRevealed.value = !localRevealed.value
 }
 
 /** 调整当前题重要性：服务端原子 ±1，界面数值以返回结果为准；失败只提示。 */
@@ -182,9 +289,47 @@ async function openQuestion(id: number): Promise<void> {
   mobilePane.value = 'reader'
 }
 
-/** 上一题 / 下一题交给题库状态：页内移动，到页边界自动翻页，跨页行为只在一处实现。 */
+/** 上一题 / 下一题：浏览态交给题库状态（页内移动 + 到边界翻页），本轮态只在本轮序列内移动。 */
 async function move(step: -1 | 1): Promise<void> {
+  if (quiz.active.value) {
+    quiz.move(step)
+    return
+  }
   await bank.step(step)
+}
+
+/** 打开出题设置：范围沿用当前筛选，弹窗只收题量、题型与加权。 */
+function openQuiz(): void {
+  quiz.openSetup()
+}
+
+/** 开始一轮：抽题成功后窄屏切到作答视图，桌面直接替换右栏。 */
+async function startQuiz(): Promise<void> {
+  await quiz.start({
+    categoryId: filter.categoryId,
+    documentId: filter.documentId,
+    sectionAnchor: filter.sectionAnchor,
+    keyword: keyword.value.trim(),
+  })
+  if (quiz.active.value) mobilePane.value = 'reader'
+  if (quiz.error.value) pushToast({ message: quiz.error.value, duration: 2600 })
+}
+
+/** 退出本轮：清空作答回浏览态；未交卷也直接丢弃，不留半轮状态。 */
+function exitQuiz(): void {
+  quiz.exit()
+  mobilePane.value = 'list'
+}
+
+/** 交卷：定格用时后右栏换成结算卡；结算里可再出一轮或回题库。 */
+function submitQuiz(): void {
+  quiz.finish()
+}
+
+/** 结算页「再出一轮」：设置与筛选不动，只换种子重抽。 */
+async function rerollQuiz(): Promise<void> {
+  quiz.reviewing.value = false
+  await startQuiz()
 }
 
 function openCreate(): void {
@@ -280,170 +425,261 @@ onMounted(async () => {
 
 <template>
   <div class="qm-qb" :data-mobile-pane="mobilePane">
-    <!-- 工具条：三级筛选收进锚定 Popover，题型与搜索常驻，题量靠右；排序入口在左侧列表表头。
-         归档题的三级筛选与题型恒为空，直接收起触发器、题型与搜索，只留题量 -->
+    <!-- 工具条：浏览态是筛选 + 搜索 + 出题；本轮态整体换成进度与退出，筛选与搜索收起——
+         本轮题目已由筛选抽定，再改筛选只会让「本轮」与列表对不上。 -->
     <div class="qm-qb-bar">
-      <QmFilterPopover v-if="!filter.archived" :active-count="activeFilterCount">
-        <div class="qm-qb-filters">
-          <QmSelect
-            :model-value="filter.categoryId"
-            :options="categoryFilterOptions"
-            aria-label="按知识库筛选"
-            @update:model-value="(value) => bank.pickCategory(value as number | null)"
-          />
-          <QmSelect
-            :model-value="filter.documentId"
-            :options="documentFilterOptions"
-            aria-label="按文档筛选"
-            :disabled="filter.categoryId === null"
-            searchable
-            search-placeholder="搜索文档标题"
-            @update:model-value="(value) => bank.pickDocument(value as number | null)"
-          />
-          <QmTreeSelect
-            :model-value="filter.sectionAnchor ?? ''"
-            :headings="headings"
-            :source-label="filterDocumentTitle"
-            whole-label="全部小标题"
-            aria-label="按小标题筛选"
-            :disabled="filter.documentId === null"
-            @update:model-value="(value) => bank.pickSection((value as string) || null)"
-          />
+      <div v-if="quizActive" class="qm-qb-runbar">
+        <span class="qm-qb-run-count">
+          <template v-if="quizFinished">本轮已结束</template>
+          <template v-else>本轮 <b>{{ quizIndex + 1 }}</b> / {{ quizItems.length }}</template>
+        </span>
+        <div class="qm-qb-run-track" aria-hidden="true">
+          <i :style="{ width: `${quizProgress}%` }"></i>
         </div>
-      </QmFilterPopover>
-      <div v-if="!filter.archived" class="qm-seg qm-qb-types" role="group" aria-label="按题型筛选">
-        <button type="button" class="qm-seg-item" :class="{ active: filter.type === null }" @click="bank.setType(null)">全部</button>
-        <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'single_choice' }" @click="bank.setType('single_choice')">单选</button>
-        <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'short_answer' }" @click="bank.setType('short_answer')">简答</button>
-        <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'concept_derivation' }" @click="bank.setType('concept_derivation')">概念/推导</button>
+        <span class="qm-qb-run-answered">已完成 {{ quizResult.answered }}</span>
+        <span class="qm-qb-run-flag">{{ quizSetup.weighted ? '按重要性加权' : '等概率' }}</span>
+        <QmButton @click="exitQuiz">{{ quizFinished ? '回到题库' : '退出本轮' }}</QmButton>
       </div>
-      <button
-        v-if="!filter.archived"
-        type="button"
-        class="qm-qb-search-toggle"
-        :aria-expanded="searchOpen"
-        aria-label="搜索题干"
-        @click="searchOpen = !searchOpen"
-      >
-        <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-          <circle cx="7" cy="7" r="4.2" />
-          <path d="M10.3 10.3 14 14" />
-        </svg>
-      </button>
-      <input
-        v-if="!filter.archived"
-        v-model="keyword"
-        class="qm-input qm-qb-search"
-        :class="{ 'is-open': searchOpen }"
-        type="search"
-        placeholder="搜索题干"
-      />
-      <span class="qm-qb-spacer"></span>
-      <span class="qm-qb-count">{{ total }} 题</span>
-    </div>
-
-    <section class="qm-qb-list" aria-label="题目列表">
-      <div class="qm-qb-head">
-        <h1>{{ filter.archived ? '归档待删除' : filterLabel() }}</h1>
-        <!-- 排序入口：与列表、上一题 / 下一题同源，不改变筛选范围；菜单三项直接选定，省掉三态循环 -->
+      <template v-else>
+        <QmFilterPopover v-if="!filter.archived" :active-count="activeFilterCount">
+          <div class="qm-qb-filters">
+            <QmSelect
+              :model-value="filter.categoryId"
+              :options="categoryFilterOptions"
+              aria-label="按知识库筛选"
+              @update:model-value="(value) => bank.pickCategory(value as number | null)"
+            />
+            <QmSelect
+              :model-value="filter.documentId"
+              :options="documentFilterOptions"
+              aria-label="按文档筛选"
+              :disabled="filter.categoryId === null"
+              searchable
+              search-placeholder="搜索文档标题"
+              @update:model-value="(value) => bank.pickDocument(value as number | null)"
+            />
+            <QmTreeSelect
+              :model-value="filter.sectionAnchor ?? ''"
+              :headings="headings"
+              :source-label="filterDocumentTitle"
+              whole-label="全部小标题"
+              aria-label="按小标题筛选"
+              :disabled="filter.documentId === null"
+              @update:model-value="(value) => bank.pickSection((value as string) || null)"
+            />
+          </div>
+        </QmFilterPopover>
+        <div v-if="!filter.archived" class="qm-seg qm-qb-types" role="group" aria-label="按题型筛选">
+          <button type="button" class="qm-seg-item" :class="{ active: filter.type === null }" @click="bank.setType(null)">全部</button>
+          <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'single_choice' }" @click="bank.setType('single_choice')">单选</button>
+          <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'short_answer' }" @click="bank.setType('short_answer')">简答</button>
+          <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'concept_derivation' }" @click="bank.setType('concept_derivation')">概念/推导</button>
+        </div>
         <button
+          v-if="!filter.archived"
           type="button"
-          class="qm-qb-sort"
-          :data-order="filter.order"
-          :aria-label="sortHint"
-          aria-haspopup="menu"
-          :aria-expanded="sortMenu.open"
-          @click="openSortMenu"
+          class="qm-qb-search-toggle"
+          :aria-expanded="searchOpen"
+          aria-label="搜索题干"
+          @click="searchOpen = !searchOpen"
         >
-          <svg v-if="filter.order === 'random'" class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.2" />
+            <path d="M10.3 10.3 14 14" />
+          </svg>
+        </button>
+        <input
+          v-if="!filter.archived"
+          v-model="keyword"
+          class="qm-input qm-qb-search"
+          :class="{ 'is-open': searchOpen }"
+          type="search"
+          placeholder="搜索题干"
+        />
+        <span class="qm-qb-spacer"></span>
+        <span class="qm-qb-count">{{ total }} 题</span>
+        <!-- 出题是题库内的动作，不另开 Tab：按当前筛选抽一轮，交卷后退回同一屏 -->
+        <QmButton v-if="!filter.archived" @click="openQuiz">
+          <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3 5h2.2l6.6 6H15M3 11h2.2l6.6-6H15" />
             <path d="M13.2 3.2 15 5l-1.8 1.8M13.2 9.2 15 11l-1.8 1.8" />
           </svg>
-          <svg v-else class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path :d="filter.order === 'asc' ? 'M8 12.5V3.5M4.5 7 8 3.5 11.5 7' : 'M8 3.5v9M4.5 9 8 12.5 11.5 9'" />
-          </svg>
-          <span class="qm-qb-sort-label">{{ sortLabel }}</span>
-        </button>
-        <button
-          type="button"
-          class="qm-qb-scope"
-          :class="{ active: filter.archived }"
-          :aria-pressed="filter.archived"
-          @click="bank.setArchived(!filter.archived)"
-        >归档{{ archiveCount ? ` ${archiveCount}` : '' }}</button>
-        <QmButton v-if="filter.archived" variant="danger" :disabled="!archiveCount || cleaning" :loading="cleaning" @click="cleanArchived">
-          全部删除
+          出题
         </QmButton>
-        <QmButton v-else @click="openCreate">＋ 新建</QmButton>
-      </div>
+      </template>
+    </div>
 
-      <div class="qm-qb-items" :aria-busy="loading">
-        <button
-          v-for="item in questions"
-          :key="item.id"
-          type="button"
-          class="qm-qb-item"
-          :class="{ active: item.id === current?.id }"
-          @click="openQuestion(item.id)"
-        >
-          <span class="qm-qb-item-top">
-            <span class="qm-qb-badge" :data-type="item.type">{{ TYPE_LABEL[item.type] }}</span>
-            <span v-if="item.archived_at" class="qm-qb-badge archived">归档待删除</span>
-            <span v-if="item.links.length" class="qm-qb-item-link">{{ linkLabel(item.links[0]) }}</span>
-            <span v-else class="qm-qb-badge unlinked">未关联</span>
-            <span class="qm-qb-item-id">#{{ item.id }}</span>
-          </span>
-          <span class="qm-qb-item-stem">{{ item.stem }}</span>
-          <span class="qm-qb-item-meta">
-            <span>{{ item.category_name || '未分类' }}</span>
-            <span>·</span>
-            <span>{{ relativeTime(item.updated_at) }}</span>
-          </span>
-        </button>
-        <p v-if="!questions.length && !loading" class="qm-qb-empty">
-          {{ filter.archived ? '没有归档待删除的题目' : filter.categoryId === null ? '还没有题目，点右上角「＋ 新建」或用 JSON 录入' : '当前筛选下没有题目' }}
-        </p>
-      </div>
+    <section class="qm-qb-list" aria-label="题目列表">
+      <!-- 本轮态：左栏换成本轮清单，状态点标对 / 错 / 已展开；点条目只在本轮序列内跳转 -->
+      <template v-if="quizActive">
+        <div class="qm-qb-head">
+          <h1>本轮题目</h1>
+          <span class="qm-qb-count">已答 {{ quizResult.answered }} / {{ quizItems.length }}</span>
+        </div>
+        <div class="qm-qb-items">
+          <button
+            v-for="(item, index) in quizItems"
+            :key="item.id"
+            type="button"
+            class="qm-qb-item"
+            :class="{ active: index === quizIndex }"
+            @click="reviewQuestion(index)"
+          >
+            <span class="qm-qb-item-top">
+              <span class="qm-qb-item-id" style="margin-left: 0; margin-right: 2px">{{ String(index + 1).padStart(2, '0') }}</span>
+              <span class="qm-qb-badge" :data-type="item.type">{{ TYPE_LABEL[item.type] }}</span>
+              <span
+                class="qm-qb-item-state"
+                :class="quizStateOf(item).cls"
+                :aria-label="quizStateOf(item).cls === 'ok' ? '回答正确' : quizStateOf(item).cls === 'no' ? '回答错误' : quizStateOf(item).cls === 'done' ? '已展开答案' : '未作答'"
+              >{{ quizStateOf(item).mark }}</span>
+            </span>
+            <span class="qm-qb-item-stem">{{ item.stem }}</span>
+            <span class="qm-qb-item-meta">
+              <span>重要性 {{ item.importance }}</span>
+              <span>·</span>
+              <span>权重 {{ quizWeight(item.importance) }}</span>
+            </span>
+          </button>
+        </div>
+        <div class="qm-qb-foot">
+          <span class="qm-qb-foot-text">点条目跳题，已答状态保留</span>
+        </div>
+      </template>
 
-      <!-- 底栏用 div 而非 p：分页条是 nav，段落只允许 phrasing content，嵌进去会被浏览器提前闭合 -->
-      <div class="qm-qb-foot">
-        <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
-        <span v-else class="qm-qb-foot-text">{{ loading ? '加载中…' : `第 ${currentNumber} / ${total} 题` }}</span>
-        <!-- 分页：只切页不改筛选，翻页后当前题不在新页即落到该页首条 -->
-        <QmPagination :page="page" :total="pageCount" @update:page="bank.goPage" />
-      </div>
+      <template v-else>
+        <div class="qm-qb-head">
+          <h1>{{ filter.archived ? '归档待删除' : filterLabel() }}</h1>
+          <!-- 排序入口：只在升 / 降之间直选；乱序已由「出题」承接 -->
+          <button
+            type="button"
+            class="qm-qb-sort"
+            :data-order="filter.order"
+            :aria-label="sortHint"
+            aria-haspopup="menu"
+            :aria-expanded="sortMenu.open"
+            @click="openSortMenu"
+          >
+            <svg class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path :d="filter.order === 'asc' ? 'M8 12.5V3.5M4.5 7 8 3.5 11.5 7' : 'M8 3.5v9M4.5 9 8 12.5 11.5 9'" />
+            </svg>
+            <span class="qm-qb-sort-label">{{ sortLabel }}</span>
+          </button>
+          <button
+            type="button"
+            class="qm-qb-scope"
+            :class="{ active: filter.archived }"
+            :aria-pressed="filter.archived"
+            @click="bank.setArchived(!filter.archived)"
+          >归档{{ archiveCount ? ` ${archiveCount}` : '' }}</button>
+          <QmButton v-if="filter.archived" variant="danger" :disabled="!archiveCount || cleaning" :loading="cleaning" @click="cleanArchived">
+            全部删除
+          </QmButton>
+          <QmButton v-else @click="openCreate">＋ 新建</QmButton>
+        </div>
+
+        <div class="qm-qb-items" :aria-busy="loading">
+          <button
+            v-for="item in questions"
+            :key="item.id"
+            type="button"
+            class="qm-qb-item"
+            :class="{ active: item.id === current?.id }"
+            @click="openQuestion(item.id)"
+          >
+            <span class="qm-qb-item-top">
+              <span class="qm-qb-badge" :data-type="item.type">{{ TYPE_LABEL[item.type] }}</span>
+              <span v-if="item.archived_at" class="qm-qb-badge archived">归档待删除</span>
+              <span v-if="item.links.length" class="qm-qb-item-link">{{ linkLabel(item.links[0]) }}</span>
+              <span v-else class="qm-qb-badge unlinked">未关联</span>
+              <span class="qm-qb-item-id">#{{ item.id }}</span>
+            </span>
+            <span class="qm-qb-item-stem">{{ item.stem }}</span>
+            <span class="qm-qb-item-meta">
+              <span>{{ item.category_name || '未分类' }}</span>
+              <span>·</span>
+              <span>{{ relativeTime(item.updated_at) }}</span>
+            </span>
+          </button>
+          <p v-if="!questions.length && !loading" class="qm-qb-empty">
+            {{ filter.archived ? '没有归档待删除的题目' : filter.categoryId === null ? '还没有题目，点右上角「＋ 新建」或用 JSON 录入' : '当前筛选下没有题目' }}
+          </p>
+        </div>
+
+        <!-- 底栏用 div 而非 p：分页条是 nav，段落只允许 phrasing content，嵌进去会被浏览器提前闭合 -->
+        <div class="qm-qb-foot">
+          <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
+          <span v-else class="qm-qb-foot-text">{{ loading ? '加载中…' : `第 ${currentNumber} / ${total} 题` }}</span>
+          <!-- 分页：只切页不改筛选，翻页后当前题不在新页即落到该页首条 -->
+          <QmPagination :page="page" :total="pageCount" @update:page="bank.goPage" />
+        </div>
+      </template>
     </section>
 
     <article class="qm-qb-reader" aria-label="题目详情">
-      <template v-if="current">
+      <!-- 结算：内联在作答区，左栏本轮清单保留，便于回看刚答过什么 -->
+      <div v-if="quizShowSummary" class="qm-qb-reader-body">
+        <div class="qm-qb-col qm-qb-summary">
+          <h2>本轮结束</h2>
+          <p class="qm-qb-summary-lede">{{ quizScopeLabel }} · 抽 {{ quizResult.total }} 题 · 用时 {{ quizElapsed }}</p>
+          <dl class="qm-qb-summary-grid">
+            <div>
+              <dt>单选答对</dt>
+              <dd class="ok">{{ quizResult.right }}</dd>
+            </div>
+            <div>
+              <dt>单选答错</dt>
+              <dd :class="{ no: quizResult.wrong > 0 }">{{ quizResult.wrong }}</dd>
+            </div>
+            <div>
+              <dt>主观题自评</dt>
+              <dd>{{ quizResult.subjective }}</dd>
+            </div>
+          </dl>
+          <p class="qm-qb-summary-note">主观题不自动判分；本轮答案与得分不写入数据库。</p>
+          <div class="qm-qb-summary-actions">
+            <QmButton variant="primary" size="md" @click="rerollQuiz">再出一轮</QmButton>
+            <QmButton size="md" @click="exitQuiz">回到题库</QmButton>
+            <QmButton size="md" variant="text" @click="quiz.review()">回看本轮题目</QmButton>
+          </div>
+        </div>
+      </div>
+
+      <template v-else-if="activeQuestion">
         <div class="qm-qb-reader-head">
           <div class="qm-qb-col qm-qb-head-main">
-            <button type="button" class="qm-qb-back" aria-label="返回题目列表" @click="mobilePane = 'list'">
+            <button v-if="!quizActive" type="button" class="qm-qb-back" aria-label="返回题目列表" @click="mobilePane = 'list'">
               <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M10 3.5L5.5 8 10 12.5" />
               </svg>
               <span>列表</span>
             </button>
-            <span class="qm-qb-badge" :data-type="current.type">{{ TYPE_LABEL[current.type] }}</span>
-            <span class="qm-qb-id">#{{ current.id }}</span>
-            <span class="qm-qb-meta-item">{{ current.category_name || '未分类' }}</span>
-            <!-- 重要性步进器：题头唯一入口，±1 由服务端原子加减，不设上下限 -->
-            <div class="qm-qb-importance" role="group" aria-label="题目重要性">
+            <span class="qm-qb-badge" :data-type="activeQuestion.type">{{ TYPE_LABEL[activeQuestion.type] }}</span>
+            <span class="qm-qb-id">#{{ activeQuestion.id }}</span>
+            <span class="qm-qb-meta-item">{{ activeQuestion.category_name || '未分类' }}</span>
+            <!-- 浏览态：重要性步进器是题头唯一入口，±1 由服务端原子加减，不设上下限 -->
+            <div v-if="!quizActive" class="qm-qb-importance" role="group" aria-label="题目重要性">
               <span class="qm-qb-importance-label">重要性</span>
               <button type="button" class="qm-qb-step" aria-label="降低重要性" @click="bump(-1)">−</button>
-              <span class="qm-qb-importance-value">{{ current.importance }}</span>
+              <span class="qm-qb-importance-value">{{ activeQuestion.importance }}</span>
               <button type="button" class="qm-qb-step" aria-label="提高重要性" @click="bump(1)">＋</button>
             </div>
+            <!-- 本轮态：加权在抽题时已定，这里只读显示，作答中不再改 -->
+            <div v-else class="qm-qb-weight" aria-label="本题抽题权重">
+              重要性 <b>{{ activeQuestion.importance }}</b>
+              <span class="qm-qb-weight-sep">·</span>
+              抽出权重 <b>{{ quizWeight(activeQuestion.importance) }}</b>
+            </div>
             <span class="qm-qb-spacer"></span>
-            <div class="qm-qb-actions">
+            <div v-if="!quizActive" class="qm-qb-actions">
               <button type="button" class="qm-mini" @click="openEdit">编辑</button>
               <button type="button" class="qm-mini danger" @click="removeCurrent">删除</button>
             </div>
           </div>
-          <div v-if="current.links.length" class="qm-qb-col qm-qb-links">
+          <div v-if="!quizActive && activeQuestion.links.length" class="qm-qb-col qm-qb-links">
             <span class="qm-qb-links-label">关联位置</span>
             <QmTooltip
-              v-for="link in current.links"
+              v-for="link in activeQuestion.links"
               :key="`${link.document_id}-${link.section_anchor}`"
               :text="link.document_deleted ? '原文已在回收站' : '回到原文'"
             >
@@ -464,41 +700,41 @@ onMounted(async () => {
 
         <div class="qm-qb-reader-body">
           <div class="qm-qb-col">
-            <p v-if="current.archived_at" class="qm-qb-archived-note">
+            <p v-if="!quizActive && activeQuestion.archived_at" class="qm-qb-archived-note">
               关联原文已进入回收站，题目已归档待删除；恢复原文后会自动回到题库。
               <button type="button" class="qm-mini" @click="emit('open-trash')">去回收站恢复原文</button>
               <button type="button" class="qm-mini danger" @click="removeCurrent">删除题目</button>
             </p>
-            <div class="qm-qb-stem" v-html="renderMarkdown(current.stem)"></div>
+            <div class="qm-qb-stem" v-html="renderMarkdown(activeQuestion.stem)"></div>
 
-            <div v-if="isChoice" class="qm-qb-options">
+            <div v-if="activeIsChoice" class="qm-qb-options">
               <button
-                v-for="option in current.options"
+                v-for="option in activeQuestion.options"
                 :key="option.key"
                 type="button"
                 class="qm-qb-option"
                 :class="{
-                  chosen: chosen === option.key,
-                  right: showAnswer && option.key === current.answer,
-                  wrong: showAnswer && chosen === option.key && option.key !== current.answer,
+                  chosen: activeChosen === option.key,
+                  right: activeShowAnswer && option.key === activeQuestion.answer,
+                  wrong: activeShowAnswer && activeChosen === option.key && option.key !== activeQuestion.answer,
                 }"
-                @click="choose(option.key)"
+                @click="chooseOption(option.key)"
               >
                 <span class="qm-qb-option-key">{{ option.key }}</span>
                 <span class="qm-qb-option-body" v-html="renderMarkdown(option.content)"></span>
-                <span v-if="showAnswer && option.key === current.answer" class="qm-qb-option-mark">✓</span>
-                <span v-else-if="showAnswer && chosen === option.key" class="qm-qb-option-mark">✕</span>
+                <span v-if="activeShowAnswer && option.key === activeQuestion.answer" class="qm-qb-option-mark">✓</span>
+                <span v-else-if="activeShowAnswer && activeChosen === option.key" class="qm-qb-option-mark">✕</span>
               </button>
             </div>
 
-            <p v-if="isChoice && chosen !== null" class="qm-qb-result" :class="isCorrect ? 'ok' : 'no'">
-              {{ isCorrect ? '回答正确' : `回答错误，正确答案是 ${current.answer}` }}
+            <p v-if="activeIsChoice && activeChosen !== null" class="qm-qb-result" :class="activeCorrect ? 'ok' : 'no'">
+              {{ activeCorrect ? '回答正确' : `回答错误，正确答案是 ${activeQuestion.answer}` }}
             </p>
 
-            <div v-if="showAnswer" class="qm-qb-answer">
-              <h3>{{ isChoice ? '解析' : '参考答案' }}</h3>
-              <div v-if="!isChoice" class="qm-qb-prose" v-html="renderMarkdown(current.answer)"></div>
-              <div v-if="current.analysis" class="qm-qb-analysis" v-html="renderMarkdown(current.analysis)"></div>
+            <div v-if="activeShowAnswer" class="qm-qb-answer">
+              <h3>{{ activeIsChoice ? '解析' : '参考答案' }}</h3>
+              <div v-if="!activeIsChoice" class="qm-qb-prose" v-html="renderMarkdown(activeQuestion.answer)"></div>
+              <div v-if="activeQuestion.analysis" class="qm-qb-analysis" v-html="renderMarkdown(activeQuestion.analysis)"></div>
             </div>
             <button v-else type="button" class="qm-qb-reveal" @click="toggleAnswer">
               <strong>先自己想一遍</strong>
@@ -509,19 +745,21 @@ onMounted(async () => {
 
         <div class="qm-qb-reader-foot">
           <div class="qm-qb-col">
-            <QmButton icon-only aria-label="上一题" :disabled="atFirstQuestion" @click="move(-1)">
+            <QmButton icon-only aria-label="上一题" :disabled="activeFirst" @click="move(-1)">
               <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M4 10l4-4 4 4" />
               </svg>
             </QmButton>
-            <QmButton icon-only aria-label="下一题" :disabled="atLastQuestion" @click="move(1)">
+            <QmButton icon-only aria-label="下一题" :disabled="activeLast" @click="move(1)">
               <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M4 6l4 4 4-4" />
               </svg>
             </QmButton>
-            <span class="qm-qb-counter">{{ currentNumber }} / {{ total }}</span>
+            <span class="qm-qb-counter">{{ activeNumber }} / {{ activeTotal }}</span>
             <span class="qm-qb-spacer"></span>
-            <QmButton @click="toggleAnswer">{{ showAnswer ? '收起答案' : '显示答案' }}</QmButton>
+            <QmButton v-if="quizActive && quizFinished" @click="quiz.backToSummary()">回到结算</QmButton>
+            <QmButton v-else-if="quizActive" variant="primary" @click="submitQuiz">交卷并看结果</QmButton>
+            <QmButton v-else @click="toggleAnswer">{{ activeShowAnswer ? '收起答案' : '显示答案' }}</QmButton>
           </div>
         </div>
       </template>
@@ -545,6 +783,22 @@ onMounted(async () => {
       :error="dialogError"
       @submit="save"
       @close="dialogOpen = false"
+    />
+
+    <QuizSetupDialog
+      v-if="quizSetupOpen"
+      :count="quizSetup.count"
+      :types="quizSetup.types"
+      :weighted="quizSetup.weighted"
+      :scope-label="quizScopeLabel"
+      :available="total"
+      :loading="quizLoading"
+      :error="quizError"
+      @update:count="quizSetup.count = $event"
+      @update:types="quizSetup.types = $event"
+      @update:weighted="quizSetup.weighted = $event"
+      @start="startQuiz"
+      @close="quiz.closeSetup()"
     />
   </div>
 </template>

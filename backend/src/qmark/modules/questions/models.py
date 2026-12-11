@@ -15,7 +15,8 @@ class Question(Base):
     category_id 是题目自带的归属维度，与所关联文档的分类相互独立——
     题目可以被多篇文档引用，归属必须自己能成立。options_json 只在
     single_choice 下有值，其余题型由服务层强制清空，避免脏数据。
-    importance 是用户对题目的重要性评判，供随机出题等后续模块加权参考。
+    importance 是用户对题目的重要性评判；出题按 `max(1, 1 + importance)` 加权抽取，
+    本字段只记录增量，不夹取范围。
     """
 
     __tablename__ = "questions"
@@ -33,7 +34,7 @@ class Question(Base):
     analysis: Mapped[str] = mapped_column(
         Text().with_variant(MEDIUMTEXT, "mysql"), nullable=False, default=""
     )
-    # 重要性评判：默认 0 且不设上下限，怎么加权由消费方（随机出题）决定，这里只忠实记录用户的 ±1 调整。
+    # 重要性评判：默认 0 且不设上下限；出题按 max(1, 1 + importance) 加权，这里只记录用户的 ±1 调整。
     importance: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     # 归档时间：关联文档全部进入回收站时写入，文档恢复后清空；非空即「归档待删除」。
     archived_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
