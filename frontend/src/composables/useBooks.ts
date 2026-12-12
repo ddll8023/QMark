@@ -1,0 +1,405 @@
+/** 书库视图状态：管理馆藏范围（概览/智能视图/专题树）、表格与网格双视图、多选批量、详情抽屉与防竞态请求。 */
+import { computed, reactive, ref } from 'vue'
+import {
+  fetchBookDetail,
+  fetchBookFacets,
+  fetchBooks,
+  type BookDetail,
+  type BookFacets,
+  type BookShelf,
+  type BookSortBy,
+  type BookSummary,
+  type EditionFormat,
+  type ReadingStatus,
+  type SortOrder,
+} from '../api/books'
+import { isAppError, messageOf } from '../api/client'
+
+export type BookScope = 'overview' | 'all' | 'reading' | 'unfiled' | 'download' | 'trash' | `shelf:${number}`
+export type BookViewMode = 'table' | 'grid'
+
+export interface BookFilters {
+  readingStatus: ReadingStatus | null
+  tagId: number | null
+  authorId: number | null
+  format: EditionFormat | null
+  minRating: number | null
+  keyword: string
+  sortBy: BookSortBy
+  order: SortOrder
+}
+
+export interface ShelfTreeNode extends BookShelf {
+  level: number
+}
+
+const DEFAULT_PAGE_SIZE = 50
+
+function parseScopeFromUrl(): BookScope {
+  const raw = new URLSearchParams(window.location.search).get('scope')
+  if (!raw) return 'overview'
+  if (raw === 'overview' || raw === 'all' || raw === 'reading' || raw === 'unfiled' || raw === 'download' || raw === 'trash') {
+    return raw
+  }
+  if (/^shelf:\d+$/.test(raw)) return raw as BookScope
+  return 'overview'
+}
+
+function parseBookIdFromUrl(): number | null {
+  const raw = new URLSearchParams(window.location.search).get('book')
+  if (!raw) return null
+  const id = Number(raw)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+function writeScopeToUrl(nextScope: BookScope, readingBookId: number | null = null): void {
+  const params = new URLSearchParams(window.location.search)
+  params.set('module', 'books')
+  if (nextScope === 'overview') params.delete('scope')
+  else params.set('scope', nextScope)
+  if (readingBookId) params.set('book', String(readingBookId))
+  else params.delete('book')
+  const query = params.toString()
+  window.history.pushState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`)
+}
+
+export function useBooks() {
+  const scope = ref<BookScope>(parseScopeFromUrl())
+  const viewMode = ref<BookViewMode>('table')
+  const readingBookId = ref<number | null>(parseBookIdFromUrl())
+
+  const onPopState = () => {
+    const next = parseScopeFromUrl()
+    const nextBookId = parseBookIdFromUrl()
+    readingBookId.value = nextBookId
+    if (next !== scope.value) {
+      scope.value = next
+      selectedIds.value = []
+      if (next === 'overview') clearFacetsOnly()
+      page.value = 1
+      void loadList()
+    }
+  }
+  window.addEventListener('popstate', onPopState)
+
+  const filters = reactive<BookFilters>({
+    readingStatus: null,
+    tagId: null,
+    authorId: null,
+    format: null,
+    minRating: null,
+    keyword: '',
+    sortBy: 'updated_at',
+    order: 'desc',
+  })
+
+  const items = ref<BookSummary[]>([])
+  const readingHighlights = ref<BookSummary[]>([])
+  const total = ref(0)
+  const page = ref(1)
+  const pageSize = ref(DEFAULT_PAGE_SIZE)
+
+  const facets = ref<BookFacets>({
+    shelves: [],
+    authors: [],
+    tags: [],
+    statuses: [],
+    total_books: 0,
+    reading_count: 0,
+    unfiled_count: 0,
+    download_count: 0,
+    deleted_count: 0,
+  })
+
+  const selectedIds = ref<number[]>([])
+  const drawerOpen = ref(false)
+  const activeId = ref<number | null>(null)
+  const current = ref<BookDetail | null>(null)
+
+  const listLoading = ref(false)
+  const detailLoading = ref(false)
+  const listError = ref<string | null>(null)
+  const detailError = ref<string | null>(null)
+
+  let listController: AbortController | null = null
+  let detailController: AbortController | null = null
+  let listSeq = 0
+  let detailSeq = 0
+
+  const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
+
+  const hasActiveFacet = computed(() => {
+    return Boolean(
+      filters.readingStatus !== null ||
+        filters.tagId !== null ||
+        filters.authorId !== null ||
+        (filters.format !== null && filters.format !== '') ||
+        filters.minRating !== null ||
+        filters.keyword.trim(),
+    )
+  })
+
+  /** 处于概览首页：scope 为 overview 且未附加任何分面或关键词过滤。 */
+  const isOverview = computed(() => scope.value === 'overview' && !hasActiveFacet.value)
+
+  /** 把扁平专题按层级深度展平，供侧栏缩进与选择框复用。 */
+  const shelfTree = computed<ShelfTreeNode[]>(() => {
+    const byParent = new Map<number | null, BookShelf[]>()
+    for (const s of facets.value.shelves ?? []) {
+      const list = byParent.get(s.parent_id) ?? []
+      list.push(s)
+      byParent.set(s.parent_id, list)
+    }
+    const result: ShelfTreeNode[] = []
+    const walk = (parentId: number | null, level: number, visited: Set<number>) => {
+      const children = byParent.get(parentId) ?? []
+      for (const child of children) {
+        if (visited.has(child.id)) continue
+        visited.add(child.id)
+        result.push({ ...child, level })
+        walk(child.id, level + 1, visited)
+      }
+    }
+    walk(null, 0, new Set())
+    return result
+  })
+
+  const currentShelf = computed<BookShelf | null>(() => {
+    if (!scope.value.startsWith('shelf:')) return null
+    const id = Number(scope.value.slice(6))
+    return facets.value.shelves.find((s) => s.id === id) ?? null
+  })
+
+  async function loadFacets(): Promise<void> {
+    try {
+      const data = await fetchBookFacets()
+      facets.value = {
+        shelves: Array.isArray(data?.shelves) ? data.shelves : [],
+        authors: Array.isArray(data?.authors) ? data.authors : [],
+        tags: Array.isArray(data?.tags) ? data.tags : [],
+        statuses: Array.isArray(data?.statuses) ? data.statuses : [],
+        total_books: data?.total_books ?? 0,
+        reading_count: data?.reading_count ?? 0,
+        unfiled_count: data?.unfiled_count ?? 0,
+        download_count: data?.download_count ?? 0,
+        deleted_count: data?.deleted_count ?? 0,
+      }
+    } catch {
+      // 统计刷新失败不阻断当前页面
+    }
+  }
+
+  async function loadOverviewHighlights(): Promise<void> {
+    try {
+      const res = await fetchBooks({
+        readingStatus: 'reading',
+        sortBy: 'updated_at',
+        order: 'desc',
+        page: 1,
+        pageSize: 6,
+      })
+      readingHighlights.value = res.items
+    } catch {
+      readingHighlights.value = []
+    }
+  }
+
+  async function openDrawer(id: number): Promise<void> {
+    activeId.value = id
+    drawerOpen.value = true
+    detailError.value = null
+    detailController?.abort()
+
+    const seq = ++detailSeq
+    detailController = new AbortController()
+    detailLoading.value = true
+    try {
+      const detail = await fetchBookDetail(id, detailController.signal)
+      if (seq !== detailSeq) return
+      current.value = detail
+    } catch (error) {
+      if (seq !== detailSeq) return
+      if (isAppError(error) && error.kind === 'cancelled') return
+      detailError.value = messageOf(error, '加载书籍详情失败')
+    } finally {
+      if (seq === detailSeq) detailLoading.value = false
+    }
+  }
+
+  function closeDrawer(): void {
+    drawerOpen.value = false
+    detailController?.abort()
+  }
+
+  async function loadList(options: { targetPage?: number } = {}): Promise<void> {
+    if (options.targetPage !== undefined) {
+      page.value = Math.max(1, options.targetPage)
+    }
+
+    if (isOverview.value) {
+      selectedIds.value = []
+      await loadOverviewHighlights()
+      return
+    }
+
+    const seq = ++listSeq
+    listController?.abort()
+    listController = new AbortController()
+    listLoading.value = true
+    listError.value = null
+
+    const shelfId = scope.value.startsWith('shelf:') ? Number(scope.value.slice(6)) : null
+    const unfiledOnly = scope.value === 'unfiled'
+    const hasDownload = scope.value === 'download'
+    const deleted = scope.value === 'trash'
+    const readingStatus = scope.value === 'reading' ? 'reading' : filters.readingStatus
+
+    try {
+      const result = await fetchBooks(
+        {
+          shelfId,
+          unfiledOnly,
+          hasDownload,
+          readingStatus,
+          tagId: filters.tagId,
+          authorId: filters.authorId,
+          format: filters.format,
+          minRating: filters.minRating,
+          keyword: filters.keyword,
+          deleted,
+          sortBy: filters.sortBy,
+          order: filters.order,
+          page: page.value,
+          pageSize: pageSize.value,
+        },
+        listController.signal,
+      )
+      if (seq !== listSeq) return
+
+      const maxPage = Math.max(1, Math.ceil(result.total / pageSize.value))
+      if (page.value > maxPage && result.total > 0) {
+        page.value = maxPage
+        void loadList()
+        return
+      }
+
+      items.value = result.items
+      total.value = result.total
+      selectedIds.value = selectedIds.value.filter((id) => result.items.some((b) => b.id === id))
+    } catch (error) {
+      if (seq !== listSeq) return
+      if (isAppError(error) && error.kind === 'cancelled') return
+      listError.value = messageOf(error, '加载书库列表失败')
+    } finally {
+      if (seq === listSeq) listLoading.value = false
+    }
+  }
+
+  function openReader(bookId: number): void {
+    readingBookId.value = bookId
+    drawerOpen.value = false
+    writeScopeToUrl(scope.value, bookId)
+  }
+
+  function closeReader(): void {
+    readingBookId.value = null
+    writeScopeToUrl(scope.value, null)
+    void loadFacets()
+    void loadList()
+  }
+
+  function setScope(nextScope: BookScope): void {
+    scope.value = nextScope
+    readingBookId.value = null
+    selectedIds.value = []
+    if (nextScope === 'overview') {
+      clearFacetsOnly()
+    }
+    page.value = 1
+    writeScopeToUrl(nextScope, null)
+    void loadList()
+  }
+
+  function clearFacetsOnly(): void {
+    filters.readingStatus = null
+    filters.tagId = null
+    filters.authorId = null
+    filters.format = null
+    filters.minRating = null
+    filters.keyword = ''
+  }
+
+  function resetFilters(): void {
+    clearFacetsOnly()
+    page.value = 1
+    void loadList()
+  }
+
+  function setPage(nextPage: number): void {
+    const clamped = Math.max(1, Math.min(totalPages.value, nextPage))
+    if (clamped === page.value) return
+    page.value = clamped
+    void loadList()
+  }
+
+  function toggleSelect(id: number): void {
+    if (selectedIds.value.includes(id)) {
+      selectedIds.value = selectedIds.value.filter((x) => x !== id)
+    } else {
+      selectedIds.value = [...selectedIds.value, id]
+    }
+  }
+
+  function toggleSelectAll(checked: boolean): void {
+    selectedIds.value = checked ? items.value.map((b) => b.id) : []
+  }
+
+  function clearSelection(): void {
+    selectedIds.value = []
+  }
+
+  function dispose(): void {
+    window.removeEventListener('popstate', onPopState)
+    listController?.abort()
+    detailController?.abort()
+  }
+
+  return {
+    scope,
+    viewMode,
+    readingBookId,
+    filters,
+    items,
+    readingHighlights,
+    total,
+    page,
+    pageSize,
+    totalPages,
+    facets,
+    shelfTree,
+    currentShelf,
+    isOverview,
+    hasActiveFacet,
+    selectedIds,
+    drawerOpen,
+    activeId,
+    current,
+    listLoading,
+    detailLoading,
+    listError,
+    detailError,
+    loadFacets,
+    loadList,
+    setScope,
+    resetFilters,
+    setPage,
+    openDrawer,
+    closeDrawer,
+    openReader,
+    closeReader,
+    toggleSelect,
+    toggleSelectAll,
+    clearSelection,
+    dispose,
+  }
+}

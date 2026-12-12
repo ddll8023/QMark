@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from qmark.api.dependencies import require_user
 from qmark.core.exceptions import success
 from qmark.modules.auth.router import router as auth_router
+from qmark.modules.books.router import router as books_router
 from qmark.modules.categories.router import router as categories_router
 from qmark.modules.documents.router import router as documents_router
 from qmark.modules.questions.router import router as questions_router
@@ -26,4 +27,5 @@ secured = APIRouter(dependencies=[Depends(require_user)])
 secured.include_router(categories_router)
 secured.include_router(documents_router)
 secured.include_router(questions_router)
+secured.include_router(books_router)
 router.include_router(secured)

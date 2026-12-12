@@ -1,0 +1,226 @@
+"""书库接口：列表（分页/分面）、详情、分面候选、增删改、状态快改、版本管理、JSON 批量导入与回收站操作。"""
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from qmark.api.dependencies import get_db
+from qmark.core.exceptions import success
+from qmark.modules.books import service
+from qmark.modules.books.schemas import (
+    BookBatchRequest,
+    BookChapterCreateRequest,
+    BookChapterIdRequest,
+    BookChapterImportRequest,
+    BookChapterReorderRequest,
+    BookChapterUpdateRequest,
+    BookCreateRequest,
+    BookEditionCreateRequest,
+    BookEditionIdRequest,
+    BookEditionOut,
+    BookEditionUpdateRequest,
+    BookFilterRequest,
+    BookIdRequest,
+    BookImportRequest,
+    BookPageOut,
+    BookShelfCreateRequest,
+    BookShelfIdRequest,
+    BookShelfUpdateRequest,
+    BookStatusUpdateRequest,
+    BookUpdateRequest,
+)
+
+router = APIRouter(prefix="/books", tags=["books"])
+
+
+@router.post("/list", summary="书籍列表")
+def list_books(
+    payload: BookFilterRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """按阅读状态、标签、作者、格式、评分与关键词分页查询书目列表。"""
+    items, total = service.list_books(session, payload)
+    page = BookPageOut(items=items, total=total, page=payload.page, page_size=payload.page_size)
+    return success(page.model_dump())
+
+
+@router.post("/detail", summary="书籍详情")
+def get_book(payload: BookIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
+    """返回书目详情、Markdown 笔记与关联版本列表。"""
+    book = service.get_book(session, payload.id)
+    return success(service.book_to_detail(session, book).model_dump())
+
+
+@router.post("/facets", summary="书库分面候选项")
+def get_facets(session: Session = Depends(get_db)) -> dict[str, object]:
+    """返回当前未删除书目下的作者与标签候选列表及计数。"""
+    return success(service.get_facets(session).model_dump())
+
+
+@router.post("/create", summary="新建书籍")
+def create_book(
+    payload: BookCreateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """新建书目，仅书名必填，支持可选内联主载体与下载地址。"""
+    book = service.create_book(session, payload)
+    return success(service.book_to_detail(session, book).model_dump())
+
+
+@router.post("/update", summary="更新书籍")
+def update_book(
+    payload: BookUpdateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """更新书目字段、作者与标签关联。"""
+    book = service.update_book(session, payload)
+    return success(service.book_to_detail(session, book).model_dump())
+
+
+@router.post("/status", summary="快速更新阅读状态或评分")
+def update_book_status(
+    payload: BookStatusUpdateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """在详情页原地切换阅读状态或评分。"""
+    book = service.update_book_status(session, payload)
+    return success(service.book_to_detail(session, book).model_dump())
+
+
+@router.post("/import", summary="批量导入书籍 JSON")
+def import_books(
+    payload: BookImportRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """按结构化 JSON 批量导入书目，返回导入、跳过与失败统计。"""
+    return success(service.import_books(session, payload).model_dump())
+
+
+@router.post("/delete", summary="删除书籍（软删除）")
+def delete_book(payload: BookIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
+    """将书籍移入书库回收站。"""
+    service.soft_delete_book(session, payload.id)
+    return success()
+
+
+@router.post("/restore", summary="恢复书籍")
+def restore_book(payload: BookIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
+    """从书库回收站恢复书籍。"""
+    book = service.restore_book(session, payload.id)
+    return success(service.book_to_detail(session, book).model_dump())
+
+
+@router.post("/purge", summary="彻底删除书籍")
+def purge_book(payload: BookIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
+    """物理删除书籍及所属版本、专题、作者与标签绑定。"""
+    service.purge_book(session, payload.id)
+    return success()
+
+
+@router.post("/batch", summary="批量操作书籍")
+def batch_books(payload: BookBatchRequest, session: Session = Depends(get_db)) -> dict[str, object]:
+    """批量修改阅读状态、归入/移出专题、追加标签或批量删除恢复。"""
+    affected = service.batch_books(session, payload)
+    return success({"affected": affected})
+
+
+@router.post("/shelf/create", summary="新建专题书架")
+def create_shelf(
+    payload: BookShelfCreateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """创建专题书架，支持指定父级专题。"""
+    return success(service.create_shelf(session, payload).model_dump())
+
+
+@router.post("/shelf/update", summary="更新专题书架")
+def update_shelf(
+    payload: BookShelfUpdateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """更新专题名称、描述、排序或上级专题。"""
+    return success(service.update_shelf(session, payload).model_dump())
+
+
+@router.post("/shelf/delete", summary="删除专题书架")
+def delete_shelf(
+    payload: BookShelfIdRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """删除专题书架（子专题上提，不删除书籍）。"""
+    service.delete_shelf(session, payload.id)
+    return success()
+
+
+@router.post("/edition/create", summary="新增书籍版本")
+def create_edition(
+    payload: BookEditionCreateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """为书籍追加一条版本或文件下载地址记录。"""
+    edition = service.create_edition(session, payload)
+    return success(BookEditionOut.model_validate(edition, from_attributes=True).model_dump())
+
+
+@router.post("/edition/update", summary="更新书籍版本")
+def update_edition(
+    payload: BookEditionUpdateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """更新既有版本信息或文件下载地址。"""
+    edition = service.update_edition(session, payload)
+    return success(BookEditionOut.model_validate(edition, from_attributes=True).model_dump())
+
+
+@router.post("/edition/delete", summary="删除书籍版本")
+def delete_edition(
+    payload: BookEditionIdRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """物理删除一条版本记录。"""
+    service.delete_edition(session, payload.id)
+    return success()
+
+
+@router.post("/chapter/list", summary="书籍章节目录")
+def list_chapters(payload: BookIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
+    """返回指定书籍的章节目录（不含正文）。"""
+    return success([item.model_dump() for item in service.list_chapters(session, payload.id)])
+
+
+@router.post("/chapter/detail", summary="书籍单章正文")
+def get_chapter_detail(
+    payload: BookChapterIdRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """按需读取单章正文内容。"""
+    return success(service.get_chapter_detail(session, payload.id).model_dump())
+
+
+@router.post("/chapter/create", summary="新建书籍章节")
+def create_chapter(
+    payload: BookChapterCreateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """新建单章内容。"""
+    return success(service.create_chapter(session, payload).model_dump())
+
+
+@router.post("/chapter/update", summary="更新书籍章节")
+def update_chapter(
+    payload: BookChapterUpdateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """更新单章标题、正文或排序。"""
+    return success(service.update_chapter(session, payload).model_dump())
+
+
+@router.post("/chapter/delete", summary="删除书籍章节")
+def delete_chapter(
+    payload: BookChapterIdRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """物理删除单章内容。"""
+    service.delete_chapter(session, payload.id)
+    return success()
+
+
+@router.post("/chapter/reorder", summary="重排书籍章节顺序")
+def reorder_chapters(
+    payload: BookChapterReorderRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """按提交的章节 ID 顺序重排整本书的章节。"""
+    service.reorder_chapters(session, payload)
+    return success()
+
+
+@router.post("/chapter/import", summary="批量导入拆章文本")
+def import_chapters(
+    payload: BookChapterImportRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """批量写入拆章导入的正文。"""
+    return success([item.model_dump() for item in service.import_chapters(session, payload)])

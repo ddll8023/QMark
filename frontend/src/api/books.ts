@@ -1,0 +1,389 @@
+/** 书库模块接口封装：书目分页检索、专题书架树、文史标引、详情、批量操作、版本管理与 JSON 导入。 */
+import { post } from './client'
+
+export type ReadingStatus = 'want_to_read' | 'reading' | 'read' | 'on_hold'
+export type EditionFormat = 'paper' | 'epub' | 'pdf' | 'audio' | 'other' | ''
+export type AuthorRole = 'author' | 'editor' | 'collator' | 'annotator' | 'translator'
+export type BookSortBy = 'updated_at' | 'created_at' | 'title_sort' | 'author_sort' | 'rating'
+export type SortOrder = 'asc' | 'desc'
+export type BatchAction =
+  | 'set_status'
+  | 'add_shelves'
+  | 'remove_shelves'
+  | 'add_tags'
+  | 'delete'
+  | 'restore'
+  | 'purge'
+
+export interface BookAuthor {
+  id: number
+  name: string
+  role: AuthorRole
+  sequence: number
+}
+
+export interface BookAuthorInput {
+  name: string
+  role: AuthorRole
+}
+
+export interface BookTag {
+  id: number
+  name: string
+}
+
+export interface BookShelf {
+  id: number
+  parent_id: number | null
+  name: string
+  description: string
+  sort_order: number
+  book_count: number
+}
+
+export interface BookEdition {
+  id: number
+  book_id: number
+  edition_statement: string
+  isbn13: string
+  isbn10: string
+  publisher: string
+  pub_date: string
+  page_count: number | null
+  format: EditionFormat
+  download_url: string
+  download_note: string
+  created_at: string
+  updated_at: string
+}
+
+export interface BookEditionInput {
+  edition_statement?: string
+  isbn13?: string
+  isbn10?: string
+  publisher?: string
+  pub_date?: string
+  page_count?: number | null
+  format?: EditionFormat
+  download_url?: string
+  download_note?: string
+}
+
+export interface BookSummary {
+  id: number
+  title: string
+  subtitle: string
+  cover_url: string
+  reading_status: ReadingStatus
+  rating: number | null
+  series: string
+  series_index: number | null
+  authors: BookAuthor[]
+  tags: BookTag[]
+  shelves: BookShelf[]
+  edition_count: number
+  has_download: boolean
+  chapter_count: number
+  total_words: number
+  deleted_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface BookChapterSummary {
+  id: number
+  book_id: number
+  title: string
+  word_count: number
+  sort_order: number
+  updated_at: string
+}
+
+export interface BookChapterDetail extends BookChapterSummary {
+  content: string
+  created_at: string
+}
+
+export interface BookDetail extends BookSummary {
+  original_title: string
+  language: string
+  description: string
+  started_at: string | null
+  finished_at: string | null
+  chapters: BookChapterSummary[]
+  editions: BookEdition[]
+}
+
+export interface BookPage {
+  items: BookSummary[]
+  total: number
+  page: number
+  page_size: number
+}
+
+export interface FacetItem {
+  id: number
+  name: string
+  book_count: number
+}
+
+export interface NamedCount {
+  value: string
+  book_count: number
+}
+
+export interface BookFacets {
+  shelves: BookShelf[]
+  authors: FacetItem[]
+  tags: FacetItem[]
+  statuses: NamedCount[]
+  total_books: number
+  reading_count: number
+  unfiled_count: number
+  download_count: number
+  deleted_count: number
+}
+
+export interface BookListQuery {
+  shelfId?: number | null
+  unfiledOnly?: boolean
+  hasDownload?: boolean
+  readingStatus?: ReadingStatus | null
+  tagId?: number | null
+  authorId?: number | null
+  format?: EditionFormat | null
+  minRating?: number | null
+  keyword?: string
+  deleted?: boolean
+  sortBy?: BookSortBy
+  order?: SortOrder
+  page?: number
+  pageSize?: number
+}
+
+export interface BookCreatePayload {
+  title: string
+  subtitle?: string
+  original_title?: string
+  language?: string
+  description?: string
+  series?: string
+  series_index?: number | null
+  cover_url?: string
+  reading_status?: ReadingStatus
+  rating?: number | null
+  started_at?: string | null
+  finished_at?: string | null
+  authors?: BookAuthorInput[]
+  tags?: string[]
+  shelf_ids?: number[]
+  edition?: BookEditionInput | null
+}
+
+export interface BookUpdatePayload extends Omit<BookCreatePayload, 'title' | 'edition'> {
+  id: number
+  title?: string
+  clear_series_index?: boolean
+  clear_rating?: boolean
+  clear_started_at?: boolean
+  clear_finished_at?: boolean
+}
+
+export interface BookImportItem {
+  title: string
+  subtitle?: string
+  original_title?: string
+  language?: string
+  description?: string
+  series?: string
+  series_index?: number | null
+  cover_url?: string
+  reading_status?: ReadingStatus
+  rating?: number | null
+  started_at?: string | null
+  finished_at?: string | null
+  authors?: (BookAuthorInput | string)[]
+  tags?: string[]
+  shelf_ids?: number[]
+  editions?: BookEditionInput[]
+}
+
+export interface BookImportResult {
+  imported: { id: number; title: string }[]
+  skipped: { title: string; reason: string }[]
+  failed: { title: string; reason: string }[]
+}
+
+/** 分页查询书目列表。 */
+export function fetchBooks(query: BookListQuery = {}, signal?: AbortSignal): Promise<BookPage> {
+  return post<BookPage>(
+    '/books/list',
+    {
+      shelf_id: query.shelfId ?? null,
+      unfiled_only: query.unfiledOnly ?? false,
+      has_download: query.hasDownload ?? false,
+      reading_status: query.readingStatus ?? null,
+      tag_id: query.tagId ?? null,
+      author_id: query.authorId ?? null,
+      format: query.format ?? null,
+      min_rating: query.minRating ?? null,
+      keyword: query.keyword ?? '',
+      deleted: query.deleted ?? false,
+      sort_by: query.sortBy ?? 'updated_at',
+      order: query.order ?? 'desc',
+      page: query.page ?? 1,
+      page_size: query.pageSize ?? 50,
+    },
+    { signal },
+  )
+}
+
+/** 读取单本书目完整详情。 */
+export function fetchBookDetail(id: number, signal?: AbortSignal): Promise<BookDetail> {
+  return post<BookDetail>('/books/detail', { id }, { signal })
+}
+
+/** 读取馆藏统计、专题书架树与分面候选。 */
+export function fetchBookFacets(signal?: AbortSignal): Promise<BookFacets> {
+  return post<BookFacets>('/books/facets', {}, { signal })
+}
+
+/** 新建书目。 */
+export function createBook(payload: BookCreatePayload): Promise<BookDetail> {
+  return post<BookDetail>('/books/create', payload)
+}
+
+/** 更新书目。 */
+export function updateBook(payload: BookUpdatePayload): Promise<BookDetail> {
+  return post<BookDetail>('/books/update', payload)
+}
+
+/** 快速更新阅读状态或评分。 */
+export function updateBookStatus(payload: {
+  id: number
+  reading_status?: ReadingStatus
+  rating?: number | null
+  clear_rating?: boolean
+}): Promise<BookDetail> {
+  return post<BookDetail>('/books/status', payload)
+}
+
+/** 批量操作书目。 */
+export function batchBooks(payload: {
+  book_ids: number[]
+  action: BatchAction
+  reading_status?: ReadingStatus
+  shelf_ids?: number[]
+  tags?: string[]
+}): Promise<{ affected: number }> {
+  return post<{ affected: number }>('/books/batch', payload)
+}
+
+/** 批量导入 JSON 书目。 */
+export function importBooks(items: BookImportItem[], skipExisting = true): Promise<BookImportResult> {
+  return post<BookImportResult>('/books/import', { items, skip_existing: skipExisting })
+}
+
+/** 软删除书籍进入书库回收站。 */
+export function deleteBook(id: number): Promise<void> {
+  return post<void>('/books/delete', { id })
+}
+
+/** 从书库回收站恢复书籍。 */
+export function restoreBook(id: number): Promise<BookDetail> {
+  return post<BookDetail>('/books/restore', { id })
+}
+
+/** 彻底物理删除书籍。 */
+export function purgeBook(id: number): Promise<void> {
+  return post<void>('/books/purge', { id })
+}
+
+/** 新建专题书架。 */
+export function createBookShelf(payload: {
+  name: string
+  parent_id?: number | null
+  description?: string
+  sort_order?: number
+}): Promise<BookShelf> {
+  return post<BookShelf>('/books/shelf/create', payload)
+}
+
+/** 更新专题书架。 */
+export function updateBookShelf(payload: {
+  id: number
+  name?: string
+  parent_id?: number | null
+  clear_parent?: boolean
+  description?: string
+  sort_order?: number
+}): Promise<BookShelf> {
+  return post<BookShelf>('/books/shelf/update', payload)
+}
+
+/** 删除专题书架（子级上提，不删除书籍）。 */
+export function deleteBookShelf(id: number): Promise<void> {
+  return post<void>('/books/shelf/delete', { id })
+}
+
+/** 新增载体版本或文件下载地址。 */
+export function createBookEdition(bookId: number, payload: BookEditionInput): Promise<BookEdition> {
+  return post<BookEdition>('/books/edition/create', { book_id: bookId, ...payload })
+}
+
+/** 更新载体版本。 */
+export function updateBookEdition(
+  id: number,
+  payload: BookEditionInput & { clear_page_count?: boolean },
+): Promise<BookEdition> {
+  return post<BookEdition>('/books/edition/update', { id, ...payload })
+}
+
+/** 删除载体版本。 */
+export function deleteBookEdition(id: number): Promise<void> {
+  return post<void>('/books/edition/delete', { id })
+}
+
+/** 读取书籍章节目录（不含正文）。 */
+export function fetchBookChapters(bookId: number, signal?: AbortSignal): Promise<BookChapterSummary[]> {
+  return post<BookChapterSummary[]>('/books/chapter/list', { id: bookId }, { signal })
+}
+
+/** 按需读取单章正文。 */
+export function fetchBookChapterDetail(id: number, signal?: AbortSignal): Promise<BookChapterDetail> {
+  return post<BookChapterDetail>('/books/chapter/detail', { id }, { signal })
+}
+
+/** 新建书籍章节。 */
+export function createBookChapter(payload: {
+  book_id: number
+  title: string
+  content?: string
+  sort_order?: number
+}): Promise<BookChapterDetail> {
+  return post<BookChapterDetail>('/books/chapter/create', payload)
+}
+
+/** 更新书籍章节。 */
+export function updateBookChapter(payload: {
+  id: number
+  title?: string
+  content?: string
+  sort_order?: number
+}): Promise<BookChapterDetail> {
+  return post<BookChapterDetail>('/books/chapter/update', payload)
+}
+
+/** 删除书籍章节。 */
+export function deleteBookChapter(id: number): Promise<void> {
+  return post<void>('/books/chapter/delete', { id })
+}
+
+/** 批量导入拆章文本。 */
+export function importBookChapters(payload: {
+  book_id: number
+  chapters: { title: string; content: string }[]
+  replace_existing?: boolean
+}): Promise<BookChapterSummary[]> {
+  return post<BookChapterSummary[]>('/books/chapter/import', payload)
+}

@@ -1,6 +1,6 @@
-<!-- 应用根组件：先按登录态决定渲染登录页还是工作台；顶部栏切换「知识库 / 题库」，知识库视图常驻不卸载；回收站以抽屉、设置以弹窗挂在顶层；启动时消费 `?module=bank&question=` 深链并清理参数。 -->
+<!-- 应用根组件：先按登录态决定渲染登录页还是工作台；顶部栏切换「知识库 / 题库 / 书库」，知识库视图常驻不卸载；通过 URL Query（module/scope/book）同步当前模块与书库视图位置并监听 popstate，启动时消费一次性的 question 深链参数后清理；回收站以抽屉、设置以弹窗挂在顶层。 -->
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import ToastStack from './components/ToastStack.vue'
@@ -8,10 +8,11 @@ import TopBar from './components/TopBar.vue'
 import TrashDrawer from './components/TrashDrawer.vue'
 import { useAuth } from './composables/useAuth'
 import AuthView from './views/AuthView.vue'
+import BooksView from './views/BooksView.vue'
 import LibraryView from './views/LibraryView.vue'
 import QuestionBankView from './views/QuestionBankView.vue'
 
-type ModuleKey = 'kb' | 'qb'
+type ModuleKey = 'kb' | 'qb' | 'books'
 
 /** 跨模块跳转的目标：题库点题 → 知识库定位原文。 */
 interface KbTarget {
@@ -27,8 +28,13 @@ const { state, username, submitting, error, bootstrap, submit, signOut } = useAu
 const authMode = computed<'setup' | 'login'>(() => (state.value === 'setup' ? 'setup' : 'login'))
 
 onMounted(() => {
-  consumeDeepLink()
+  consumeInitialUrl()
+  window.addEventListener('popstate', syncFromUrl)
   void bootstrap()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('popstate', syncFromUrl)
 })
 
 const active = ref<ModuleKey>('kb')
@@ -42,31 +48,66 @@ const homeToken = ref(0)
 const qbFocus = ref<{ id: number; token: number } | null>(null)
 const kbTarget = ref<KbTarget | null>(null)
 
+function moduleToQuery(key: ModuleKey): string {
+  return key === 'qb' ? 'bank' : key
+}
+
+function queryToModule(raw: string | null): ModuleKey {
+  if (raw === 'bank' || raw === 'qb') return 'qb'
+  if (raw === 'books') return 'books'
+  return 'kb'
+}
+
+function writeModuleUrl(key: ModuleKey, replace = false): void {
+  const params = new URLSearchParams(window.location.search)
+  params.set('module', moduleToQuery(key))
+  if (key !== 'books') params.delete('scope')
+  params.delete('question')
+  const query = params.toString()
+  const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+  if (replace) window.history.replaceState({}, '', nextUrl)
+  else window.history.pushState({}, '', nextUrl)
+}
+
+function switchModule(key: ModuleKey): void {
+  if (active.value === key) return
+  active.value = key
+  writeModuleUrl(key)
+}
+
+function syncFromUrl(): void {
+  const params = new URLSearchParams(window.location.search)
+  active.value = queryToModule(params.get('module'))
+}
+
 function goHome(): void {
   active.value = 'kb'
   homeToken.value += 1
+  writeModuleUrl('kb')
 }
 
 /** 题库 → 知识库：带着文档与小标题锚点回去，由知识库视图负责切库、选文档与滚动。 */
 function openDocument(target: { documentId: number; categoryId: number; anchor: string }): void {
   kbTarget.value = { ...target, token: Date.now() }
-  active.value = 'kb'
+  switchModule('kb')
 }
 
 /**
- * 深链入口：?module=bank&question=<id> 用于从阅读页另开标签页直达题库某题。
- * 读取后立刻清掉参数，否则刷新或再次切换模块会被这条一次性请求反复拉走。
+ * 启动解析 URL 参数：恢复当前模块；若带一次性的 ?module=bank&question=<id> 深链，
+ * 消费 question 后保留 module=bank，刷新时留在题库页。
  */
-function consumeDeepLink(): void {
+function consumeInitialUrl(): void {
   const params = new URLSearchParams(window.location.search)
-  if (params.get('module') !== 'bank') return
-  active.value = 'qb'
-  const id = Number(params.get('question'))
-  if (Number.isInteger(id) && id > 0) qbFocus.value = { id, token: Date.now() }
-  params.delete('module')
-  params.delete('question')
-  const query = params.toString()
-  window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`)
+  active.value = queryToModule(params.get('module'))
+  if (active.value === 'qb') {
+    const id = Number(params.get('question'))
+    if (Number.isInteger(id) && id > 0) qbFocus.value = { id, token: Date.now() }
+  }
+  if (params.has('question')) {
+    params.delete('question')
+    const query = params.toString()
+    window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`)
+  }
 }
 
 /** 初始化与登录共用入口，具体走哪条由 useAuth 按当前形态决定。 */
@@ -94,7 +135,7 @@ function handleSignOut(): void {
     <TopBar
       :module="active"
       :username="username"
-      @switch="active = $event"
+      @switch="switchModule"
       @home="goHome"
       @open-trash="trashOpen = true"
       @open-settings="settingsOpen = true"
@@ -115,6 +156,7 @@ function handleSignOut(): void {
         @open-document="openDocument"
         @open-trash="trashOpen = true"
       />
+      <BooksView v-if="active === 'books'" />
     </div>
 
     <TrashDrawer :open="trashOpen" @close="trashOpen = false" @changed="refreshToken += 1" />

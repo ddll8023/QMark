@@ -1,9 +1,9 @@
-<!-- 顶部栏：知识库与题库的模块切换，右侧个人菜单收纳回收站、设置与退出登录；菜单锚定在按钮下方，点击外部或 Esc 关闭。 -->
+<!-- 顶部栏：知识库、题库与书库的模块切换，右侧个人菜单收纳回收站、设置与退出登录；菜单锚定在按钮下方，点击外部或 Esc 关闭。 -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { useTrash } from '../composables/useTrash'
 
-type NavKey = 'kb' | 'qb'
+type NavKey = 'kb' | 'qb' | 'books'
 
 const props = defineProps<{ module: NavKey; username: string }>()
 
@@ -23,6 +23,7 @@ const menuRef = ref<HTMLElement | null>(null)
 const NAV: { key: NavKey; label: string }[] = [
   { key: 'kb', label: '知识库' },
   { key: 'qb', label: '题库' },
+  { key: 'books', label: '书库' },
 ]
 
 /** 打开菜单时强制刷新回收站计数：其他视图的软删除不会回写单例，缓存值会偏小。 */

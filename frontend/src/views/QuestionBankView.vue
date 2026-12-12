@@ -190,9 +190,7 @@ const activeRevealed = computed<boolean>(() => {
   return item ? Boolean(quiz.revealed[item.id]) : false
 })
 const activeIsChoice = computed<boolean>(() => activeQuestion.value?.type === 'single_choice')
-const activeShowAnswer = computed<boolean>(() =>
-  activeIsChoice.value ? activeChosen.value !== null : activeRevealed.value,
-)
+const activeShowAnswer = computed<boolean>(() => activeRevealed.value)
 const activeCorrect = computed<boolean>(
   () => activeChosen.value !== null && activeChosen.value === activeQuestion.value?.answer,
 )

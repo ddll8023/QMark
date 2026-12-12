@@ -134,7 +134,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 *::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
 
 /* 列表与面板内容频繁增删：滚动条出现时不再挤动整列文字。正文区不设，避免与文本域内条叠加占宽。 */
-.qm-docs, .qm-pane { scrollbar-gutter: stable; }
+.qm-docs, .qm-pane, .qm-stage, .qm-libs, .qm-qb-reader-body, .qm-qpanel-list, .qm-picker-body { scrollbar-gutter: stable; }
 /* 标准属性会覆盖上面的伪元素规则（Chrome 121+），必须隔离。 */
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; }

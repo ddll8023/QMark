@@ -1,0 +1,1196 @@
+"""书库业务用例：书目 CRUD、专题书架树、文史标引、按需版本与下载地址、批量操作、JSON 导入与软删恢复。"""
+
+import re
+from collections import defaultdict
+from datetime import datetime, timezone
+
+from sqlalchemy import delete, exists, func, or_, select, update
+from sqlalchemy.orm import Session
+
+from qmark.core.exceptions import DomainError, NotFoundError
+from qmark.modules.books.models import (
+    Author,
+    Book,
+    BookAuthor,
+    BookChapter,
+    BookEdition,
+    BookShelf,
+    BookShelfLink,
+    BookTag,
+    BookTagLink,
+)
+from qmark.modules.books.schemas import (
+    AuthorRole,
+    BookAuthorIn,
+    BookAuthorOut,
+    BookBatchRequest,
+    BookChapterCreateRequest,
+    BookChapterDetailOut,
+    BookChapterImportRequest,
+    BookChapterReorderRequest,
+    BookChapterSummaryOut,
+    BookChapterUpdateRequest,
+    BookCreateRequest,
+    BookDetailOut,
+    BookEditionCreateRequest,
+    BookEditionIn,
+    BookEditionOut,
+    BookEditionUpdateRequest,
+    BookFacetsOut,
+    BookFilterRequest,
+    BookImportRequest,
+    BookImportResultOut,
+    BookShelfCreateRequest,
+    BookShelfOut,
+    BookShelfUpdateRequest,
+    BookStatusUpdateRequest,
+    BookSummaryOut,
+    BookTagOut,
+    BookUpdateRequest,
+    FacetItemOut,
+    NamedCountOut,
+    ReadingStatus,
+)
+from qmark.modules.documents.derive import count_words
+
+_LEADING_ARTICLE_RE = re.compile(r"^(?:the|an|a)\s+", re.IGNORECASE)
+_BOOK_PUNCT_RE = re.compile(r"^[《〈「『\"'\s]+|[》〉」』\"'\s]+$")
+_DANGEROUS_URL_RE = re.compile(r"^\s*(?:javascript|vbscript|data)\s*:", re.IGNORECASE)
+_VALID_ROLES: set[str] = {"author", "editor", "collator", "annotator", "translator"}
+
+
+def _utcnow() -> datetime:
+    """与库内默认值一致：写入无时区的 UTC 时间。"""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _validate_cover_url(url: str) -> str:
+    """封面仅允许安全协议或图片 Data URL，拦截脚本协议。"""
+    cleaned = url.strip()
+    if not cleaned:
+        return ""
+    lower = cleaned.lower()
+    if lower.startswith(("http://", "https://", "data:image/")):
+        return cleaned
+    raise DomainError("封面链接仅支持 http(s):// 或图片 data:image/ 地址")
+
+
+def _validate_download_url(url: str) -> str:
+    """下载地址允许常见传输协议或纯文本路径，但严禁脚本或 data 伪协议。"""
+    cleaned = url.strip()
+    if not cleaned:
+        return ""
+    if _DANGEROUS_URL_RE.match(cleaned):
+        raise DomainError("下载地址包含不安全协议")
+    return cleaned
+
+
+def _derive_title_sort(title: str) -> str:
+    """生成书名排序键：剥离书名号与首尾空白，英文忽略首冠词。"""
+    cleaned = _BOOK_PUNCT_RE.sub("", title.strip())
+    stripped = _LEADING_ARTICLE_RE.sub("", cleaned).strip()
+    return (stripped or cleaned).lower()[:191]
+
+
+def _derive_author_sort(authors: list[BookAuthorIn]) -> str:
+    """优先取首位 author 角色作者作为排序键，无则回退首条署名。"""
+    if not authors:
+        return ""
+    primary = next((item.name for item in authors if item.role == "author"), authors[0].name)
+    return primary.strip().lower()[:191]
+
+
+def _edition_has_content(edition: BookEditionIn) -> bool:
+    """判断内联版本是否填写了实质字段，空对象不创建多余版本行。"""
+    return any(
+        [
+            edition.edition_statement.strip(),
+            edition.isbn13.strip(),
+            edition.isbn10.strip(),
+            edition.publisher.strip(),
+            edition.pub_date.strip(),
+            edition.page_count is not None,
+            edition.format != "",
+            edition.download_url.strip(),
+            edition.download_note.strip(),
+        ]
+    )
+
+
+def _sync_authors(session: Session, book_id: int, items: list[BookAuthorIn]) -> str:
+    """全量同步书目的作者关联，返回派生后的 author_sort。"""
+    session.execute(delete(BookAuthor).where(BookAuthor.book_id == book_id))
+    seen: set[tuple[str, str]] = set()
+    normalized: list[BookAuthorIn] = []
+    for item in items:
+        name = item.name.strip()
+        if not name:
+            continue
+        role = item.role if item.role in _VALID_ROLES else "author"
+        key = (name.lower(), role)
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append(BookAuthorIn(name=name, role=role))  # type: ignore[arg-type]
+
+    for idx, item in enumerate(normalized):
+        author = session.execute(select(Author).where(Author.name == item.name)).scalar_one_or_none()
+        if author is None:
+            author = Author(name=item.name, sort_name=item.name.lower()[:191])
+            session.add(author)
+            session.flush()
+        session.add(
+            BookAuthor(book_id=book_id, author_id=author.id, role=item.role, sequence=idx)
+        )
+    return _derive_author_sort(normalized)
+
+
+def _sync_tags(session: Session, book_id: int, raw_tags: list[str]) -> None:
+    """全量同步书目的标签关联，同名标签自动复用。"""
+    session.execute(delete(BookTagLink).where(BookTagLink.book_id == book_id))
+    seen: set[str] = set()
+    for raw in raw_tags:
+        name = raw.strip()[:128]
+        if not name or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        tag = session.execute(select(BookTag).where(BookTag.name == name)).scalar_one_or_none()
+        if tag is None:
+            tag = BookTag(name=name)
+            session.add(tag)
+            session.flush()
+        session.add(BookTagLink(book_id=book_id, tag_id=tag.id))
+
+
+def _sync_shelves(session: Session, book_id: int, shelf_ids: list[int]) -> None:
+    """全量同步书目所属专题书架，忽略不存在的专题 ID。"""
+    session.execute(delete(BookShelfLink).where(BookShelfLink.book_id == book_id))
+    unique_ids = list(dict.fromkeys(shelf_ids))
+    if not unique_ids:
+        return
+    valid_ids = set(
+        session.execute(select(BookShelf.id).where(BookShelf.id.in_(unique_ids))).scalars().all()
+    )
+    for sid in unique_ids:
+        if sid in valid_ids:
+            session.add(BookShelfLink(book_id=book_id, shelf_id=sid))
+
+
+def _create_edition_row(session: Session, book_id: int, payload: BookEditionIn) -> BookEdition:
+    """在当前事务内写入一条载体版本记录。"""
+    edition = BookEdition(
+        book_id=book_id,
+        edition_statement=payload.edition_statement.strip(),
+        isbn13=payload.isbn13.strip(),
+        isbn10=payload.isbn10.strip(),
+        publisher=payload.publisher.strip(),
+        pub_date=payload.pub_date.strip(),
+        page_count=payload.page_count,
+        format=payload.format,
+        download_url=_validate_download_url(payload.download_url),
+        download_note=payload.download_note.strip(),
+    )
+    session.add(edition)
+    session.flush()
+    return edition
+
+
+def _get_book_or_404(session: Session, book_id: int) -> Book:
+    book = session.get(Book, book_id)
+    if book is None:
+        raise NotFoundError("书籍不存在")
+    return book
+
+
+def _collect_shelf_descendants(session: Session, root_id: int) -> list[int]:
+    """收集指定专题及其所有子孙专题主键，用于按树形专题检索书目。"""
+    rows = session.execute(select(BookShelf.id, BookShelf.parent_id)).all()
+    children_map: dict[int | None, list[int]] = defaultdict(list)
+    exists_flag = False
+    for sid, pid in rows:
+        if sid == root_id:
+            exists_flag = True
+        children_map[pid].append(sid)
+    if not exists_flag:
+        return []
+    result: list[int] = []
+    stack = [root_id]
+    while stack:
+        curr = stack.pop()
+        result.append(curr)
+        stack.extend(children_map.get(curr, []))
+    return result
+
+
+def _load_book_relations(
+    session: Session, book_ids: list[int]
+) -> tuple[
+    dict[int, list[BookAuthorOut]],
+    dict[int, list[BookTagOut]],
+    dict[int, list[BookShelfOut]],
+    dict[int, list[BookEditionOut]],
+    dict[int, list[BookChapterSummaryOut]],
+]:
+    """批量加载作者、标签、专题、版本与章节目录（不含正文），避免列表页 N+1 查询。"""
+    authors_map: dict[int, list[BookAuthorOut]] = defaultdict(list)
+    tags_map: dict[int, list[BookTagOut]] = defaultdict(list)
+    shelves_map: dict[int, list[BookShelfOut]] = defaultdict(list)
+    editions_map: dict[int, list[BookEditionOut]] = defaultdict(list)
+    chapters_map: dict[int, list[BookChapterSummaryOut]] = defaultdict(list)
+    if not book_ids:
+        return authors_map, tags_map, shelves_map, editions_map, chapters_map
+
+    author_rows = session.execute(
+        select(BookAuthor, Author)
+        .join(Author, BookAuthor.author_id == Author.id)
+        .where(BookAuthor.book_id.in_(book_ids))
+        .order_by(BookAuthor.sequence.asc(), BookAuthor.id.asc())
+    ).all()
+    for link, author in author_rows:
+        role: AuthorRole = link.role if link.role in _VALID_ROLES else "author"  # type: ignore[assignment]
+        authors_map[link.book_id].append(
+            BookAuthorOut(id=author.id, name=author.name, role=role, sequence=link.sequence)
+        )
+
+    tag_rows = session.execute(
+        select(BookTagLink.book_id, BookTag)
+        .join(BookTag, BookTagLink.tag_id == BookTag.id)
+        .where(BookTagLink.book_id.in_(book_ids))
+        .order_by(BookTag.name.asc())
+    ).all()
+    for book_id, tag in tag_rows:
+        tags_map[book_id].append(BookTagOut(id=tag.id, name=tag.name))
+
+    shelf_rows = session.execute(
+        select(BookShelfLink.book_id, BookShelf)
+        .join(BookShelf, BookShelfLink.shelf_id == BookShelf.id)
+        .where(BookShelfLink.book_id.in_(book_ids))
+        .order_by(BookShelf.sort_order.asc(), BookShelf.id.asc())
+    ).all()
+    for book_id, shelf in shelf_rows:
+        shelves_map[book_id].append(
+            BookShelfOut(
+                id=shelf.id,
+                parent_id=shelf.parent_id,
+                name=shelf.name,
+                description=shelf.description,
+                sort_order=shelf.sort_order,
+            )
+        )
+
+    edition_rows = session.execute(
+        select(BookEdition)
+        .where(BookEdition.book_id.in_(book_ids))
+        .order_by(BookEdition.id.asc())
+    ).scalars().all()
+    for ed in edition_rows:
+        editions_map[ed.book_id].append(BookEditionOut.model_validate(ed, from_attributes=True))
+
+    chapter_rows = session.execute(
+        select(
+            BookChapter.id,
+            BookChapter.book_id,
+            BookChapter.title,
+            BookChapter.word_count,
+            BookChapter.sort_order,
+            BookChapter.updated_at,
+        )
+        .where(BookChapter.book_id.in_(book_ids))
+        .order_by(BookChapter.sort_order.asc(), BookChapter.id.asc())
+    ).all()
+    for cid, bid, title, wc, sort_order, updated_at in chapter_rows:
+        chapters_map[bid].append(
+            BookChapterSummaryOut(
+                id=cid,
+                book_id=bid,
+                title=title,
+                word_count=wc,
+                sort_order=sort_order,
+                updated_at=updated_at,
+            )
+        )
+
+    return authors_map, tags_map, shelves_map, editions_map, chapters_map
+
+
+def _to_summary(
+    book: Book,
+    authors: list[BookAuthorOut],
+    tags: list[BookTagOut],
+    shelves: list[BookShelfOut],
+    editions: list[BookEditionOut],
+    chapters: list[BookChapterSummaryOut],
+) -> BookSummaryOut:
+    status: ReadingStatus = (
+        book.reading_status
+        if book.reading_status in ("want_to_read", "reading", "read", "on_hold")
+        else "want_to_read"
+    )
+    return BookSummaryOut(
+        id=book.id,
+        title=book.title,
+        subtitle=book.subtitle,
+        cover_url=book.cover_url,
+        reading_status=status,
+        rating=book.rating,
+        series=book.series,
+        series_index=book.series_index,
+        authors=authors,
+        tags=tags,
+        shelves=shelves,
+        edition_count=len(editions),
+        has_download=any(bool(ed.download_url) for ed in editions),
+        chapter_count=len(chapters),
+        total_words=sum(ch.word_count for ch in chapters),
+        deleted_at=book.deleted_at,
+        created_at=book.created_at,
+        updated_at=book.updated_at,
+    )
+
+
+def book_to_detail(session: Session, book: Book) -> BookDetailOut:
+    """组装单本书目完整详情（含章节目录，不含正文）。"""
+    authors_map, tags_map, shelves_map, editions_map, chapters_map = _load_book_relations(
+        session, [book.id]
+    )
+    chapters = chapters_map.get(book.id, [])
+    summary = _to_summary(
+        book,
+        authors_map.get(book.id, []),
+        tags_map.get(book.id, []),
+        shelves_map.get(book.id, []),
+        editions_map.get(book.id, []),
+        chapters,
+    )
+    return BookDetailOut(
+        **summary.model_dump(),
+        original_title=book.original_title,
+        language=book.language,
+        description=book.description,
+        started_at=book.started_at,
+        finished_at=book.finished_at,
+        chapters=chapters,
+        editions=editions_map.get(book.id, []),
+    )
+
+
+def list_books(session: Session, filters: BookFilterRequest) -> tuple[list[BookSummaryOut], int]:
+    """按专题书架、文史维度、分面、关键词与排序分页查询书目列表。"""
+    conditions = []
+    if filters.deleted:
+        conditions.append(Book.deleted_at.is_not(None))
+    else:
+        conditions.append(Book.deleted_at.is_(None))
+
+    if filters.shelf_id is not None:
+        desc_ids = _collect_shelf_descendants(session, filters.shelf_id)
+        if not desc_ids:
+            return [], 0
+        conditions.append(
+            exists(
+                select(BookShelfLink.id).where(
+                    BookShelfLink.book_id == Book.id,
+                    BookShelfLink.shelf_id.in_(desc_ids),
+                )
+            )
+        )
+    elif filters.unfiled_only:
+        conditions.append(~exists(select(BookShelfLink.id).where(BookShelfLink.book_id == Book.id)))
+
+    if filters.has_download:
+        conditions.append(
+            exists(
+                select(BookEdition.id).where(
+                    BookEdition.book_id == Book.id, BookEdition.download_url != ""
+                )
+            )
+        )
+    if filters.reading_status is not None:
+        conditions.append(Book.reading_status == filters.reading_status)
+    if filters.min_rating is not None:
+        conditions.append(Book.rating.is_not(None), Book.rating >= filters.min_rating)
+    if filters.tag_id is not None:
+        conditions.append(
+            exists(
+                select(BookTagLink.id).where(
+                    BookTagLink.book_id == Book.id, BookTagLink.tag_id == filters.tag_id
+                )
+            )
+        )
+    if filters.author_id is not None:
+        conditions.append(
+            exists(
+                select(BookAuthor.id).where(
+                    BookAuthor.book_id == Book.id, BookAuthor.author_id == filters.author_id
+                )
+            )
+        )
+    if filters.format is not None and filters.format != "":
+        conditions.append(
+            exists(
+                select(BookEdition.id).where(
+                    BookEdition.book_id == Book.id, BookEdition.format == filters.format
+                )
+            )
+        )
+    kw = filters.keyword.strip()
+    if kw:
+        like = f"%{kw}%"
+        conditions.append(
+            or_(
+                Book.title.ilike(like),
+                Book.subtitle.ilike(like),
+                Book.original_title.ilike(like),
+                Book.series.ilike(like),
+                Book.description.ilike(like),
+                exists(
+                    select(BookAuthor.id)
+                    .join(Author, BookAuthor.author_id == Author.id)
+                    .where(BookAuthor.book_id == Book.id, Author.name.ilike(like))
+                ),
+                exists(
+                    select(BookEdition.id).where(
+                        BookEdition.book_id == Book.id,
+                        or_(BookEdition.isbn13.ilike(like), BookEdition.isbn10.ilike(like)),
+                    )
+                ),
+            )
+        )
+
+    total = session.execute(select(func.count(Book.id)).where(*conditions)).scalar_one()
+
+    sort_col_map = {
+        "updated_at": Book.updated_at,
+        "created_at": Book.created_at,
+        "title_sort": Book.title_sort,
+        "author_sort": Book.author_sort,
+        "rating": Book.rating,
+    }
+    sort_col = sort_col_map[filters.sort_by]
+    primary_order = sort_col.asc() if filters.order == "asc" else sort_col.desc()
+    tie_order = Book.id.asc() if filters.order == "asc" else Book.id.desc()
+
+    offset = (filters.page - 1) * filters.page_size
+    books = (
+        session.execute(
+            select(Book)
+            .where(*conditions)
+            .order_by(primary_order, tie_order)
+            .offset(offset)
+            .limit(filters.page_size)
+        )
+        .scalars()
+        .all()
+    )
+
+    book_ids = [b.id for b in books]
+    authors_map, tags_map, shelves_map, editions_map, chapters_map = _load_book_relations(
+        session, book_ids
+    )
+    items = [
+        _to_summary(
+            b,
+            authors_map.get(b.id, []),
+            tags_map.get(b.id, []),
+            shelves_map.get(b.id, []),
+            editions_map.get(b.id, []),
+            chapters_map.get(b.id, []),
+        )
+        for b in books
+    ]
+    return items, total
+
+
+def get_book(session: Session, book_id: int) -> Book:
+    """读取单本书目，不存在时抛 404。"""
+    return _get_book_or_404(session, book_id)
+
+
+def get_facets(session: Session) -> BookFacetsOut:
+    """统计馆藏概览计数、专题书架树（含子级去重书目数）与各分面候选。"""
+    all_shelves = (
+        session.execute(select(BookShelf).order_by(BookShelf.sort_order.asc(), BookShelf.id.asc()))
+        .scalars()
+        .all()
+    )
+    children_map: dict[int | None, list[int]] = defaultdict(list)
+    for sh in all_shelves:
+        children_map[sh.parent_id].append(sh.id)
+
+    link_rows = session.execute(
+        select(BookShelfLink.shelf_id, BookShelfLink.book_id)
+        .join(Book, BookShelfLink.book_id == Book.id)
+        .where(Book.deleted_at.is_(None))
+    ).all()
+    direct_books: dict[int, set[int]] = defaultdict(set)
+    for sid, bid in link_rows:
+        direct_books[sid].add(bid)
+
+    def _subtree_books(sid: int) -> set[int]:
+        acc = set(direct_books.get(sid, set()))
+        for cid in children_map.get(sid, []):
+            acc |= _subtree_books(cid)
+        return acc
+
+    shelves_out = [
+        BookShelfOut(
+            id=sh.id,
+            parent_id=sh.parent_id,
+            name=sh.name,
+            description=sh.description,
+            sort_order=sh.sort_order,
+            book_count=len(_subtree_books(sh.id)),
+        )
+        for sh in all_shelves
+    ]
+
+    author_rows = session.execute(
+        select(Author.id, Author.name, func.count(func.distinct(BookAuthor.book_id)))
+        .join(BookAuthor, Author.id == BookAuthor.author_id)
+        .join(Book, BookAuthor.book_id == Book.id)
+        .where(Book.deleted_at.is_(None))
+        .group_by(Author.id, Author.name)
+        .order_by(Author.sort_name.asc(), Author.name.asc())
+    ).all()
+
+    tag_rows = session.execute(
+        select(BookTag.id, BookTag.name, func.count(func.distinct(BookTagLink.book_id)))
+        .join(BookTagLink, BookTag.id == BookTagLink.tag_id)
+        .join(Book, BookTagLink.book_id == Book.id)
+        .where(Book.deleted_at.is_(None))
+        .group_by(BookTag.id, BookTag.name)
+        .order_by(BookTag.name.asc())
+    ).all()
+
+    status_rows = session.execute(
+        select(Book.reading_status, func.count(Book.id))
+        .where(Book.deleted_at.is_(None))
+        .group_by(Book.reading_status)
+    ).all()
+
+    total_books = session.execute(
+        select(func.count(Book.id)).where(Book.deleted_at.is_(None))
+    ).scalar_one()
+    reading_count = session.execute(
+        select(func.count(Book.id)).where(
+            Book.deleted_at.is_(None), Book.reading_status == "reading"
+        )
+    ).scalar_one()
+    unfiled_count = session.execute(
+        select(func.count(Book.id)).where(
+            Book.deleted_at.is_(None),
+            ~exists(select(BookShelfLink.id).where(BookShelfLink.book_id == Book.id)),
+        )
+    ).scalar_one()
+    download_count = session.execute(
+        select(func.count(Book.id)).where(
+            Book.deleted_at.is_(None),
+            exists(
+                select(BookEdition.id).where(
+                    BookEdition.book_id == Book.id, BookEdition.download_url != ""
+                )
+            ),
+        )
+    ).scalar_one()
+    deleted_count = session.execute(
+        select(func.count(Book.id)).where(Book.deleted_at.is_not(None))
+    ).scalar_one()
+
+    return BookFacetsOut(
+        shelves=shelves_out,
+        authors=[FacetItemOut(id=row[0], name=row[1], book_count=row[2]) for row in author_rows],
+        tags=[FacetItemOut(id=row[0], name=row[1], book_count=row[2]) for row in tag_rows],
+        statuses=[NamedCountOut(value=row[0], book_count=row[1]) for row in status_rows],
+        total_books=total_books,
+        reading_count=reading_count,
+        unfiled_count=unfiled_count,
+        download_count=download_count,
+        deleted_count=deleted_count,
+    )
+
+
+def create_shelf(session: Session, payload: BookShelfCreateRequest) -> BookShelfOut:
+    """新建专题书架。"""
+    name = payload.name.strip()
+    if not name:
+        raise DomainError("专题名称不能为空")
+    with session.begin():
+        if payload.parent_id is not None:
+            parent = session.get(BookShelf, payload.parent_id)
+            if parent is None:
+                raise NotFoundError("上级专题不存在")
+        shelf = BookShelf(
+            parent_id=payload.parent_id,
+            name=name,
+            description=payload.description.strip(),
+            sort_order=payload.sort_order,
+        )
+        session.add(shelf)
+        session.flush()
+    return BookShelfOut(
+        id=shelf.id,
+        parent_id=shelf.parent_id,
+        name=shelf.name,
+        description=shelf.description,
+        sort_order=shelf.sort_order,
+        book_count=0,
+    )
+
+
+def update_shelf(session: Session, payload: BookShelfUpdateRequest) -> BookShelfOut:
+    """更新专题书架，校验父级引用不构成环。"""
+    with session.begin():
+        shelf = session.get(BookShelf, payload.id)
+        if shelf is None:
+            raise NotFoundError("专题不存在")
+        if payload.name is not None:
+            name = payload.name.strip()
+            if not name:
+                raise DomainError("专题名称不能为空")
+            shelf.name = name
+        if payload.description is not None:
+            shelf.description = payload.description.strip()
+        if payload.sort_order is not None:
+            shelf.sort_order = payload.sort_order
+        if payload.clear_parent:
+            shelf.parent_id = None
+        elif payload.parent_id is not None:
+            if payload.parent_id == shelf.id:
+                raise DomainError("不能将专题设为自身的子专题")
+            desc = set(_collect_shelf_descendants(session, shelf.id))
+            if payload.parent_id in desc:
+                raise DomainError("不能将专题移动到自身下属子专题中")
+            if session.get(BookShelf, payload.parent_id) is None:
+                raise NotFoundError("上级专题不存在")
+            shelf.parent_id = payload.parent_id
+    return BookShelfOut(
+        id=shelf.id,
+        parent_id=shelf.parent_id,
+        name=shelf.name,
+        description=shelf.description,
+        sort_order=shelf.sort_order,
+        book_count=0,
+    )
+
+
+def delete_shelf(session: Session, shelf_id: int) -> None:
+    """删除专题书架：直接子专题上提，解除书籍关联，不删除书籍本体。"""
+    with session.begin():
+        shelf = session.get(BookShelf, shelf_id)
+        if shelf is None:
+            raise NotFoundError("专题不存在")
+        session.execute(
+            update(BookShelf)
+            .where(BookShelf.parent_id == shelf.id)
+            .values(parent_id=shelf.parent_id)
+        )
+        session.execute(delete(BookShelfLink).where(BookShelfLink.shelf_id == shelf.id))
+        session.delete(shelf)
+
+
+def create_book(session: Session, payload: BookCreateRequest) -> Book:
+    """创建书目及其作者、标签、专题归属与可选内联版本。"""
+    title = payload.title.strip()
+    if not title:
+        raise DomainError("书名不能为空")
+    cover_url = _validate_cover_url(payload.cover_url)
+
+    with session.begin():
+        book = Book(
+            title=title,
+            subtitle=payload.subtitle.strip(),
+            original_title=payload.original_title.strip(),
+            language=payload.language.strip(),
+            description=payload.description.strip(),
+            series=payload.series.strip(),
+            series_index=payload.series_index,
+            cover_url=cover_url,
+            title_sort=_derive_title_sort(title),
+            reading_status=payload.reading_status,
+            rating=payload.rating,
+            started_at=payload.started_at,
+            finished_at=payload.finished_at,
+        )
+        session.add(book)
+        session.flush()
+
+        book.author_sort = _sync_authors(session, book.id, payload.authors)
+        _sync_tags(session, book.id, payload.tags)
+        _sync_shelves(session, book.id, payload.shelf_ids)
+        if payload.edition is not None and _edition_has_content(payload.edition):
+            _create_edition_row(session, book.id, payload.edition)
+    return book
+
+
+def update_book(session: Session, payload: BookUpdateRequest) -> Book:
+    """更新书目及可选关联；已进回收站的书目不允许编辑字段。"""
+    with session.begin():
+        book = _get_book_or_404(session, payload.id)
+        if book.deleted_at is not None:
+            raise DomainError("请先从回收站恢复书籍后再编辑")
+
+        if payload.title is not None:
+            title = payload.title.strip()
+            if not title:
+                raise DomainError("书名不能为空")
+            book.title = title
+            book.title_sort = _derive_title_sort(title)
+        if payload.subtitle is not None:
+            book.subtitle = payload.subtitle.strip()
+        if payload.original_title is not None:
+            book.original_title = payload.original_title.strip()
+        if payload.language is not None:
+            book.language = payload.language.strip()
+        if payload.description is not None:
+            book.description = payload.description.strip()
+        if payload.series is not None:
+            book.series = payload.series.strip()
+        if payload.clear_series_index:
+            book.series_index = None
+        elif payload.series_index is not None:
+            book.series_index = payload.series_index
+        if payload.cover_url is not None:
+            book.cover_url = _validate_cover_url(payload.cover_url)
+        if payload.reading_status is not None:
+            book.reading_status = payload.reading_status
+        if payload.clear_rating:
+            book.rating = None
+        elif payload.rating is not None:
+            book.rating = payload.rating
+        if payload.clear_started_at:
+            book.started_at = None
+        elif payload.started_at is not None:
+            book.started_at = payload.started_at
+        if payload.clear_finished_at:
+            book.finished_at = None
+        elif payload.finished_at is not None:
+            book.finished_at = payload.finished_at
+
+        if payload.authors is not None:
+            book.author_sort = _sync_authors(session, book.id, payload.authors)
+        if payload.tags is not None:
+            _sync_tags(session, book.id, payload.tags)
+        if payload.shelf_ids is not None:
+            _sync_shelves(session, book.id, payload.shelf_ids)
+        book.updated_at = _utcnow()
+    return book
+
+
+def update_book_status(session: Session, payload: BookStatusUpdateRequest) -> Book:
+    """快速调整阅读状态或评分。"""
+    with session.begin():
+        book = _get_book_or_404(session, payload.id)
+        if book.deleted_at is not None:
+            raise DomainError("请先从回收站恢复书籍后再修改状态")
+        if payload.reading_status is not None:
+            book.reading_status = payload.reading_status
+        if payload.clear_rating:
+            book.rating = None
+        elif payload.rating is not None:
+            book.rating = payload.rating
+        book.updated_at = _utcnow()
+    return book
+
+
+def batch_books(session: Session, payload: BookBatchRequest) -> int:
+    """单事务批量操作多本书目，返回受影响书籍数量。"""
+    ids = list(dict.fromkeys(payload.book_ids))
+    with session.begin():
+        existing_ids = set(
+            session.execute(select(Book.id).where(Book.id.in_(ids))).scalars().all()
+        )
+        if not existing_ids:
+            return 0
+        target_ids = [bid for bid in ids if bid in existing_ids]
+        now = _utcnow()
+
+        if payload.action == "set_status":
+            if payload.reading_status is None:
+                raise DomainError("请指定目标阅读状态")
+            session.execute(
+                update(Book)
+                .where(Book.id.in_(target_ids), Book.deleted_at.is_(None))
+                .values(reading_status=payload.reading_status, updated_at=now)
+            )
+        elif payload.action == "add_shelves":
+            valid_shelves = list(
+                session.execute(
+                    select(BookShelf.id).where(BookShelf.id.in_(payload.shelf_ids))
+                ).scalars().all()
+            )
+            for bid in target_ids:
+                current_shelves = set(
+                    session.execute(
+                        select(BookShelfLink.shelf_id).where(BookShelfLink.book_id == bid)
+                    ).scalars().all()
+                )
+                for sid in valid_shelves:
+                    if sid not in current_shelves:
+                        session.add(BookShelfLink(book_id=bid, shelf_id=sid))
+        elif payload.action == "remove_shelves":
+            if payload.shelf_ids:
+                session.execute(
+                    delete(BookShelfLink).where(
+                        BookShelfLink.book_id.in_(target_ids),
+                        BookShelfLink.shelf_id.in_(payload.shelf_ids),
+                    )
+                )
+        elif payload.action == "add_tags":
+            tag_ids: list[int] = []
+            for raw in payload.tags:
+                name = raw.strip()[:128]
+                if not name:
+                    continue
+                tag = session.execute(select(BookTag).where(BookTag.name == name)).scalar_one_or_none()
+                if tag is None:
+                    tag = BookTag(name=name)
+                    session.add(tag)
+                    session.flush()
+                tag_ids.append(tag.id)
+            for bid in target_ids:
+                existing_tags = set(
+                    session.execute(
+                        select(BookTagLink.tag_id).where(BookTagLink.book_id == bid)
+                    ).scalars().all()
+                )
+                for tid in tag_ids:
+                    if tid not in existing_tags:
+                        session.add(BookTagLink(book_id=bid, tag_id=tid))
+        elif payload.action == "delete":
+            session.execute(
+                update(Book)
+                .where(Book.id.in_(target_ids), Book.deleted_at.is_(None))
+                .values(deleted_at=now)
+            )
+        elif payload.action == "restore":
+            session.execute(
+                update(Book)
+                .where(Book.id.in_(target_ids))
+                .values(deleted_at=None, updated_at=now)
+            )
+        elif payload.action == "purge":
+            session.execute(delete(BookChapter).where(BookChapter.book_id.in_(target_ids)))
+            session.execute(delete(BookEdition).where(BookEdition.book_id.in_(target_ids)))
+            session.execute(delete(BookAuthor).where(BookAuthor.book_id.in_(target_ids)))
+            session.execute(delete(BookTagLink).where(BookTagLink.book_id.in_(target_ids)))
+            session.execute(delete(BookShelfLink).where(BookShelfLink.book_id.in_(target_ids)))
+            session.execute(delete(Book).where(Book.id.in_(target_ids)))
+
+        return len(target_ids)
+
+
+def create_edition(session: Session, payload: BookEditionCreateRequest) -> BookEdition:
+    """为指定书籍新增载体版本。"""
+    with session.begin():
+        book = _get_book_or_404(session, payload.book_id)
+        if book.deleted_at is not None:
+            raise DomainError("请先从回收站恢复书籍后再添加版本")
+        if not _edition_has_content(payload):
+            raise DomainError("请至少填写一项版本信息或下载地址")
+        edition = _create_edition_row(session, book.id, payload)
+        book.updated_at = _utcnow()
+    return edition
+
+
+def update_edition(session: Session, payload: BookEditionUpdateRequest) -> BookEdition:
+    """更新指定版本信息。"""
+    with session.begin():
+        edition = session.get(BookEdition, payload.id)
+        if edition is None:
+            raise NotFoundError("版本记录不存在")
+        book = _get_book_or_404(session, edition.book_id)
+        if book.deleted_at is not None:
+            raise DomainError("请先从回收站恢复书籍后再编辑版本")
+
+        if payload.edition_statement is not None:
+            edition.edition_statement = payload.edition_statement.strip()
+        if payload.isbn13 is not None:
+            edition.isbn13 = payload.isbn13.strip()
+        if payload.isbn10 is not None:
+            edition.isbn10 = payload.isbn10.strip()
+        if payload.publisher is not None:
+            edition.publisher = payload.publisher.strip()
+        if payload.pub_date is not None:
+            edition.pub_date = payload.pub_date.strip()
+        if payload.clear_page_count:
+            edition.page_count = None
+        elif payload.page_count is not None:
+            edition.page_count = payload.page_count
+        if payload.format is not None:
+            edition.format = payload.format
+        if payload.download_url is not None:
+            edition.download_url = _validate_download_url(payload.download_url)
+        if payload.download_note is not None:
+            edition.download_note = payload.download_note.strip()
+        edition.updated_at = _utcnow()
+        book.updated_at = _utcnow()
+    return edition
+
+
+def delete_edition(session: Session, edition_id: int) -> None:
+    """物理删除单条版本记录。"""
+    with session.begin():
+        edition = session.get(BookEdition, edition_id)
+        if edition is None:
+            raise NotFoundError("版本记录不存在")
+        book = _get_book_or_404(session, edition.book_id)
+        session.delete(edition)
+        book.updated_at = _utcnow()
+
+
+def soft_delete_book(session: Session, book_id: int) -> None:
+    """软删除书籍，移入书库回收站。"""
+    with session.begin():
+        book = _get_book_or_404(session, book_id)
+        if book.deleted_at is None:
+            book.deleted_at = _utcnow()
+
+
+def restore_book(session: Session, book_id: int) -> Book:
+    """从回收站恢复书籍。"""
+    with session.begin():
+        book = _get_book_or_404(session, book_id)
+        book.deleted_at = None
+        book.updated_at = _utcnow()
+    return book
+
+
+def purge_book(session: Session, book_id: int) -> None:
+    """彻底删除书籍及其章节、版本、专题、作者与标签绑定。"""
+    with session.begin():
+        book = _get_book_or_404(session, book_id)
+        session.execute(delete(BookChapter).where(BookChapter.book_id == book.id))
+        session.execute(delete(BookEdition).where(BookEdition.book_id == book.id))
+        session.execute(delete(BookAuthor).where(BookAuthor.book_id == book.id))
+        session.execute(delete(BookTagLink).where(BookTagLink.book_id == book.id))
+        session.execute(delete(BookShelfLink).where(BookShelfLink.book_id == book.id))
+        session.delete(book)
+
+
+def list_chapters(session: Session, book_id: int) -> list[BookChapterSummaryOut]:
+    """返回指定书籍的章节目录（不含正文）。"""
+    _get_book_or_404(session, book_id)
+    rows = session.execute(
+        select(
+            BookChapter.id,
+            BookChapter.book_id,
+            BookChapter.title,
+            BookChapter.word_count,
+            BookChapter.sort_order,
+            BookChapter.updated_at,
+        )
+        .where(BookChapter.book_id == book_id)
+        .order_by(BookChapter.sort_order.asc(), BookChapter.id.asc())
+    ).all()
+    return [
+        BookChapterSummaryOut(
+            id=cid,
+            book_id=bid,
+            title=title,
+            word_count=wc,
+            sort_order=sort_order,
+            updated_at=updated_at,
+        )
+        for cid, bid, title, wc, sort_order, updated_at in rows
+    ]
+
+
+def get_chapter_detail(session: Session, chapter_id: int) -> BookChapterDetailOut:
+    """按需加载单章正文内容。"""
+    chapter = session.get(BookChapter, chapter_id)
+    if chapter is None:
+        raise NotFoundError("章节不存在")
+    return BookChapterDetailOut.model_validate(chapter, from_attributes=True)
+
+
+def create_chapter(session: Session, payload: BookChapterCreateRequest) -> BookChapterDetailOut:
+    """新建单章内容并更新书目修改时间。"""
+    title = payload.title.strip()
+    if not title:
+        raise DomainError("章节标题不能为空")
+    with session.begin():
+        book = _get_book_or_404(session, payload.book_id)
+        if book.deleted_at is not None:
+            raise DomainError("请先从回收站恢复书籍后再编辑章节")
+        if payload.sort_order is None:
+            max_order = session.execute(
+                select(func.coalesce(func.max(BookChapter.sort_order), -1)).where(
+                    BookChapter.book_id == book.id
+                )
+            ).scalar_one()
+            next_order = int(max_order) + 1
+        else:
+            next_order = payload.sort_order
+        chapter = BookChapter(
+            book_id=book.id,
+            title=title,
+            content=payload.content,
+            word_count=count_words(payload.content),
+            sort_order=next_order,
+        )
+        session.add(chapter)
+        session.flush()
+        book.updated_at = _utcnow()
+    return BookChapterDetailOut.model_validate(chapter, from_attributes=True)
+
+
+def update_chapter(session: Session, payload: BookChapterUpdateRequest) -> BookChapterDetailOut:
+    """更新单章标题、正文或排序。"""
+    with session.begin():
+        chapter = session.get(BookChapter, payload.id)
+        if chapter is None:
+            raise NotFoundError("章节不存在")
+        book = _get_book_or_404(session, chapter.book_id)
+        if book.deleted_at is not None:
+            raise DomainError("请先从回收站恢复书籍后再编辑章节")
+        if payload.title is not None:
+            title = payload.title.strip()
+            if not title:
+                raise DomainError("章节标题不能为空")
+            chapter.title = title
+        if payload.content is not None:
+            chapter.content = payload.content
+            chapter.word_count = count_words(payload.content)
+        if payload.sort_order is not None:
+            chapter.sort_order = payload.sort_order
+        chapter.updated_at = _utcnow()
+        book.updated_at = _utcnow()
+    return BookChapterDetailOut.model_validate(chapter, from_attributes=True)
+
+
+def delete_chapter(session: Session, chapter_id: int) -> None:
+    """物理删除单章。"""
+    with session.begin():
+        chapter = session.get(BookChapter, chapter_id)
+        if chapter is None:
+            raise NotFoundError("章节不存在")
+        book = _get_book_or_404(session, chapter.book_id)
+        session.delete(chapter)
+        book.updated_at = _utcnow()
+
+
+def reorder_chapters(session: Session, payload: BookChapterReorderRequest) -> None:
+    """按提交的章节主键列表重排顺序。"""
+    with session.begin():
+        book = _get_book_or_404(session, payload.book_id)
+        existing_ids = set(
+            session.execute(
+                select(BookChapter.id).where(BookChapter.book_id == book.id)
+            )
+            .scalars()
+            .all()
+        )
+        if set(payload.chapter_ids) != existing_ids or len(payload.chapter_ids) != len(existing_ids):
+            raise DomainError("章节列表已变化，请刷新后再排序")
+        for idx, cid in enumerate(payload.chapter_ids):
+            session.execute(
+                update(BookChapter)
+                .where(BookChapter.id == cid, BookChapter.book_id == book.id)
+                .values(sort_order=idx)
+            )
+        book.updated_at = _utcnow()
+
+
+def import_chapters(session: Session, payload: BookChapterImportRequest) -> list[BookChapterSummaryOut]:
+    """批量写入拆章导入的章节；可选择覆盖现有章节或追加在末尾。"""
+    with session.begin():
+        book = _get_book_or_404(session, payload.book_id)
+        if book.deleted_at is not None:
+            raise DomainError("请先从回收站恢复书籍后再导入文本")
+        if payload.replace_existing:
+            session.execute(delete(BookChapter).where(BookChapter.book_id == book.id))
+            base_order = 0
+        else:
+            max_order = session.execute(
+                select(func.coalesce(func.max(BookChapter.sort_order), -1)).where(
+                    BookChapter.book_id == book.id
+                )
+            ).scalar_one()
+            base_order = int(max_order) + 1
+
+        created: list[BookChapter] = []
+        for idx, item in enumerate(payload.chapters):
+            title = item.title.strip() or f"第 {idx + 1} 章"
+            ch = BookChapter(
+                book_id=book.id,
+                title=title[:255],
+                content=item.content,
+                word_count=count_words(item.content),
+                sort_order=base_order + idx,
+            )
+            session.add(ch)
+            created.append(ch)
+        session.flush()
+        book.updated_at = _utcnow()
+    return [
+        BookChapterSummaryOut(
+            id=ch.id,
+            book_id=ch.book_id,
+            title=ch.title,
+            word_count=ch.word_count,
+            sort_order=ch.sort_order,
+            updated_at=ch.updated_at,
+        )
+        for ch in created
+    ]
+
+
+def import_books(session: Session, payload: BookImportRequest) -> BookImportResultOut:
+    """批量导入结构化 JSON 书目；按书名（忽略大小写）对未删除书目判重，单条失败不回滚已成功项。"""
+    imported: list[dict[str, object]] = []
+    skipped: list[dict[str, str]] = []
+    failed: list[dict[str, str]] = []
+
+    for idx, item in enumerate(payload.items):
+        raw_title = item.title.strip()
+        label = raw_title or f"第 {idx + 1} 条"
+        try:
+            if not raw_title:
+                raise DomainError("书名不能为空")
+            if payload.skip_existing:
+                with session.begin():
+                    dup = session.execute(
+                        select(Book.id).where(
+                            Book.deleted_at.is_(None),
+                            func.lower(Book.title) == raw_title.lower(),
+                        )
+                    ).first()
+                if dup is not None:
+                    skipped.append({"title": label, "reason": "书库中已存在同名书籍"})
+                    continue
+
+            normalized_authors = [
+                BookAuthorIn(name=a.strip(), role="author") if isinstance(a, str) else a
+                for a in item.authors
+            ]
+            cover_url = _validate_cover_url(item.cover_url)
+
+            with session.begin():
+                book = Book(
+                    title=raw_title,
+                    subtitle=item.subtitle.strip(),
+                    original_title=item.original_title.strip(),
+                    language=item.language.strip(),
+                    description=item.description.strip(),
+                    series=item.series.strip(),
+                    series_index=item.series_index,
+                    cover_url=cover_url,
+                    title_sort=_derive_title_sort(raw_title),
+                    reading_status=item.reading_status,
+                    rating=item.rating,
+                    started_at=item.started_at,
+                    finished_at=item.finished_at,
+                )
+                session.add(book)
+                session.flush()
+                book.author_sort = _sync_authors(session, book.id, normalized_authors)
+                _sync_tags(session, book.id, item.tags)
+                _sync_shelves(session, book.id, item.shelf_ids)
+                for ed in item.editions:
+                    if _edition_has_content(ed):
+                        _create_edition_row(session, book.id, ed)
+                imported.append({"id": book.id, "title": book.title})
+        except DomainError as exc:
+            failed.append({"title": label, "reason": exc.public_message})
+
+    return BookImportResultOut(imported=imported, skipped=skipped, failed=failed)
