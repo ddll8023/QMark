@@ -40,5 +40,8 @@ export function useAuthors() {
   const request = useCatalogRequest(signal => findAuthors(keyword.value, page.value, signal),
     () => [page.value, keyword.value])
   const pages = computed(() => Math.ceil((request.data.value?.total ?? 0) / 30))
+  watch(pages, (n) => {
+    if (request.data.value && page.value > Math.max(1, n)) page.value = Math.max(1, n)
+  })
   return { ...request, keyword, page, pages }
 }

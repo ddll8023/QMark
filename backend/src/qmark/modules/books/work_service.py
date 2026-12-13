@@ -16,9 +16,10 @@ from .work_schemas import Batch, Draft, Filter, Identity, Import
 
 
 def _summaries(db: Session, rows: list[Work]) -> list[dict[str, object]]:
-    """分页列表只取元数据，避免联表放大和逐篇加载正文。"""
+    """分页列表只取元数据与收录书目，避免联表放大和逐篇加载正文。"""
     authors: dict[int, list[dict[str, object]]] = {w.id: [] for w in rows}
     tags: dict[int, list[str]] = {w.id: [] for w in rows}
+    sources: dict[int, list[dict[str, object]]] = {w.id: [] for w in rows}
     if rows:
         for wid, aid, name, role in db.execute(
             select(WorkAuthor.work_id, Author.id, Author.name, WorkAuthor.role).join(Author)
@@ -30,8 +31,20 @@ def _summaries(db: Session, rows: list[Work]) -> list[dict[str, object]]:
             .where(WorkTag.work_id.in_(list(tags))).order_by(BookTag.name)
         ):
             tags[wid].append(tag)
+        seen: set[tuple[int, int]] = set()
+        for wid, bid, title in db.execute(
+            select(WorkText.work_id, Book.id, Book.title)
+            .join(BookChapter, BookChapter.text_id == WorkText.id)
+            .join(Book, Book.id == BookChapter.book_id)
+            .where(WorkText.work_id.in_(list(sources)), Book.deleted_at.is_(None))
+            .order_by(WorkText.work_id, Book.id)
+        ):
+            if (wid, bid) in seen:
+                continue
+            seen.add((wid, bid))
+            sources[wid].append({"id": bid, "title": title})
     return [{"id": w.id, "title": w.title, "kind": w.kind, "deleted": w.deleted_at is not None,
-             "authors": authors[w.id], "tags": tags[w.id]} for w in rows]
+             "authors": authors[w.id], "tags": tags[w.id], "sources": sources[w.id]} for w in rows]
 
 
 def list_work(db: Session, p: Filter) -> dict[str, object]:
@@ -82,7 +95,7 @@ def _check_unused(db: Session, ids: set[int]) -> None:
         raise DomainError("文本仍被书籍收录，请先从目录解除引用（含回收站）")
 
 
-def _save(db: Session, p: Draft) -> int:
+def _save(db: Session, p: Draft, known: dict[str, int] | None = None) -> int:
     row = db.get(Work, p.id, with_for_update=True) if p.id else Work()
     if row is None or row.deleted_at is not None:
         raise DomainError("作品不存在或已移入回收站")
@@ -107,7 +120,7 @@ def _save(db: Session, p: Draft) -> int:
         db.delete(obsolete)
     for table in (WorkAuthor, WorkShelf, WorkTag):
         db.execute(delete(table).where(table.work_id == row.id))
-    for index, person in enumerate(resolve_authors(db, p.authors)):
+    for index, person in enumerate(resolve_authors(db, p.authors, known)):
         db.add(WorkAuthor(work_id=row.id, author_id=person.id, sequence=index, role=person.role))
     shelves = set(p.shelf_ids)
     if shelves != set(db.scalars(select(BookShelf.id).where(BookShelf.id.in_(shelves)))):
@@ -138,12 +151,15 @@ def import_work(db: Session, p: Import) -> dict[str, object]:
     """逐篇提交，导入不得覆盖已存在的作品。"""
     imported: list[int] = []
     failed: list[dict[str, object]] = []
+    known_authors: dict[str, int] = {}
     for index, draft in enumerate(p.items):
         try:
+            created_authors: dict[str, int] = {}
             with db.begin():
                 if draft.id:
                     raise DomainError("导入仅允许新增作品")
-                key = _save(db, draft)
+                key = _save(db, draft, created_authors)
+            known_authors.update(created_authors)
             imported.append(key)
         except DomainError as error:
             failed.append({"index": index, "reason": error.public_message})

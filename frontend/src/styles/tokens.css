@@ -1048,6 +1048,29 @@ select.qm-input { cursor: pointer; }
 
 /* 回收站抽屉：从右侧滑出，盖住工作区但不遮挡确认框（确认框 110 高于它） */
 .qm-drawer-scrim { z-index: 100; }
+
+/* 书库详情抽屉（书籍 / 作品 / 作者共用）：统一宽度与层级，与回收站同级 */
+.qm-book-drawer-scrim {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.28); z-index: 100;
+  display: flex; justify-content: flex-end;
+}
+.qm-book-drawer {
+  width: min(600px, 100vw); height: 100%; background: var(--surface);
+  border-left: 1px solid var(--line); box-shadow: var(--float-shadow);
+  display: flex; flex-direction: column;
+}
+.qm-book-drawer .qm-drawer-head {
+  padding: 12px 18px; border-bottom: 1px solid var(--line);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.qm-book-drawer .qm-drawer-head-title {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.qm-book-drawer .qm-drawer-head-ops { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.qm-book-drawer .qm-drawer-body {
+  flex: 1; overflow-y: auto; scrollbar-gutter: stable; padding: 18px 20px 40px;
+  display: flex; flex-direction: column; gap: 18px;
+}
 .qm-drawer {
   position: fixed; top: 0; right: 0; bottom: 0; z-index: 101;
   width: 352px; max-width: 92vw; display: flex; flex-direction: column;

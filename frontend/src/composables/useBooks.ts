@@ -243,6 +243,7 @@ export function useBooks() {
   }
 
   async function openDrawer(id: number): Promise<void> {
+    if (current.value?.id !== id) current.value = null
     activeId.value = id
     drawerOpen.value = true
     detailError.value = null

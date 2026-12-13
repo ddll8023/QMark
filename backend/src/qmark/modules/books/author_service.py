@@ -18,8 +18,9 @@ def author_sort(items: list[BookAuthorIn]) -> str:
     return name.lower()[:191]
 
 
-def resolve_authors(db: Session, items: list[BookAuthorIn]) -> list[BookAuthorIn]:
-    """姓名不是身份；导入遇已有姓名必须显式选择，不隐式归并。"""
+def resolve_authors(db: Session, items: list[BookAuthorIn],
+                    known: dict[str, int] | None = None) -> list[BookAuthorIn]:
+    """姓名不是身份；导入批次内仅复用本批新建的作者，批次外遇已有姓名必须显式选择。"""
     result: list[BookAuthorIn] = []
     seen: set[tuple[int, str]] = set()
     for item in items:
@@ -28,6 +29,10 @@ def resolve_authors(db: Session, items: list[BookAuthorIn]) -> list[BookAuthorIn
             person = db.get(Author, item.id)
             if person is None or person.name != name:
                 raise DomainError(f"作者 {name} 的编号与姓名不匹配，请重新选择")
+        elif known is not None and name in known:
+            person = db.get(Author, known[name])
+            if person is None:
+                raise DomainError(f"作者 {name} 已不存在，请重新选择")
         else:
             if not name:
                 raise DomainError("作者姓名不能为空")
@@ -36,6 +41,8 @@ def resolve_authors(db: Session, items: list[BookAuthorIn]) -> list[BookAuthorIn
             person = Author(name=name, sort_name=name.lower()[:191])
             db.add(person)
             db.flush()
+            if known is not None:
+                known[name] = person.id
         key = (person.id, item.role)
         if key not in seen:
             result.append(BookAuthorIn(id=person.id, name=person.name, role=item.role))

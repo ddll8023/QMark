@@ -15,6 +15,8 @@ export interface WorkDraft {
 }
 export interface WorkRow extends Pick<WorkDraft, 'kind' | 'tags' | 'authors'>, Source {
   deleted: boolean
+  /** 列表附带已收录该作品的在架书籍，用于目录内直接跳转。 */
+  sources?: { id: number; title: string }[]
 }
 export interface WorkDetail extends WorkRow {
   texts: (Version & { id: number })[]

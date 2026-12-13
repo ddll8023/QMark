@@ -114,10 +114,11 @@ def _edition_has_content(edition: BookEditionIn) -> bool:
     )
 
 
-def _sync_authors(session: Session, book_id: int, items: list[BookAuthorIn]) -> str:
-    """按人物 ID 和角色重建书目署名并返回排序键；同名人物不按姓名自动归并。"""
+def _sync_authors(session: Session, book_id: int, items: list[BookAuthorIn],
+                  known: dict[str, int] | None = None) -> str:
+    """按人物 ID 和角色重建书目署名并返回排序键；导入批次内可复用本批新建的人物。"""
     session.execute(delete(BookAuthor).where(BookAuthor.book_id == book_id))
-    normalized = resolve_authors(session, items)
+    normalized = resolve_authors(session, items, known)
     for idx, item in enumerate(normalized):
         session.add(BookAuthor(book_id=book_id, author_id=item.id, role=item.role, sequence=idx))
     return author_sort(normalized)
@@ -1114,6 +1115,7 @@ def import_books(session: Session, payload: BookImportRequest) -> BookImportResu
     imported: list[dict[str, object]] = []
     skipped: list[dict[str, str]] = []
     failed: list[dict[str, str]] = []
+    known_authors: dict[str, int] = {}
 
     for idx, item in enumerate(payload.items):
         raw_title = item.title.strip()
@@ -1138,6 +1140,7 @@ def import_books(session: Session, payload: BookImportRequest) -> BookImportResu
                 for a in item.authors
             ]
             cover_url = _validate_cover_url(item.cover_url)
+            created_authors: dict[str, int] = {}
 
             with session.begin():
                 book = Book(
@@ -1157,13 +1160,14 @@ def import_books(session: Session, payload: BookImportRequest) -> BookImportResu
                 )
                 session.add(book)
                 session.flush()
-                book.author_sort = _sync_authors(session, book.id, normalized_authors)
+                book.author_sort = _sync_authors(session, book.id, normalized_authors, created_authors)
                 _sync_tags(session, book.id, item.tags)
                 _sync_shelves(session, book.id, item.shelf_ids)
                 for ed in item.editions:
                     if _edition_has_content(ed):
                         _create_edition_row(session, book.id, ed)
                 imported.append({"id": book.id, "title": book.title})
+            known_authors.update(created_authors)
         except DomainError as exc:
             failed.append({"title": label, "reason": exc.public_message})
 

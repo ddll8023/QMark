@@ -17,6 +17,10 @@ const failure = ref('')
 const lifespan = ref('')
 
 function choose(person: Person) {
+  if (credits.value.some(x => x.id === person.id && x.role === 'author')) {
+    failure.value = `${person.name} 已在署名中`
+    return
+  }
   credits.value = [...credits.value, { id: person.id, name: person.name, role: 'author' }]
   keyword.value = ''
   lifespan.value = ''

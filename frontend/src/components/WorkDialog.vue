@@ -49,6 +49,8 @@ async function submit() {
     saving.value = false
   }
 }
+
+defineExpose({ saving })
 </script>
 
 <template>

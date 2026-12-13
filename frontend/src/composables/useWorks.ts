@@ -23,9 +23,9 @@ export function useWorks(shelfId: number | null = null) {
     if (request.data.value && page.value > Math.max(1, n)) page.value = Math.max(1, n)
   })
 
-  async function apply(action: WorkAction, changed: () => void) {
-    if (saving.value || !selected.value.length) return
-    const ids = [...selected.value]
+  /** ids 省略时作用于当前页勾选；行尾菜单传入单篇，避免为单篇另写一套批量逻辑。 */
+  async function apply(action: WorkAction, changed: () => void, ids: number[] = selected.value) {
+    if (saving.value || !ids.length) return
     if (action === 'purge' && !await requestConfirm({
       title: '彻底删除作品', description: `永久删除选中的 ${ids.length} 篇作品及所有文本版本？此操作无法撤销。`,
       confirmLabel: '彻底删除', danger: true,
@@ -43,5 +43,5 @@ export function useWorks(shelfId: number | null = null) {
     }
   }
   return { ...request, filters, selected, saving, apply, page, pages,
-    clear: () => Object.assign(filters, defaults, { shelf_id: null, deleted: filters.deleted }) }
+    clear: () => Object.assign(filters, defaults, { shelf_id: filters.shelf_id, deleted: filters.deleted }) }
 }

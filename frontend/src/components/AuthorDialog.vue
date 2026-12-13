@@ -22,6 +22,8 @@ async function submit() {
     busy.value = false
   }
 }
+
+defineExpose({ busy })
 </script>
 
 <template>
