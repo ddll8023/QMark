@@ -170,7 +170,7 @@ function submit(): void {
           </div>
 
           <div v-if="props.hasExistingChapters" class="qm-import-switch-row">
-            <span class="qm-field-hint">覆盖已有章节（关闭则追加在当前章节末尾）</span>
+            <span class="qm-field-hint">替换全部目录（含作品引用，不删除原作；关闭则追加普通章节）</span>
             <button
               type="button"
               class="qm-switch"

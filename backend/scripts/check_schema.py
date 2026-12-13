@@ -29,6 +29,7 @@ from sqlalchemy import types as sa_types
 
 # 显式导入全部业务模型：Base 本身不导入业务模块，不导入则 Base.metadata 为空。
 import qmark.modules.auth.models  # noqa: F401,E402
+import qmark.modules.books.models  # noqa: F401,E402
 import qmark.modules.categories.models  # noqa: F401,E402
 import qmark.modules.documents.models  # noqa: F401,E402
 import qmark.modules.questions.models  # noqa: F401,E402

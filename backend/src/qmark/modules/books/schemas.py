@@ -22,8 +22,9 @@ BatchAction = Literal[
 
 
 class BookAuthorIn(BaseModel):
-    """书目作者入参：按姓名归并作者实体，role 区分著/编/校/注/译。"""
+    """书目作者入参：使用人物 ID，未指定时仅允许新姓名，role 区分著/编/校/注/译。"""
 
+    id: int | None = Field(default=None, gt=0)
     name: str = Field(min_length=1, max_length=191)
     role: AuthorRole = "author"
 
@@ -43,7 +44,7 @@ class BookEditionIn(BaseModel):
 
 
 class BookCreateRequest(BaseModel):
-    """新建书目：仅书名必填，支持可选文史标引、多专题归属及内联主版本。"""
+    """新建书目：仅书名必填，可指定署名、标签、多专题及内联主版本。"""
 
     title: str = Field(min_length=1, max_length=255)
     subtitle: str = Field(default="", max_length=255)
@@ -168,7 +169,7 @@ class BookEditionIdRequest(BaseModel):
 
 
 class BookFilterRequest(BaseModel):
-    """书库分页与分面筛选：支持专题树、未归档、含下载、文史维度与回收站范围。"""
+    """书目分页筛选：专题、未归入专题、下载、署名、标签、阅读状态及回收站范围。"""
 
     shelf_id: int | None = None
     unfiled_only: bool = False
@@ -239,6 +240,7 @@ class BookShelfOut(BaseModel):
     description: str
     sort_order: int
     book_count: int = 0
+    work_count: int = 0
 
 
 class BookEditionOut(BaseModel):
@@ -264,6 +266,7 @@ class BookChapterSummaryOut(BaseModel):
 
     id: int
     book_id: int
+    text_id: int | None = None
     title: str
     word_count: int
     sort_order: int
@@ -278,16 +281,17 @@ class BookChapterDetailOut(BookChapterSummaryOut):
 
 
 class BookChapterCreateRequest(BaseModel):
-    """新建书籍章节。"""
+    """新建目录项：未指定 text_id 时保存普通正文，指定后仅引用该作品文本。"""
 
     book_id: int
     title: str = Field(min_length=1, max_length=255)
+    text_id: int | None = Field(default=None, gt=0)
     content: str = ""
     sort_order: int | None = None
 
 
 class BookChapterUpdateRequest(BaseModel):
-    """更新书籍章节。"""
+    """更新目录标题或顺序；引用项不得提交 content，包括空字符串。"""
 
     id: int
     title: str | None = Field(default=None, min_length=1, max_length=255)
@@ -316,7 +320,7 @@ class BookChapterImportItem(BaseModel):
 
 
 class BookChapterImportRequest(BaseModel):
-    """批量导入拆章文本；支持追加或覆盖现有章节。"""
+    """将拆章文本作为普通章追加或替换整份目录；替换不删除引用的作品。"""
 
     book_id: int
     chapters: list[BookChapterImportItem] = Field(min_length=1, max_length=2000)

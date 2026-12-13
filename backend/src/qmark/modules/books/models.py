@@ -1,4 +1,4 @@
-"""书库实体：书目本体、按需版本载体，以及作者与标签多值关联。"""
+"""书库实体：书籍与载体、独立作品与文本版本、人物署名、专题与标签，以及书籍目录中的收录关系。"""
 
 from datetime import date, datetime
 
@@ -21,7 +21,7 @@ from qmark.db.base import Base
 
 
 class Book(Base):
-    """书目本体：仅书名必填，承载个人阅读状态、评分与纯文本/Markdown 笔记。
+    """书目本体：仅书名必填，承载书目信息、阅读状态与评分。
 
     文件下载地址与具体出版信息不存于本表，统一归口 book_editions，保持单一数据源。
     deleted_at 非空即视为进入书库回收站，恢复时清空。
@@ -91,10 +91,12 @@ class BookEdition(Base):
 
 
 class Author(Base):
-    """作者规范实体：同一作者名归一管理，支撑按作者聚合与分面筛选。"""
+    """作者规范实体：按稳定 ID 区分同名人物，支撑按作者聚合与分面筛选。"""
 
     __tablename__ = "authors"
-    __table_args__ = (UniqueConstraint("name", name="uq_authors_name"),)
+    aliases: Mapped[str] = mapped_column(String(512), default="", server_default="")
+    lifespan: Mapped[str] = mapped_column(String(128), default="", server_default="")
+    bio: Mapped[str] = mapped_column(String(4000), default="", server_default="")
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     # MySQL 5.7 utf8mb4 下索引列上限 191 字符。
@@ -104,7 +106,7 @@ class Author(Base):
 
 
 class BookAuthor(Base):
-    """书目与作者的多对多关联，保留署名顺序与角色（author / translator / editor）。"""
+    """书目署名：按人物 ID 和角色区分，保留顺序；角色定义见 schemas.AuthorRole。"""
 
     __tablename__ = "book_authors"
     __table_args__ = (
@@ -172,10 +174,64 @@ class BookShelfLink(Base):
     shelf_id: Mapped[int] = mapped_column(ForeignKey("book_shelves.id"), nullable=False)
 
 
+class Work(Base):
+    """独立篇目，不依赖书目存在。"""
+
+    __tablename__ = "works"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    kind: Mapped[str] = mapped_column(String(64), nullable=False)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class WorkText(Base):
+    """正文版本，目录只引用其标识。"""
+
+    __tablename__ = "work_texts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    work_id: Mapped[int] = mapped_column(Integer, ForeignKey("works.id"), nullable=False)
+    label: Mapped[str] = mapped_column(String(191), nullable=False)
+    source: Mapped[str] = mapped_column(String(512), nullable=False)
+    content: Mapped[str] = mapped_column(Text().with_variant(MEDIUMTEXT(), "mysql"), nullable=False)
+    word_count: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class WorkAuthor(Base):
+    """按角色和顺序署名。"""
+
+    __tablename__ = "work_authors"
+
+    work_id: Mapped[int] = mapped_column(Integer, ForeignKey("works.id"), primary_key=True)
+    author_id: Mapped[int] = mapped_column(Integer, ForeignKey("authors.id"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(32), primary_key=True)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class WorkTag(Base):
+    """复用书库标签。"""
+
+    __tablename__ = "work_tags"
+
+    work_id: Mapped[int] = mapped_column(Integer, ForeignKey("works.id"), primary_key=True)
+    tag_id: Mapped[int] = mapped_column(Integer, ForeignKey("book_tags.id"), primary_key=True)
+
+
+class WorkShelf(Base):
+    """复用专题书架。"""
+
+    __tablename__ = "work_shelves"
+
+    work_id: Mapped[int] = mapped_column(Integer, ForeignKey("works.id"), primary_key=True)
+    shelf_id: Mapped[int] = mapped_column(Integer, ForeignKey("book_shelves.id"), primary_key=True)
+
+
 class BookChapter(Base):
-    """书籍正文章节：分章存储长篇文本，阅读器按章按需加载渲染。"""
+    """书籍目录项：普通章保存正文，收录项以 text_id 引用作品文本，标题与顺序归书内目录。"""
 
     __tablename__ = "book_chapters"
+    text_id: Mapped[int | None] = mapped_column(ForeignKey("work_texts.id"), index=True)
     __table_args__ = (Index("ix_book_chapters_book_order", "book_id", "sort_order"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

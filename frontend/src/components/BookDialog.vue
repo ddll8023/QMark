@@ -1,8 +1,8 @@
-<!-- 书目弹窗：新建/编辑书目（支持文史标引、多专题归属、署名角色 著/编/校/注/译 与纯文本/Markdown 笔记），新建态支持切换 JSON 批量导入。 -->
+<!-- 书目编辑及 JSON 批量导入；复用人物署名选择器。 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type {
-  AuthorRole,
+
   BookAuthorInput,
   BookCreatePayload,
   BookDetail,
@@ -14,6 +14,7 @@ import type {
 import type { ShelfTreeNode } from '../composables/useBooks'
 import QmButton from './QmButton.vue'
 import QmSelect from './QmSelect.vue'
+import AuthorPicker from './AuthorPicker.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -41,7 +42,7 @@ const title = ref('')
 const subtitle = ref('')
 const originalTitle = ref('')
 const language = ref('')
-const authors = ref<BookAuthorInput[]>([{ name: '', role: 'author' }])
+const authors = ref<BookAuthorInput[]>([])
 const selectedShelfIds = ref<number[]>([])
 const tagsText = ref('')
 const readingStatus = ref<ReadingStatus>('want_to_read')
@@ -75,13 +76,7 @@ const STATUS_OPTIONS: { value: ReadingStatus; label: string }[] = [
   { value: 'on_hold', label: '搁置' },
 ]
 
-const ROLE_OPTIONS: { value: AuthorRole; label: string }[] = [
-  { value: 'author', label: '著' },
-  { value: 'editor', label: '编' },
-  { value: 'collator', label: '校' },
-  { value: 'annotator', label: '注' },
-  { value: 'translator', label: '译' },
-]
+
 
 const FORMAT_OPTIONS: { value: EditionFormat; label: string }[] = [
   { value: '', label: '未指定格式' },
@@ -131,7 +126,7 @@ function resetForm(book: BookDetail | null): void {
     subtitle.value = ''
     originalTitle.value = ''
     language.value = ''
-    authors.value = [{ name: '', role: 'author' }]
+    authors.value = []
     selectedShelfIds.value = props.defaultShelfId ? [props.defaultShelfId] : []
     tagsText.value = ''
     readingStatus.value = 'want_to_read'
@@ -158,9 +153,7 @@ function resetForm(book: BookDetail | null): void {
   subtitle.value = book.subtitle
   originalTitle.value = book.original_title
   language.value = book.language
-  authors.value = book.authors.length
-    ? book.authors.map((a) => ({ name: a.name, role: a.role }))
-    : [{ name: '', role: 'author' }]
+  authors.value = book.authors.map(({ id, name, role }) => ({ id, name, role }))
   selectedShelfIds.value = book.shelves.map((s) => s.id)
   tagsText.value = book.tags.map((t) => t.name).join(', ')
   readingStatus.value = book.reading_status
@@ -189,17 +182,7 @@ watch(
   { immediate: true },
 )
 
-function addAuthorRow(): void {
-  authors.value.push({ name: '', role: 'author' })
-}
 
-function removeAuthorRow(idx: number): void {
-  if (authors.value.length <= 1) {
-    authors.value[0] = { name: '', role: 'author' }
-    return
-  }
-  authors.value.splice(idx, 1)
-}
 
 function toggleShelfSelection(id: number): void {
   if (selectedShelfIds.value.includes(id)) {
@@ -268,8 +251,6 @@ function submitForm(): void {
   }
 
   const cleanAuthors = authors.value
-    .map((a) => ({ name: a.name.trim(), role: a.role }))
-    .filter((a) => Boolean(a.name))
   const tags = parseTags(tagsText.value)
 
   if (isEdit.value && props.book) {
@@ -384,7 +365,7 @@ function fillTemplate(): void {
             v-model="jsonRaw"
             class="qm-input qm-book-textarea-lg"
             rows="12"
-            placeholder="粘贴书目 JSON 数组或对象…"
+            placeholder="粘贴书目 JSON 数组或对象，已有作者请同时填写 id 和 name"
             aria-label="书目 JSON"
           />
           <div class="qm-book-switch-row">
@@ -412,21 +393,7 @@ function fillTemplate(): void {
             />
           </label>
 
-          <div class="qm-field">
-            <div class="qm-book-row-head">
-              <span class="qm-field-label">署名与角色（著 / 编 / 校 / 注 / 译）</span>
-              <QmButton variant="text" size="sm" @click="addAuthorRow">＋ 添加署名</QmButton>
-            </div>
-            <div class="qm-author-rows">
-              <div v-for="(item, idx) in authors" :key="idx" class="qm-author-row">
-                <input v-model="item.name" class="qm-input" placeholder="姓名" />
-                <div class="qm-author-role">
-                  <QmSelect v-model="item.role" :options="ROLE_OPTIONS" aria-label="署名角色" />
-                </div>
-                <QmButton variant="text" size="sm" @click="removeAuthorRow(idx)">删</QmButton>
-              </div>
-            </div>
-          </div>
+          <AuthorPicker v-model="authors" />
 
           <div v-if="props.shelves.length" class="qm-field">
             <span class="qm-field-label">归入专题书架（可多选）</span>
@@ -604,24 +571,6 @@ function fillTemplate(): void {
   gap: 12px;
 }
 
-.qm-book-row-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.qm-author-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.qm-author-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px auto;
-  gap: 6px;
-  align-items: center;
-}
 
 .qm-shelf-checks {
   display: flex;

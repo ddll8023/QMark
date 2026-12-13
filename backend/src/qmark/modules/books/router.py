@@ -1,11 +1,11 @@
-"""书库接口：列表（分页/分面）、详情、分面候选、增删改、状态快改、版本管理、JSON 批量导入与回收站操作。"""
+"""书库接口：挂载人物与作品子路由，处理书目、专题、载体、目录与批量操作。"""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from qmark.api.dependencies import get_db
 from qmark.core.exceptions import success
-from qmark.modules.books import service
+from qmark.modules.books import author_router, service, work_router
 from qmark.modules.books.schemas import (
     BookBatchRequest,
     BookChapterCreateRequest,
@@ -30,6 +30,8 @@ from qmark.modules.books.schemas import (
 )
 
 router = APIRouter(prefix="/books", tags=["books"])
+router.include_router(author_router.router)
+router.include_router(work_router.router)
 
 
 @router.post("/list", summary="书籍列表")
@@ -44,14 +46,14 @@ def list_books(
 
 @router.post("/detail", summary="书籍详情")
 def get_book(payload: BookIdRequest, session: Session = Depends(get_db)) -> dict[str, object]:
-    """返回书目详情、Markdown 笔记与关联版本列表。"""
+    """返回书目信息、章节目录摘要和载体版本，不含正文。"""
     book = service.get_book(session, payload.id)
     return success(service.book_to_detail(session, book).model_dump())
 
 
 @router.post("/facets", summary="书库分面候选项")
 def get_facets(session: Session = Depends(get_db)) -> dict[str, object]:
-    """返回当前未删除书目下的作者与标签候选列表及计数。"""
+    """返回书目分面候选、馆藏统计和专题树；专题分别统计书目与作品。"""
     return success(service.get_facets(session).model_dump())
 
 
@@ -138,7 +140,7 @@ def update_shelf(
 def delete_shelf(
     payload: BookShelfIdRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """删除专题书架（子专题上提，不删除书籍）。"""
+    """删除专题、上提子专题并解除书籍和作品的归属，不删除馆藏内容。"""
     service.delete_shelf(session, payload.id)
     return success()
 
@@ -180,7 +182,7 @@ def list_chapters(payload: BookIdRequest, session: Session = Depends(get_db)) ->
 def get_chapter_detail(
     payload: BookChapterIdRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """按需读取单章正文内容。"""
+    """按目录项读取普通章正文或所引用版本的当前正文。"""
     return success(service.get_chapter_detail(session, payload.id).model_dump())
 
 
@@ -188,7 +190,7 @@ def get_chapter_detail(
 def create_chapter(
     payload: BookChapterCreateRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """新建单章内容。"""
+    """新建普通章节或收录指定作品文本，收录时不接受非空正文。"""
     return success(service.create_chapter(session, payload).model_dump())
 
 
@@ -196,7 +198,7 @@ def create_chapter(
 def update_chapter(
     payload: BookChapterUpdateRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """更新单章标题、正文或排序。"""
+    """更新标题或排序；仅普通章节允许写入正文。"""
     return success(service.update_chapter(session, payload).model_dump())
 
 
@@ -204,7 +206,7 @@ def update_chapter(
 def delete_chapter(
     payload: BookChapterIdRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """物理删除单章内容。"""
+    """删除普通章节或解除收录，不删除被引用的文本。"""
     service.delete_chapter(session, payload.id)
     return success()
 
@@ -222,5 +224,5 @@ def reorder_chapters(
 def import_chapters(
     payload: BookChapterImportRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """批量写入拆章导入的正文。"""
+    """按普通章追加或替换目录；替换会解除已有收录。"""
     return success([item.model_dump() for item in service.import_chapters(session, payload)])

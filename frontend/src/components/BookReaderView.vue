@@ -1,7 +1,8 @@
-<!-- 书籍分章阅读与编辑视图：左栏全书章节目录 + 中间纸面正文（按章按需加载、支持阅读与宽屏编辑切换、底部上一章/下一章）+ 右栏当前章页内分标题大纲。 -->
+<!-- 共享阅读器：独立作品只读展示；书内普通章可编辑，收录项按版本读取，仅允许解除引用。 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BookChapterImportDialog from './BookChapterImportDialog.vue'
+import WorkPicker from './WorkPicker.vue'
 import QmButton from './QmButton.vue'
 import {
   createBookChapter,
@@ -25,7 +26,13 @@ interface PageHeading {
   text: string
 }
 
-const props = defineProps<{ bookId: number }>()
+const props = withDefaults(defineProps<{ bookId?: number; standalone?: string }>(), { bookId: 0 })
+const picking = ref(false)
+/** 收录成功后刷新目录，按新目录项编号定位，不以文本编号代替章节编号。 */
+function included(id: number) {
+  picking.value = false
+  void loadBookAndSelect(id)
+}
 const emit = defineEmits<{ back: [] }>()
 
 const book = ref<BookDetail | null>(null)
@@ -66,12 +73,14 @@ const dirty = computed(
     (editTitle.value !== chapterDetail.value.title || editContent.value !== chapterDetail.value.content),
 )
 
-/** 从当前章正文提取页内分标题大纲，并为阅读态标题注入稳定 id 供平滑跳转。 */
+/** 复用 Markdown 渲染独立文本或章节；作品保留诗行，页内标题编号仅用于当前渲染。 */
 const renderedChapter = computed<{ html: string; headings: PageHeading[] }>(() => {
-  const source = chapterDetail.value?.content ?? ''
+  const source = props.standalone ?? chapterDetail.value?.content ?? ''
   if (!source.trim()) return { html: '', headings: [] }
 
   const headings: PageHeading[] = []
+  // 诗行不按普通 Markdown 软换行合并。
+  md.set({ breaks: props.standalone !== undefined || Boolean(chapterDetail.value?.text_id) })
   const rawHtml = md.render(source)
   const doc = new DOMParser().parseFromString(rawHtml, 'text/html')
   const nodes = doc.body.querySelectorAll('h1, h2, h3, h4')
@@ -122,6 +131,7 @@ async function selectChapter(id: number): Promise<void> {
   }
 
   activeChapterId.value = id
+  chapterDetail.value = null
   mode.value = 'read'
   chapterController?.abort()
   const seq = ++chapterSeq
@@ -213,13 +223,14 @@ async function addNewChapter(): Promise<void> {
   }
 }
 
+/** 普通章删除自身正文；收录项只解除目录引用，原作品不变。 */
 async function removeCurrentChapter(): Promise<void> {
   if (!chapterDetail.value) return
   const target = chapterDetail.value
   const ok = await requestConfirm({
-    title: '删除章节',
-    description: `确认永久删除章节「${target.title}」？`,
-    confirmLabel: '删除',
+    title: target.text_id ? '解除收录' : '删除章节',
+    description: target.text_id ? '从目录移除该引用，原作品和文本不变。' : `确认永久删除章节「${target.title}」？`,
+    confirmLabel: target.text_id ? '解除收录' : '删除',
     danger: true,
   })
   if (!ok) return
@@ -227,7 +238,7 @@ async function removeCurrentChapter(): Promise<void> {
     await deleteBookChapter(target.id)
     const idx = chapters.value.findIndex((c) => c.id === target.id)
     chapters.value = chapters.value.filter((c) => c.id !== target.id)
-    pushToast({ message: '已删除章节' })
+    pushToast({ message: target.text_id ? '已解除收录' : '已删除章节' })
     if (chapters.value.length) {
       const next = chapters.value[Math.min(idx, chapters.value.length - 1)]
       await selectChapter(next.id)
@@ -282,7 +293,7 @@ async function handleBack(): Promise<void> {
 }
 
 onMounted(() => {
-  void loadBookAndSelect()
+  if (props.bookId) void loadBookAndSelect()
 })
 
 onBeforeUnmount(() => {
@@ -298,12 +309,18 @@ watch(
 </script>
 
 <template>
-  <div class="qm-reader-shell">
+  <div v-if="standalone !== undefined" class="qm-sheet qm-reader-sheet">
+    <div v-if="renderedChapter.html" class="qm-preview" v-html="renderedChapter.html"></div>
+    <p v-else>暂无正文</p>
+  </div>
+  <WorkPicker v-else-if="picking" :book-id="bookId" @added="included" @close="picking = false" />
+  <div v-else class="qm-reader-shell">
     <!-- 左栏：全书章节目录 -->
     <aside v-show="tocOpen" class="qm-reader-toc" aria-label="书籍章节目录">
       <div class="qm-reader-toc-head">
         <strong class="qm-reader-book-name">{{ book?.title || '加载中…' }}</strong>
         <div class="qm-reader-toc-ops">
+          <QmButton variant="text" size="sm" :disabled="dirty || saving || loadingBook" @click="picking = true">收录</QmButton>
           <QmButton variant="text" size="sm" @click="importOpen = true">导入</QmButton>
           <QmButton variant="text" size="sm" @click="addNewChapter">＋ 章</QmButton>
         </div>
@@ -323,7 +340,7 @@ watch(
           :class="{ active: ch.id === activeChapterId }"
           @click="selectChapter(ch.id)"
         >
-          <span class="qm-reader-toc-title">{{ idx + 1 }}. {{ ch.title }}</span>
+          <span class="qm-reader-toc-title">{{ idx + 1 }}. {{ ch.text_id ? '↗ ' : '' }}{{ ch.title }}</span>
           <span class="qm-reader-toc-wc">{{ ch.word_count }}</span>
         </li>
       </ul>
@@ -346,7 +363,8 @@ watch(
           </svg>
         </QmButton>
 
-        <div v-if="chapterDetail" class="qm-seg" role="tablist" aria-label="阅读或编辑">
+        <QmButton v-if="chapterDetail?.text_id" variant="text" @click="removeCurrentChapter">解除收录</QmButton>
+        <div v-else-if="chapterDetail" class="qm-seg" role="tablist" aria-label="阅读或编辑">
           <button
             type="button"
             class="qm-seg-item"
@@ -398,7 +416,7 @@ watch(
             class="qm-preview"
             v-html="renderedChapter.html"
           ></div>
-          <p v-else class="qm-reader-empty-inline">本章暂无正文，点击上方「编辑」开始录入。</p>
+          <p v-else class="qm-reader-empty-inline">{{ chapterDetail.text_id ? '此版本暂无正文，请在作品中编辑。' : '本章暂无正文，点击上方「编辑」开始录入。' }}</p>
 
           <footer class="qm-reader-pager">
             <QmButton

@@ -1,4 +1,4 @@
-<!-- 应用根组件：先按登录态决定渲染登录页还是工作台；顶部栏切换「知识库 / 题库 / 书库」，知识库视图常驻不卸载；通过 URL Query（module/scope/book）同步当前模块与书库视图位置并监听 popstate，启动时消费一次性的 question 深链参数后清理；回收站以抽屉、设置以弹窗挂在顶层。 -->
+<!-- 根组件：按登录态装配工作台。知识库常驻，题库与书库按需挂载；同步 module、消费 question 深链，离开书库清理 scope、book、catalog、entry。全局回收站只管理文档。 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -61,7 +61,9 @@ function queryToModule(raw: string | null): ModuleKey {
 function writeModuleUrl(key: ModuleKey, replace = false): void {
   const params = new URLSearchParams(window.location.search)
   params.set('module', moduleToQuery(key))
-  if (key !== 'books') params.delete('scope')
+  if (key !== 'books') {
+    for (const key of ['scope', 'book', 'catalog', 'entry']) params.delete(key)
+  }
   params.delete('question')
   const query = params.toString()
   const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`

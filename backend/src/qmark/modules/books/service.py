@@ -1,4 +1,4 @@
-"""书库业务用例：书目 CRUD、专题书架树、文史标引、按需版本与下载地址、批量操作、JSON 导入与软删恢复。"""
+"""书目服务：管理书目与载体、专题及分面、普通章节与作品收录、导入和回收。"""
 
 import re
 from collections import defaultdict
@@ -18,7 +18,11 @@ from qmark.modules.books.models import (
     BookShelfLink,
     BookTag,
     BookTagLink,
+    Work,
+    WorkShelf,
+    WorkText,
 )
+from qmark.modules.books.author_service import author_sort, resolve_authors
 from qmark.modules.books.schemas import (
     AuthorRole,
     BookAuthorIn,
@@ -92,13 +96,6 @@ def _derive_title_sort(title: str) -> str:
     return (stripped or cleaned).lower()[:191]
 
 
-def _derive_author_sort(authors: list[BookAuthorIn]) -> str:
-    """优先取首位 author 角色作者作为排序键，无则回退首条署名。"""
-    if not authors:
-        return ""
-    primary = next((item.name for item in authors if item.role == "author"), authors[0].name)
-    return primary.strip().lower()[:191]
-
 
 def _edition_has_content(edition: BookEditionIn) -> bool:
     """判断内联版本是否填写了实质字段，空对象不创建多余版本行。"""
@@ -118,31 +115,12 @@ def _edition_has_content(edition: BookEditionIn) -> bool:
 
 
 def _sync_authors(session: Session, book_id: int, items: list[BookAuthorIn]) -> str:
-    """全量同步书目的作者关联，返回派生后的 author_sort。"""
+    """按人物 ID 和角色重建书目署名并返回排序键；同名人物不按姓名自动归并。"""
     session.execute(delete(BookAuthor).where(BookAuthor.book_id == book_id))
-    seen: set[tuple[str, str]] = set()
-    normalized: list[BookAuthorIn] = []
-    for item in items:
-        name = item.name.strip()
-        if not name:
-            continue
-        role = item.role if item.role in _VALID_ROLES else "author"
-        key = (name.lower(), role)
-        if key in seen:
-            continue
-        seen.add(key)
-        normalized.append(BookAuthorIn(name=name, role=role))  # type: ignore[arg-type]
-
+    normalized = resolve_authors(session, items)
     for idx, item in enumerate(normalized):
-        author = session.execute(select(Author).where(Author.name == item.name)).scalar_one_or_none()
-        if author is None:
-            author = Author(name=item.name, sort_name=item.name.lower()[:191])
-            session.add(author)
-            session.flush()
-        session.add(
-            BookAuthor(book_id=book_id, author_id=author.id, role=item.role, sequence=idx)
-        )
-    return _derive_author_sort(normalized)
+        session.add(BookAuthor(book_id=book_id, author_id=item.id, role=item.role, sequence=idx))
+    return author_sort(normalized)
 
 
 def _sync_tags(session: Session, book_id: int, raw_tags: list[str]) -> None:
@@ -202,7 +180,7 @@ def _get_book_or_404(session: Session, book_id: int) -> Book:
     return book
 
 
-def _collect_shelf_descendants(session: Session, root_id: int) -> list[int]:
+def collect_shelf_descendants(session: Session, root_id: int) -> list[int]:
     """收集指定专题及其所有子孙专题主键，用于按树形专题检索书目。"""
     rows = session.execute(select(BookShelf.id, BookShelf.parent_id)).all()
     children_map: dict[int | None, list[int]] = defaultdict(list)
@@ -286,29 +264,8 @@ def _load_book_relations(
     for ed in edition_rows:
         editions_map[ed.book_id].append(BookEditionOut.model_validate(ed, from_attributes=True))
 
-    chapter_rows = session.execute(
-        select(
-            BookChapter.id,
-            BookChapter.book_id,
-            BookChapter.title,
-            BookChapter.word_count,
-            BookChapter.sort_order,
-            BookChapter.updated_at,
-        )
-        .where(BookChapter.book_id.in_(book_ids))
-        .order_by(BookChapter.sort_order.asc(), BookChapter.id.asc())
-    ).all()
-    for cid, bid, title, wc, sort_order, updated_at in chapter_rows:
-        chapters_map[bid].append(
-            BookChapterSummaryOut(
-                id=cid,
-                book_id=bid,
-                title=title,
-                word_count=wc,
-                sort_order=sort_order,
-                updated_at=updated_at,
-            )
-        )
+    for entry in _directory(session, book_ids):
+        chapters_map[entry.book_id].append(entry)
 
     return authors_map, tags_map, shelves_map, editions_map, chapters_map
 
@@ -375,7 +332,7 @@ def book_to_detail(session: Session, book: Book) -> BookDetailOut:
 
 
 def list_books(session: Session, filters: BookFilterRequest) -> tuple[list[BookSummaryOut], int]:
-    """按专题书架、文史维度、分面、关键词与排序分页查询书目列表。"""
+    """按专题范围、书目分面、关键词与排序分页查询书目。"""
     conditions = []
     if filters.deleted:
         conditions.append(Book.deleted_at.is_not(None))
@@ -383,7 +340,7 @@ def list_books(session: Session, filters: BookFilterRequest) -> tuple[list[BookS
         conditions.append(Book.deleted_at.is_(None))
 
     if filters.shelf_id is not None:
-        desc_ids = _collect_shelf_descendants(session, filters.shelf_id)
+        desc_ids = collect_shelf_descendants(session, filters.shelf_id)
         if not desc_ids:
             return [], 0
         conditions.append(
@@ -507,7 +464,7 @@ def get_book(session: Session, book_id: int) -> Book:
 
 
 def get_facets(session: Session) -> BookFacetsOut:
-    """统计馆藏概览计数、专题书架树（含子级去重书目数）与各分面候选。"""
+    """统计馆藏与书目分面，专题子树分别去重统计未删除的书目和作品。"""
     all_shelves = (
         session.execute(select(BookShelf).order_by(BookShelf.sort_order.asc(), BookShelf.id.asc()))
         .scalars()
@@ -526,10 +483,16 @@ def get_facets(session: Session) -> BookFacetsOut:
     for sid, bid in link_rows:
         direct_books[sid].add(bid)
 
-    def _subtree_books(sid: int) -> set[int]:
-        acc = set(direct_books.get(sid, set()))
+    direct_works: dict[int, set[int]] = defaultdict(set)
+    for sid, wid in session.execute(
+        select(WorkShelf.shelf_id, WorkShelf.work_id).join(Work).where(Work.deleted_at.is_(None))
+    ):
+        direct_works[sid].add(wid)
+
+    def subtree(sid: int, direct: dict[int, set[int]]) -> set[int]:
+        acc = set(direct.get(sid, set()))
         for cid in children_map.get(sid, []):
-            acc |= _subtree_books(cid)
+            acc |= subtree(cid, direct)
         return acc
 
     shelves_out = [
@@ -539,7 +502,8 @@ def get_facets(session: Session) -> BookFacetsOut:
             name=sh.name,
             description=sh.description,
             sort_order=sh.sort_order,
-            book_count=len(_subtree_books(sh.id)),
+            book_count=len(subtree(sh.id, direct_books)),
+            work_count=len(subtree(sh.id, direct_works)),
         )
         for sh in all_shelves
     ]
@@ -657,7 +621,7 @@ def update_shelf(session: Session, payload: BookShelfUpdateRequest) -> BookShelf
         elif payload.parent_id is not None:
             if payload.parent_id == shelf.id:
                 raise DomainError("不能将专题设为自身的子专题")
-            desc = set(_collect_shelf_descendants(session, shelf.id))
+            desc = set(collect_shelf_descendants(session, shelf.id))
             if payload.parent_id in desc:
                 raise DomainError("不能将专题移动到自身下属子专题中")
             if session.get(BookShelf, payload.parent_id) is None:
@@ -674,7 +638,7 @@ def update_shelf(session: Session, payload: BookShelfUpdateRequest) -> BookShelf
 
 
 def delete_shelf(session: Session, shelf_id: int) -> None:
-    """删除专题书架：直接子专题上提，解除书籍关联，不删除书籍本体。"""
+    """上提子专题，解除书籍和作品的专题关联，保留两类内容。"""
     with session.begin():
         shelf = session.get(BookShelf, shelf_id)
         if shelf is None:
@@ -685,6 +649,7 @@ def delete_shelf(session: Session, shelf_id: int) -> None:
             .values(parent_id=shelf.parent_id)
         )
         session.execute(delete(BookShelfLink).where(BookShelfLink.shelf_id == shelf.id))
+        session.execute(delete(WorkShelf).where(WorkShelf.shelf_id == shelf.id))
         session.delete(shelf)
 
 
@@ -970,41 +935,40 @@ def purge_book(session: Session, book_id: int) -> None:
 def list_chapters(session: Session, book_id: int) -> list[BookChapterSummaryOut]:
     """返回指定书籍的章节目录（不含正文）。"""
     _get_book_or_404(session, book_id)
+    return _directory(session, [book_id])
+
+
+def _directory(session: Session, book_ids: list[int]) -> list[BookChapterSummaryOut]:
+    """引用只读取文本字数，不在章节复制正文。"""
     rows = session.execute(
         select(
-            BookChapter.id,
-            BookChapter.book_id,
-            BookChapter.title,
-            BookChapter.word_count,
-            BookChapter.sort_order,
-            BookChapter.updated_at,
-        )
-        .where(BookChapter.book_id == book_id)
-        .order_by(BookChapter.sort_order.asc(), BookChapter.id.asc())
-    ).all()
-    return [
-        BookChapterSummaryOut(
-            id=cid,
-            book_id=bid,
-            title=title,
-            word_count=wc,
-            sort_order=sort_order,
-            updated_at=updated_at,
-        )
-        for cid, bid, title, wc, sort_order, updated_at in rows
-    ]
+            BookChapter.id, BookChapter.book_id, BookChapter.title, BookChapter.text_id,
+            func.coalesce(WorkText.word_count, BookChapter.word_count).label("word_count"),
+            BookChapter.sort_order, BookChapter.updated_at,
+        ).outerjoin(WorkText, WorkText.id == BookChapter.text_id)
+        .where(BookChapter.book_id.in_(book_ids))
+        .order_by(BookChapter.sort_order, BookChapter.id)
+    ).mappings()
+    return [BookChapterSummaryOut.model_validate(row) for row in rows]
 
 
 def get_chapter_detail(session: Session, chapter_id: int) -> BookChapterDetailOut:
-    """按需加载单章正文内容。"""
+    """按需读取普通章；引用项从指定文本版本取得正文与字数，保留书内标题。"""
     chapter = session.get(BookChapter, chapter_id)
     if chapter is None:
         raise NotFoundError("章节不存在")
-    return BookChapterDetailOut.model_validate(chapter, from_attributes=True)
+    result = BookChapterDetailOut.model_validate(chapter, from_attributes=True)
+    if chapter.text_id is not None:
+        version = session.get(WorkText, chapter.text_id)
+        if version is None:
+            raise NotFoundError("收录的文本不存在")
+        result.content = version.content
+        result.word_count = version.word_count
+    return result
 
 
 def create_chapter(session: Session, payload: BookChapterCreateRequest) -> BookChapterDetailOut:
-    """新建单章内容并更新书目修改时间。"""
+    """创建普通章节或引用未删除作品的指定文本版本，并更新书目修改时间。"""
     title = payload.title.strip()
     if not title:
         raise DomainError("章节标题不能为空")
@@ -1021,8 +985,16 @@ def create_chapter(session: Session, payload: BookChapterCreateRequest) -> BookC
             next_order = int(max_order) + 1
         else:
             next_order = payload.sort_order
+        if payload.text_id is not None:
+            if payload.content:
+                raise DomainError("收录作品不能同时写入章节正文")
+            if session.scalar(select(WorkText.id).join(Work).where(
+                WorkText.id == payload.text_id, Work.deleted_at.is_(None)
+            ).with_for_update()) is None:
+                raise DomainError("请选择有效的作品文本")
         chapter = BookChapter(
             book_id=book.id,
+            text_id=payload.text_id,
             title=title,
             content=payload.content,
             word_count=count_words(payload.content),
@@ -1031,11 +1003,11 @@ def create_chapter(session: Session, payload: BookChapterCreateRequest) -> BookC
         session.add(chapter)
         session.flush()
         book.updated_at = _utcnow()
-    return BookChapterDetailOut.model_validate(chapter, from_attributes=True)
+    return get_chapter_detail(session, chapter.id)
 
 
 def update_chapter(session: Session, payload: BookChapterUpdateRequest) -> BookChapterDetailOut:
-    """更新单章标题、正文或排序。"""
+    """更新标题与排序；引用项拒绝正文写入，共享文本只能从作品端修改。"""
     with session.begin():
         chapter = session.get(BookChapter, payload.id)
         if chapter is None:
@@ -1049,17 +1021,19 @@ def update_chapter(session: Session, payload: BookChapterUpdateRequest) -> BookC
                 raise DomainError("章节标题不能为空")
             chapter.title = title
         if payload.content is not None:
+            if chapter.text_id is not None:
+                raise DomainError("请在作品中编辑共享正文")
             chapter.content = payload.content
             chapter.word_count = count_words(payload.content)
         if payload.sort_order is not None:
             chapter.sort_order = payload.sort_order
         chapter.updated_at = _utcnow()
         book.updated_at = _utcnow()
-    return BookChapterDetailOut.model_validate(chapter, from_attributes=True)
+    return get_chapter_detail(session, chapter.id)
 
 
 def delete_chapter(session: Session, chapter_id: int) -> None:
-    """物理删除单章。"""
+    """删除目录项；普通章正文随之删除，引用项只解除收录。"""
     with session.begin():
         chapter = session.get(BookChapter, chapter_id)
         if chapter is None:
@@ -1092,7 +1066,7 @@ def reorder_chapters(session: Session, payload: BookChapterReorderRequest) -> No
 
 
 def import_chapters(session: Session, payload: BookChapterImportRequest) -> list[BookChapterSummaryOut]:
-    """批量写入拆章导入的章节；可选择覆盖现有章节或追加在末尾。"""
+    """追加普通章或替换全部目录项；替换同时解除引用，不删除作品文本。"""
     with session.begin():
         book = _get_book_or_404(session, payload.book_id)
         if book.deleted_at is not None:
@@ -1136,7 +1110,7 @@ def import_chapters(session: Session, payload: BookChapterImportRequest) -> list
 
 
 def import_books(session: Session, payload: BookImportRequest) -> BookImportResultOut:
-    """批量导入结构化 JSON 书目；按书名（忽略大小写）对未删除书目判重，单条失败不回滚已成功项。"""
+    """按书逐条提交；可按未删除书名忽略大小写判重，已有姓名须匹配人物编号。"""
     imported: list[dict[str, object]] = []
     skipped: list[dict[str, str]] = []
     failed: list[dict[str, str]] = []

@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 # 显式导入全部业务模型：Base 本身不导入业务模块，不导入则 target_metadata 为空，
 # autogenerate 会把所有表当成「需要删除」。
 import qmark.modules.auth.models  # noqa: F401,E402
+import qmark.modules.books.models  # noqa: F401,E402
 import qmark.modules.categories.models  # noqa: F401,E402
 import qmark.modules.documents.models  # noqa: F401,E402
 import qmark.modules.questions.models  # noqa: F401,E402

@@ -1,4 +1,4 @@
-<!-- 专题书架弹窗：用于创建、重命名、调整父级专题或删除专题（不删除书籍）。 -->
+<!-- 专题书架弹窗：用于创建、重命名、调整父级专题或删除专题（不删除书籍或作品）。 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { BookShelf } from '../api/books'
@@ -124,7 +124,7 @@ function submit(): void {
             size="md"
             :disabled="props.saving"
             @click="emit('delete', props.shelf.id)"
-          >删除专题</QmButton>
+          >删除专题并解除归属</QmButton>
           <span class="qm-spacer"></span>
           <QmButton variant="secondary" size="md" @click="emit('close')">取消</QmButton>
           <QmButton type="submit" variant="primary" size="md" :loading="props.saving">保存</QmButton>

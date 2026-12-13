@@ -1,4 +1,4 @@
-/** 书库模块接口封装：书目分页检索、专题书架树、文史标引、详情、批量操作、版本管理与 JSON 导入。 */
+/** 书目、专题、署名、载体、目录与导入接口；作品及人物管理分别见 works.ts 和 authors.ts。 */
 import { post } from './client'
 
 export type ReadingStatus = 'want_to_read' | 'reading' | 'read' | 'on_hold'
@@ -23,6 +23,7 @@ export interface BookAuthor {
 }
 
 export interface BookAuthorInput {
+  id?: number
   name: string
   role: AuthorRole
 }
@@ -33,6 +34,7 @@ export interface BookTag {
 }
 
 export interface BookShelf {
+  work_count?: number
   id: number
   parent_id: number | null
   name: string
@@ -91,6 +93,7 @@ export interface BookSummary {
 }
 
 export interface BookChapterSummary {
+  text_id?: number | null
   id: number
   book_id: number
   title: string
@@ -349,13 +352,14 @@ export function fetchBookChapters(bookId: number, signal?: AbortSignal): Promise
   return post<BookChapterSummary[]>('/books/chapter/list', { id: bookId }, { signal })
 }
 
-/** 按需读取单章正文。 */
+/** 按目录项读取普通章或被引用版本的正文与字数。 */
 export function fetchBookChapterDetail(id: number, signal?: AbortSignal): Promise<BookChapterDetail> {
   return post<BookChapterDetail>('/books/chapter/detail', { id }, { signal })
 }
 
-/** 新建书籍章节。 */
+/** 创建普通章节，或以 text_id 收录作品文本而不复制正文。 */
 export function createBookChapter(payload: {
+  text_id?: number
   book_id: number
   title: string
   content?: string
@@ -364,7 +368,7 @@ export function createBookChapter(payload: {
   return post<BookChapterDetail>('/books/chapter/create', payload)
 }
 
-/** 更新书籍章节。 */
+/** 更新标题或排序；引用项必须省略 content。 */
 export function updateBookChapter(payload: {
   id: number
   title?: string
@@ -374,12 +378,12 @@ export function updateBookChapter(payload: {
   return post<BookChapterDetail>('/books/chapter/update', payload)
 }
 
-/** 删除书籍章节。 */
+/** 删除普通章节或解除收录，保留作品及文本版本。 */
 export function deleteBookChapter(id: number): Promise<void> {
   return post<void>('/books/chapter/delete', { id })
 }
 
-/** 批量导入拆章文本。 */
+/** 拆章导入只创建普通章；覆盖时替换整份目录，解除已有收录。 */
 export function importBookChapters(payload: {
   book_id: number
   chapters: { title: string; content: string }[]

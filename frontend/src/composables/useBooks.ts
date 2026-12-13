@@ -1,4 +1,4 @@
-/** 书库视图状态：管理馆藏范围（概览/智能视图/专题树）、表格与网格双视图、多选批量、详情抽屉与防竞态请求。 */
+/** 书库导航及书目状态：管理目录切换、详情定位、阅读位置、专题与书目筛选；作品与人物检索由各自组合函数维护。 */
 import { computed, reactive, ref } from 'vue'
 import {
   fetchBookDetail,
@@ -52,9 +52,26 @@ function parseBookIdFromUrl(): number | null {
   return Number.isInteger(id) && id > 0 ? id : null
 }
 
-function writeScopeToUrl(nextScope: BookScope, readingBookId: number | null = null): void {
+export type Catalog = 'books' | 'works' | 'authors'
+
+/** 解析目录和详情编号，未指定目录时默认展示书籍。 */
+function readCatalog() {
+  const params = new URLSearchParams(window.location.search)
+  const value = params.get('catalog')
+  const catalog: Catalog = value === 'works' || value === 'authors' ? value : 'books'
+  const id = Number(params.get('entry'))
+  return { catalog, entry: Number.isSafeInteger(id) && id > 0 ? id : null }
+}
+
+/** 写入书库导航位置，不持久化列表筛选或编辑草稿。 */
+function writeScopeToUrl(nextScope: BookScope, readingBookId: number | null = null,
+                         catalog: Catalog = 'books', entry: number | null = null): void {
   const params = new URLSearchParams(window.location.search)
   params.set('module', 'books')
+  if (catalog === 'books') params.delete('catalog')
+  else params.set('catalog', catalog)
+  if (entry) params.set('entry', String(entry))
+  else params.delete('entry')
   if (nextScope === 'overview') params.delete('scope')
   else params.set('scope', nextScope)
   if (readingBookId) params.set('book', String(readingBookId))
@@ -67,11 +84,32 @@ export function useBooks() {
   const scope = ref<BookScope>(parseScopeFromUrl())
   const viewMode = ref<BookViewMode>('table')
   const readingBookId = ref<number | null>(parseBookIdFromUrl())
+  const catalog = ref<Catalog>(readCatalog().catalog)
+  const entry = ref<number | null>(readCatalog().entry)
 
+  /** 切换书库内部目录；书籍目标带编号时打开详情抽屉，而非阅读器。 */
+  function navigate(target: Catalog, id: number | null = null): void {
+    closeDrawer(false)
+    catalog.value = target
+    entry.value = id
+    readingBookId.value = null
+    writeScopeToUrl(scope.value, null, target, id)
+    if (target === 'books') {
+      void loadList()
+      if (id) void openDrawer(id)
+    }
+  }
+
+  /** 按浏览器历史恢复目录和定位，不把恢复动作重新写入历史。 */
   const onPopState = () => {
     const next = parseScopeFromUrl()
     const nextBookId = parseBookIdFromUrl()
     readingBookId.value = nextBookId
+    const state = readCatalog()
+    catalog.value = state.catalog
+    entry.value = state.entry
+    closeDrawer(false)
+    if (state.catalog === 'books' && state.entry && !nextBookId) void openDrawer(state.entry)
     if (next !== scope.value) {
       scope.value = next
       selectedIds.value = []
@@ -226,7 +264,11 @@ export function useBooks() {
     }
   }
 
-  function closeDrawer(): void {
+  function closeDrawer(sync = true): void {
+    if (sync && catalog.value === 'books' && entry.value) {
+      entry.value = null
+      writeScopeToUrl(scope.value)
+    }
     drawerOpen.value = false
     detailController?.abort()
   }
@@ -297,6 +339,7 @@ export function useBooks() {
 
   function openReader(bookId: number): void {
     readingBookId.value = bookId
+    entry.value = null
     drawerOpen.value = false
     writeScopeToUrl(scope.value, bookId)
   }
@@ -309,6 +352,9 @@ export function useBooks() {
   }
 
   function setScope(nextScope: BookScope): void {
+    catalog.value = 'books'
+    entry.value = null
+    closeDrawer(false)
     scope.value = nextScope
     readingBookId.value = null
     selectedIds.value = []
@@ -366,6 +412,9 @@ export function useBooks() {
 
   return {
     scope,
+    catalog,
+    entry,
+    navigate,
     viewMode,
     readingBookId,
     filters,

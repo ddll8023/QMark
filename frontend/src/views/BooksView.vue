@@ -1,9 +1,12 @@
-<!-- 书库主视图：采用「左侧馆藏专题与文史分面栏 + 主区（馆藏概览 / 表格盘点 / 书架网格 + 批量操作条）+ 右侧按需详情抽屉」三段式结构；默认进入馆藏概览而非直接平铺全库。 -->
+<!-- 书库主视图：默认显示馆藏概览；书籍使用专题栏、列表与详情抽屉，作品和作者各有独立目录。 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BookDialog from '../components/BookDialog.vue'
 import BookEditionDialog from '../components/BookEditionDialog.vue'
 import BookReaderView from '../components/BookReaderView.vue'
+import { roles as ROLE_LABELS } from '../api/authors'
+import WorkList from '../components/WorkList.vue'
+import AuthorList from '../components/AuthorList.vue'
 import BookShelfDialog from '../components/BookShelfDialog.vue'
 import QmButton from '../components/QmButton.vue'
 import QmPagination from '../components/QmPagination.vue'
@@ -23,7 +26,7 @@ import {
   updateBookEdition,
   updateBookShelf,
   updateBookStatus,
-  type AuthorRole,
+
   type BookCreatePayload,
   type BookEdition,
   type BookEditionInput,
@@ -41,6 +44,8 @@ import { pushToast } from '../composables/useToast'
 const books = useBooks()
 const {
   scope,
+  catalog,
+  entry,
   viewMode,
   readingBookId,
   filters,
@@ -92,13 +97,7 @@ const STATUS_LABELS: Record<ReadingStatus, string> = {
   on_hold: '搁置',
 }
 
-const ROLE_LABELS: Record<AuthorRole, string> = {
-  author: '著',
-  editor: '编',
-  collator: '校',
-  annotator: '注',
-  translator: '译',
-}
+
 
 const FORMAT_LABELS: Record<string, string> = {
   paper: '纸质书',
@@ -125,7 +124,7 @@ const shelfBatchOptions = computed<{ value: number | null; label: string }[]>(()
 
 const authorFilterOptions = computed<{ value: number | null; label: string }[]>(() => [
   { value: null, label: '全部作者' },
-  ...facets.value.authors.map((a) => ({ value: a.id as number | null, label: `${a.name} (${a.book_count})` })),
+  ...facets.value.authors.map((a) => ({ value: a.id as number | null, label: `${a.name} #${a.id} (${a.book_count})` })),
 ])
 
 const tagFilterOptions = computed<{ value: number | null; label: string }[]>(() => [
@@ -139,6 +138,7 @@ const allCurrentChecked = computed(
 )
 
 onMounted(() => {
+  if (catalog.value === 'books' && entry.value && !readingBookId.value) void books.openDrawer(entry.value)
   void books.loadFacets()
   void books.loadList()
 })
@@ -435,7 +435,7 @@ async function handleSubmitShelf(payload: {
 async function handleDeleteShelf(id: number): Promise<void> {
   const ok = await requestConfirm({
     title: '删除专题书架',
-    description: '删除专题只会解除书籍归属并上提子专题，不会删除书籍本身。确认删除？',
+    description: '书籍和作品将解除该专题归属，子专题上提，馆藏内容不删除。确认删除？',
     confirmLabel: '删除专题',
     danger: true,
   })
@@ -530,6 +530,24 @@ function isHttpUrl(url: string): boolean {
     @back="books.closeReader"
   />
 
+  <!-- 作品与作者共用书库内部导航，详情编号由 useBooks 恢复。 -->
+  <main v-else-if="catalog !== 'books'" class="catalog-pane">
+    <nav class="qm-books-toolbar" aria-label="书库视图">
+      <QmButton @click="books.navigate('books')">← 返回书籍</QmButton>
+      <div class="qm-seg">
+        <button class="qm-seg-item" :class="{ active: catalog === 'works' }" @click="books.navigate('works')">作品</button>
+        <button class="qm-seg-item" :class="{ active: catalog === 'authors' }" @click="books.navigate('authors')">作者</button>
+      </div>
+    </nav>
+    <div class="catalog-content">
+      <WorkList v-if="catalog === 'works'" :entry="entry" :shelves="facets.shelves" :shelf-id="scope.startsWith('shelf:') ? Number(scope.slice(6)) : null"
+        @open="books.navigate('works', $event)" @author="books.navigate('authors', $event)"
+        @book="books.navigate('books', $event)" @changed="books.loadFacets()" />
+      <AuthorList v-else :entry="entry" @open="books.navigate('authors', $event)"
+        @work="books.navigate('works', $event)" @book="books.navigate('books', $event)" @changed="books.loadFacets()" />
+    </div>
+  </main>
+
   <main v-else class="qm-books-shell">
     <aside class="qm-books-sidebar" :class="{ collapsed: !sidebarOpen }" aria-label="馆藏专题与分面">
       <div class="qm-side-block">
@@ -604,7 +622,7 @@ function isHttpUrl(url: string): boolean {
           >
             <span class="qm-side-name">{{ sh.name }}</span>
             <span class="qm-side-tail">
-              <span class="qm-side-count">{{ sh.book_count }}</span>
+              <span class="qm-side-count">{{ sh.book_count }} 本 · {{ sh.work_count ?? 0 }} 篇</span>
               <button
                 type="button"
                 class="qm-side-edit"
@@ -678,6 +696,8 @@ function isHttpUrl(url: string): boolean {
         </div>
 
         <div class="qm-books-tb-right">
+          <QmButton @click="books.navigate('works')">{{ currentShelf ? '专题作品' : '作品' }}</QmButton>
+          <QmButton @click="books.navigate('authors')">作者</QmButton>
           <div v-if="!isOverview" class="qm-seg" role="tablist" aria-label="视图模式">
             <button
               type="button"
@@ -726,7 +746,7 @@ function isHttpUrl(url: string): boolean {
           <section class="qm-overview-hero">
             <div>
               <h1 class="qm-overview-title">个人书库</h1>
-              <p class="qm-overview-sub">先选定专题书架或筛选维度，再进入书目列表与详情。</p>
+              <p class="qm-overview-sub">按专题浏览书籍与作品，或从作者查找著作。</p>
             </div>
             <div class="qm-overview-stats">
               <div class="qm-stat-box">
@@ -797,7 +817,7 @@ function isHttpUrl(url: string): boolean {
               >
                 <div class="qm-shelf-card-top">
                   <span class="qm-shelf-card-name">{{ sh.name }}</span>
-                  <span class="qm-badge">{{ sh.book_count }} 本</span>
+                  <span class="qm-badge">{{ sh.book_count }} 本 · {{ sh.work_count ?? 0 }} 篇</span>
                 </div>
                 <p class="qm-shelf-card-desc">{{ sh.description || '点击进入该专题书目盘点列表' }}</p>
               </article>
@@ -955,7 +975,7 @@ function isHttpUrl(url: string): boolean {
 
     <!-- 右侧按需详情抽屉 -->
     <Teleport to="body">
-      <div v-if="drawerOpen" class="qm-drawer-scrim" @mousedown.self="books.closeDrawer">
+      <div v-if="drawerOpen" class="qm-drawer-scrim" @mousedown.self="books.closeDrawer()">
         <aside class="qm-book-drawer" role="dialog" aria-modal="true" aria-label="书籍详情">
           <header class="qm-drawer-head">
             <strong class="qm-drawer-head-title">{{ current?.title || '书籍详情' }}</strong>
@@ -964,7 +984,7 @@ function isHttpUrl(url: string): boolean {
                 <QmButton variant="secondary" size="sm" @click="openEditBookDialog">编辑</QmButton>
                 <QmButton variant="danger" size="sm" @click="handleSoftDelete">删除</QmButton>
               </template>
-              <QmButton variant="text" size="sm" @click="books.closeDrawer">✕</QmButton>
+              <QmButton variant="text" size="sm" @click="books.closeDrawer()">✕</QmButton>
             </div>
           </header>
 
@@ -992,7 +1012,8 @@ function isHttpUrl(url: string): boolean {
 
                   <div class="qm-drawer-kvs">
                     <span v-if="current.authors.length">
-                      署名：{{ current.authors.map((a) => `${a.name}（${ROLE_LABELS[a.role]}）`).join('、') }}
+                      署名：<QmButton v-for="a in current.authors" :key="a.id + a.role" variant="text"
+                        @click="books.navigate('authors', a.id)">{{ a.name }}（{{ ROLE_LABELS[a.role] }}）</QmButton>
                     </span>
                     <span v-if="current.series">
                       丛书：{{ current.series }}<template v-if="current.series_index !== null"> #{{ current.series_index }}</template>
@@ -1154,6 +1175,56 @@ function isHttpUrl(url: string): boolean {
 </template>
 
 <style scoped>
+.catalog-pane {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--text);
+}
+.catalog-content {
+  max-width: 960px;
+  margin: auto;
+  padding: 20px clamp(12px, 4vw, 40px);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.catalog-content :deep(.catalog-form) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 760px;
+  margin: 16px auto;
+  gap: 14px;
+}
+.catalog-content :deep(.catalog-line) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block: 8px;
+}
+.catalog-content :deep(.catalog-line > input) { flex: 1 1 145px; min-width: 0; }
+.catalog-content :deep(label) { display: grid; gap: 6px; }
+.catalog-content :deep(textarea.qm-input) { height: auto; line-height: 1.7; resize: vertical; }
+.catalog-content :deep(.catalog-row) {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  text-align: left;
+  color: var(--text);
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.catalog-content :deep(.work-row .catalog-row) { flex: 1; min-width: 0; }
+.catalog-content :deep(.catalog-row span) { color: var(--text-2); font-size: 13px; }
+.catalog-content :deep(.catalog-row:hover) { background: var(--accent-soft); }
+.catalog-content :deep([role="alert"]) { color: var(--danger, var(--text)); }
+.catalog-content :deep(.qm-pager) { margin: 16px auto; }
+
 .qm-books-shell {
   flex: 1;
   min-width: 0;
