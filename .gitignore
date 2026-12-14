@@ -12,7 +12,7 @@ backend/data/
 
 # 本地记忆与系统文件
 .workbuddy/
-.audit/
+# .audit/
 .DS_Store
 
 .~*

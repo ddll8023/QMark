@@ -1,0 +1,3656 @@
+{
+  "target": "H:\\code\\QMark\\frontend",
+  "file_count": 75,
+  "components": [
+    "alertdialog",
+    "button",
+    "card",
+    "checkbox",
+    "collapsiblesidebar",
+    "commandpalette",
+    "drawer",
+    "floating",
+    "input",
+    "inspector",
+    "loadingindicator",
+    "modaldialog",
+    "pagination",
+    "popover",
+    "radiogroup",
+    "scrollarea",
+    "segmented",
+    "select",
+    "skeleton",
+    "switch",
+    "tag",
+    "toast",
+    "tooltip",
+    "topbar",
+    "treeselect"
+  ],
+  "component_filter": [],
+  "excluded_generic_hits": 0,
+  "hits": {
+    "general": [
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\main.ts",
+        "line": 28,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "const button = target?.closest<HTMLButtonElement>('.qm-code-copy')"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\AuthorDetail.vue",
+        "line": 64,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\AuthorDetail.vue",
+        "line": 64,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\AuthorDetail.vue",
+        "line": 81,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\AuthorDetail.vue",
+        "line": 81,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\AuthorDetail.vue",
+        "line": 97,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\AuthorDetail.vue",
+        "line": 97,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\AuthorDialog.vue",
+        "line": 32,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<label>姓名<input v-model.trim=\"draft.name\" class=\"qm-input\" maxlength=\"191\" required /></label>"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\AuthorDialog.vue",
+        "line": 33,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<label>别名<input v-model=\"draft.aliases\" class=\"qm-input\" maxlength=\"512\" /></label>"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\AuthorDialog.vue",
+        "line": 34,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<label>生卒信息<input v-model=\"draft.lifespan\" class=\"qm-input\" maxlength=\"128\" /></label>"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\AuthorList.vue",
+        "line": 97,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\AuthorList.vue",
+        "line": 134,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-table-title-btn\" @click=\"emit('open', person.id)\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\AuthorList.vue",
+        "line": 134,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-table-title-btn\" @click=\"emit('open', person.id)\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\AuthorList.vue",
+        "line": 142,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\AuthorList.vue",
+        "line": 142,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\AuthorPicker.vue",
+        "line": 52,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"keyword\" class=\"qm-input\" aria-label=\"搜索作者\" placeholder=\"输入姓名或别名添加署名\" maxlength=\"191\" :disabled=\"creating\" @keydown.enter.prevent />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\AuthorPicker.vue",
+        "line": 61,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"lifespan\" class=\"qm-input\" aria-label=\"新作者生卒\" placeholder=\"生卒信息（同名时用于区分）\" maxlength=\"128\" @keydown.enter.prevent />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookChapterImportDialog.vue",
+        "line": 140,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input type=\"file\" accept=\".txt,.md,.markdown,text/plain,text/markdown\" hidden @change=\"onFileSelected\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookChapterImportDialog.vue",
+        "line": 174,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookChapterImportDialog.vue",
+        "line": 174,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 344,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 344,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 350,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 350,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 373,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 373,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 387,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 401,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 401,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 419,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 419,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 437,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"tagsText\" class=\"qm-input\" placeholder=\"如：计算机, 经典, 工具书\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 441,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-book-fold-btn\" @click=\"editionOpen = !editionOpen\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 441,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-book-fold-btn\" @click=\"editionOpen = !editionOpen\">"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 452,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"editionStatement\" class=\"qm-input\" placeholder=\"如：中华书局点校本\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 457,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 467,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"editionDownloadNote\" class=\"qm-input\" placeholder=\"如：提取码 abcd\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 471,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"editionIsbn13\" class=\"qm-input\" placeholder=\"978...\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 477,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"editionPublisher\" class=\"qm-input\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 481,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"editionPubDate\" class=\"qm-input\" placeholder=\"如：2023-05\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 488,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-book-fold-btn\" @click=\"metaOpen = !metaOpen\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 488,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-book-fold-btn\" @click=\"metaOpen = !metaOpen\">"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 495,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"subtitle\" class=\"qm-input\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 499,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"originalTitle\" class=\"qm-input\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 505,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"language\" class=\"qm-input\" placeholder=\"中文 / 文言 / English\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 509,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"series\" class=\"qm-input\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 513,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"seriesIndex\" class=\"qm-input\" placeholder=\"如 1 或 2.5\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 519,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"startedAt\" class=\"qm-input\" placeholder=\"YYYY-MM-DD\" maxlength=\"10\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 523,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"finishedAt\" class=\"qm-input\" placeholder=\"YYYY-MM-DD\" maxlength=\"10\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 528,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"coverUrl\" class=\"qm-input\" placeholder=\"https://...\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 136,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"editionStatement\" class=\"qm-input\" placeholder=\"如：第 3 版 / 精装版\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 142,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 153,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"downloadNote\" class=\"qm-input\" placeholder=\"如：提取码 1234 / 无水印版\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 159,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"publisher\" class=\"qm-input\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 163,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"pubDate\" class=\"qm-input\" placeholder=\"如：2024-01\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 170,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"isbn13\" class=\"qm-input\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 174,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"isbn10\" class=\"qm-input\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 178,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"pageCount\" class=\"qm-input\" placeholder=\"如：420\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookReaderView.vue",
+        "line": 368,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookReaderView.vue",
+        "line": 368,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\BookReaderView.vue",
+        "line": 374,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\BookReaderView.vue",
+        "line": 374,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookReaderView.vue",
+        "line": 443,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\BookShelfDialog.vue",
+        "line": 98,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input ref=\"nameRef\" v-model=\"name\" class=\"qm-input\" maxlength=\"128\" placeholder=\"如：明清史料\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\CategoryDialog.vue",
+        "line": 69,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\ContextMenu.vue",
+        "line": 118,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\ContextMenu.vue",
+        "line": 118,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentDialog.vue",
+        "line": 143,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentDialog.vue",
+        "line": 143,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentDialog.vue",
+        "line": 151,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentDialog.vue",
+        "line": 151,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\DocumentDialog.vue",
+        "line": 168,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input ref=\"titleRef\" v-model=\"titleValue\" class=\"qm-input\" maxlength=\"200\" aria-label=\"文档标题\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1130,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"二级标题\" @click=\"insertSnippet('h2')\">H2</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1130,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"二级标题\" @click=\"insertSnippet('h2')\">H2</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1131,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"三级标题\" @click=\"insertSnippet('h3')\">H3</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1131,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"三级标题\" @click=\"insertSnippet('h3')\">H3</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1132,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"加粗\" @click=\"insertSnippet('bold')\">B</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1132,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"加粗\" @click=\"insertSnippet('bold')\">B</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1133,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"斜体\" @click=\"insertSnippet('italic')\">I</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1133,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"斜体\" @click=\"insertSnippet('italic')\">I</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1134,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"行内代码\" @click=\"insertSnippet('code')\">`</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1134,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"行内代码\" @click=\"insertSnippet('code')\">`</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1135,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"代码块\" @click=\"insertSnippet('codeblock')\">{ }</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1135,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"代码块\" @click=\"insertSnippet('codeblock')\">{ }</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1137,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"引用块\" @click=\"insertSnippet('quote')\">&gt;</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1137,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"引用块\" @click=\"insertSnippet('quote')\">&gt;</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1138,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"任务项\" @click=\"insertSnippet('task')\">[ ]</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1138,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"任务项\" @click=\"insertSnippet('task')\">[ ]</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1139,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"公式块\" @click=\"insertSnippet('math')\">∑</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1139,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"公式块\" @click=\"insertSnippet('math')\">∑</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentList.vue",
+        "line": 278,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentList.vue",
+        "line": 278,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentList.vue",
+        "line": 287,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentList.vue",
+        "line": 287,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\DocumentList.vue",
+        "line": 308,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\DocumentList.vue",
+        "line": 308,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\ExportDialog.vue",
+        "line": 48,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\ExportDialog.vue",
+        "line": 48,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\LibraryListView.vue",
+        "line": 55,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-lib-open\" @click=\"emit('open', category.id)\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\LibraryListView.vue",
+        "line": 55,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-lib-open\" @click=\"emit('open', category.id)\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\LibraryListView.vue",
+        "line": 66,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\LibraryListView.vue",
+        "line": 66,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\OutlinePanel.vue",
+        "line": 208,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"query\" type=\"search\" placeholder=\"筛选章节…\" aria-label=\"筛选章节\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\OutlinePanel.vue",
+        "line": 238,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\OutlinePanel.vue",
+        "line": 238,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\OutlinePanel.vue",
+        "line": 247,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\OutlinePanel.vue",
+        "line": 247,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmButton.vue",
+        "line": 51,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmButton.vue",
+        "line": 51,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmFilterPopover.vue",
+        "line": 25,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmFilterPopover.vue",
+        "line": 25,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmPagination.vue",
+        "line": 29,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmPagination.vue",
+        "line": 29,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmPagination.vue",
+        "line": 41,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmPagination.vue",
+        "line": 41,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 238,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 238,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 246,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 246,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 254,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 254,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 269,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 269,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 285,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"query\" class=\"qm-input qm-rp-search\" type=\"text\" spellcheck=\"false\" placeholder=\"搜索文档标题\" aria-label=\"搜索文档标题\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 287,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 287,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 306,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-rp-row qm-rp-whole\" @click=\"pickWhole\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 306,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-rp-row qm-rp-whole\" @click=\"pickWhole\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 315,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 315,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 326,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-rp-node-t\" @click=\"pickSection(row.anchor, row.title)\">{{ row.title }}</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 326,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-rp-node-t\" @click=\"pickSection(row.anchor, row.title)\">{{ row.title }}</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmSelect.vue",
+        "line": 160,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmSelect.vue",
+        "line": 160,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\QmSelect.vue",
+        "line": 186,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmTreeSelect.vue",
+        "line": 302,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmTreeSelect.vue",
+        "line": 302,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\QmTreeSelect.vue",
+        "line": 339,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QmTreeSelect.vue",
+        "line": 366,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QmTreeSelect.vue",
+        "line": 366,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 350,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-qjson-toggle\" :aria-expanded=\"jsonOpen\" @click=\"toggleJson\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 350,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-qjson-toggle\" :aria-expanded=\"jsonOpen\" @click=\"toggleJson\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 378,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 378,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 405,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"option.content\" class=\"qm-input\" :aria-label=\"`选项 ${option.key}`\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 406,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" :disabled=\"options.length <= 2\" @click=\"removeOption(index)\">删除</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 406,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" :disabled=\"options.length <= 2\" @click=\"removeOption(index)\">删除</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 408,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini qm-qadd\" @click=\"addOption\">＋ 增加选项</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 408,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini qm-qadd\" @click=\"addOption\">＋ 增加选项</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 427,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" :aria-label=\"`移除 ${linkLabel(link)}`\" @click=\"removeLink(index)\">✕</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 427,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" :aria-label=\"`移除 ${linkLabel(link)}`\" @click=\"removeLink(index)\">✕</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 430,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini qm-qadd\" @click=\"pickerOpen = true\">＋ 添加关联</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 430,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini qm-qadd\" @click=\"pickerOpen = true\">＋ 添加关联</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionPanel.vue",
+        "line": 86,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-qpanel-chip\" :class=\"{ active: scope === 'doc' }\" @click=\"scope = 'doc'\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionPanel.vue",
+        "line": 86,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-qpanel-chip\" :class=\"{ active: scope === 'doc' }\" @click=\"scope = 'doc'\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionPanel.vue",
+        "line": 90,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionPanel.vue",
+        "line": 90,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionPanel.vue",
+        "line": 104,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionPanel.vue",
+        "line": 104,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionPanel.vue",
+        "line": 117,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionPanel.vue",
+        "line": 117,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuestionPreview.vue",
+        "line": 60,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button v-else type=\"button\" class=\"qm-qb-reveal\" @click=\"revealed = true\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuestionPreview.vue",
+        "line": 60,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button v-else type=\"button\" class=\"qm-qb-reveal\" @click=\"revealed = true\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuizSetupDialog.vue",
+        "line": 75,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuizSetupDialog.vue",
+        "line": 75,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\QuizSetupDialog.vue",
+        "line": 94,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuizSetupDialog.vue",
+        "line": 108,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuizSetupDialog.vue",
+        "line": 108,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\QuizSetupDialog.vue",
+        "line": 128,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\QuizSetupDialog.vue",
+        "line": 128,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\SettingsDialog.vue",
+        "line": 86,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\SettingsDialog.vue",
+        "line": 86,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\SettingsDialog.vue",
+        "line": 104,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\SettingsDialog.vue",
+        "line": 104,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\SettingsDialog.vue",
+        "line": 132,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\SettingsDialog.vue",
+        "line": 132,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\SettingsDialog.vue",
+        "line": 153,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\SettingsDialog.vue",
+        "line": 153,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\ToastStack.vue",
+        "line": 32,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\ToastStack.vue",
+        "line": 32,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\ToastStack.vue",
+        "line": 38,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-toast-close\" aria-label=\"关闭提示\" @click=\"removeToast(toast.id)\">×</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\ToastStack.vue",
+        "line": 38,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-toast-close\" aria-label=\"关闭提示\" @click=\"removeToast(toast.id)\">×</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 103,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-brand\" aria-label=\"回到知识库列表\" @click=\"emit('home')\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 103,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-brand\" aria-label=\"回到知识库列表\" @click=\"emit('home')\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 109,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 109,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 122,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 122,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 157,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" role=\"menuitem\" class=\"qm-usermenu-item\" @click=\"openTrash\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 157,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" role=\"menuitem\" class=\"qm-usermenu-item\" @click=\"openTrash\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 165,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" role=\"menuitem\" class=\"qm-usermenu-item\" @click=\"openSettings\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 165,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" role=\"menuitem\" class=\"qm-usermenu-item\" @click=\"openSettings\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 174,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" role=\"menuitem\" class=\"qm-usermenu-item\" @click=\"signOut\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\TopBar.vue",
+        "line": 174,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" role=\"menuitem\" class=\"qm-usermenu-item\" @click=\"signOut\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\TrashDrawer.vue",
+        "line": 137,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini\" :disabled=\"busyId !== null\" @click=\"onRestore(doc)\">恢复</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\TrashDrawer.vue",
+        "line": 137,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini\" :disabled=\"busyId !== null\" @click=\"onRestore(doc)\">恢复</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\TrashDrawer.vue",
+        "line": 138,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" :disabled=\"busyId !== null\" @click=\"onPurge(doc)\">彻底删除</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\TrashDrawer.vue",
+        "line": 138,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" :disabled=\"busyId !== null\" @click=\"onPurge(doc)\">彻底删除</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkDetail.vue",
+        "line": 42,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkDetail.vue",
+        "line": 42,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 64,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<label>篇名<input v-model.trim=\"draft.title\" required maxlength=\"255\" class=\"qm-input\" /></label>"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 67,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"draft.kind\" class=\"qm-input\" placeholder=\"类型，如诗、散文、论文\" aria-label=\"作品类型\" maxlength=\"64\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 68,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"tags\" class=\"qm-input\" aria-label=\"标签\" placeholder=\"标签，用逗号分隔\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 84,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"draft.texts[index].label\" class=\"qm-input\" aria-label=\"版本名\" placeholder=\"版本名（可选）\" maxlength=\"191\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 85,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"draft.texts[index].source\" class=\"qm-input\" aria-label=\"文本出处\" placeholder=\"文本出处\" maxlength=\"512\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\WorkList.vue",
+        "line": 214,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\WorkList.vue",
+        "line": 226,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"filters.kind\" class=\"qm-input\" placeholder=\"如：五言绝句、散文、论文\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\WorkList.vue",
+        "line": 230,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"filters.tag\" class=\"qm-input\" placeholder=\"如：唐代、校注\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 262,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" aria-label=\"移除筛选\" @click=\"clearChip(chip.key)\">×</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 262,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" aria-label=\"移除筛选\" @click=\"clearChip(chip.key)\">×</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 296,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 296,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 315,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 315,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 325,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-table-title-btn\" @click=\"emit('open', w.id)\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 325,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-table-title-btn\" @click=\"emit('open', w.id)\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 342,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 342,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 354,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkList.vue",
+        "line": 354,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\components\\WorkPicker.vue",
+        "line": 47,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input v-model=\"filters.keyword\" class=\"qm-input\" aria-label=\"搜索篇名\" placeholder=\"搜索篇名\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkTrashDrawer.vue",
+        "line": 180,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkTrashDrawer.vue",
+        "line": 180,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkTrashDrawer.vue",
+        "line": 205,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkTrashDrawer.vue",
+        "line": 205,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkTrashDrawer.vue",
+        "line": 221,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini\" :disabled=\"busy\" @click=\"runAction('restore', [w.id], w.title)\">恢复</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkTrashDrawer.vue",
+        "line": 221,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini\" :disabled=\"busy\" @click=\"runAction('restore', [w.id], w.title)\">恢复</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\components\\WorkTrashDrawer.vue",
+        "line": 222,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" :disabled=\"busy\" @click=\"runAction('purge', [w.id], w.title)\">彻底删除</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\components\\WorkTrashDrawer.vue",
+        "line": 222,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" :disabled=\"busy\" @click=\"runAction('purge', [w.id], w.title)\">彻底删除</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\utils\\markdown.ts",
+        "line": 105,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "'<button class=\"qm-code-copy\" type=\"button\">复制</button>' +"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\utils\\markdown.ts",
+        "line": 105,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "'<button class=\"qm-code-copy\" type=\"button\">复制</button>' +"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\AuthView.vue",
+        "line": 58,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\AuthView.vue",
+        "line": 69,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\AuthView.vue",
+        "line": 80,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 574,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 574,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 581,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 581,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 588,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 588,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 654,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-side-add\" title=\"新建专题书架\" @click=\"openCreateShelfDialog\">＋</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 654,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-side-add\" title=\"新建专题书架\" @click=\"openCreateShelfDialog\">＋</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 681,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 681,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 717,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 717,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 723,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 723,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\BooksView.vue",
+        "line": 765,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 777,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 777,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 813,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filters.sortBy === 'updated_at' }\" @click=\"setSort('updated_at')\">最近</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 813,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filters.sortBy === 'updated_at' }\" @click=\"setSort('updated_at')\">最近</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 814,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filters.sortBy === 'title_sort' }\" @click=\"setSort('title_sort')\">书名</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 814,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filters.sortBy === 'title_sort' }\" @click=\"setSort('title_sort')\">书名</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 815,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filters.sortBy === 'author_sort' }\" @click=\"setSort('author_sort')\">署名</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 815,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filters.sortBy === 'author_sort' }\" @click=\"setSort('author_sort')\">署名</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 816,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filters.sortBy === 'rating' }\" @click=\"setSort('rating')\">评分</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 816,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filters.sortBy === 'rating' }\" @click=\"setSort('rating')\">评分</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 876,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-link-btn\" @click=\"books.setScope('reading')\">查看全部 →</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 876,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-link-btn\" @click=\"books.setScope('reading')\">查看全部 →</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 908,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-link-btn\" @click=\"openCreateShelfDialog\">＋ 新建专题</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 908,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-link-btn\" @click=\"openCreateShelfDialog\">＋ 新建专题</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\BooksView.vue",
+        "line": 949,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\BooksView.vue",
+        "line": 980,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 994,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-table-title-btn\" @click=\"books.openDrawer(b.id)\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 994,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-table-title-btn\" @click=\"books.openDrawer(b.id)\">"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\BooksView.vue",
+        "line": 1030,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 1131,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 1131,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 1142,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\BooksView.vue",
+        "line": 1142,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 926,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: mode === 'live' }\" :aria-pressed=\"mode === 'live'\" @click=\"mode = 'live'\"><span class=\"qm-hide-mobil"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 926,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: mode === 'live' }\" :aria-pressed=\"mode === 'live'\" @click=\"mode = 'live'\"><span class=\"qm-hide-mobil"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 927,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: mode === 'source' }\" :aria-pressed=\"mode === 'source'\" @click=\"mode = 'source'\"><span class=\"qm-hide"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 927,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: mode === 'source' }\" :aria-pressed=\"mode === 'source'\" @click=\"mode = 'source'\"><span class=\"qm-hide"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 928,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: mode === 'read' }\" :aria-pressed=\"mode === 'read'\" @click=\"mode = 'read'\"><span class=\"qm-hide-mobil"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 928,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: mode === 'read' }\" :aria-pressed=\"mode === 'read'\" @click=\"mode = 'read'\"><span class=\"qm-hide-mobil"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 950,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input ref=\"fileInput\" type=\"file\" accept=\".md\" multiple class=\"qm-sr-only\" aria-label=\"选择 Markdown 文件\" @change=\"onFileChange($event, 'files')\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 951,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input ref=\"folderInput\" type=\"file\" multiple class=\"qm-sr-only\" aria-label=\"选择笔记文件夹\" @change=\"onFileChange($event, 'folder')\" />"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 1005,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 1005,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 1013,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 1013,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 513,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filter.type === null }\" @click=\"bank.setType(null)\">全部</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 513,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filter.type === null }\" @click=\"bank.setType(null)\">全部</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 514,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filter.type === 'single_choice' }\" @click=\"bank.setType('single_choice')\">单选</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 514,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filter.type === 'single_choice' }\" @click=\"bank.setType('single_choice')\">单选</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 515,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filter.type === 'short_answer' }\" @click=\"bank.setType('short_answer')\">简答</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 515,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filter.type === 'short_answer' }\" @click=\"bank.setType('short_answer')\">简答</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 516,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filter.type === 'concept_derivation' }\" @click=\"bank.setType('concept_derivation')\">概念/推导</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 516,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-seg-item\" :class=\"{ active: filter.type === 'concept_derivation' }\" @click=\"bank.setType('concept_derivation')\">概念/推导</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 518,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 518,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-input-text",
+        "component": "input",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 531,
+        "note": "→ form/input.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<input"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 560,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 560,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 594,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 594,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 608,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 608,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 622,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 622,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 691,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 691,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 704,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-qb-step\" aria-label=\"降低重要性\" @click=\"bump(-1)\">−</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 704,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-qb-step\" aria-label=\"降低重要性\" @click=\"bump(-1)\">−</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 706,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-qb-step\" aria-label=\"提高重要性\" @click=\"bump(1)\">＋</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 706,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-qb-step\" aria-label=\"提高重要性\" @click=\"bump(1)\">＋</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 708,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini\" @click=\"openEdit\">编辑</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 708,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini\" @click=\"openEdit\">编辑</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 709,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" @click=\"removeCurrent\">删除</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 709,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" @click=\"removeCurrent\">删除</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 721,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button v-if=\"!quizActive\" type=\"button\" class=\"qm-qb-back\" aria-label=\"返回题目列表\" @click=\"mobilePane = 'list'\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 721,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button v-if=\"!quizActive\" type=\"button\" class=\"qm-qb-back\" aria-label=\"返回题目列表\" @click=\"mobilePane = 'list'\">"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 733,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini\" @click=\"emit('open-trash')\">去回收站恢复原文</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 733,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini\" @click=\"emit('open-trash')\">去回收站恢复原文</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 734,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" @click=\"removeCurrent\">删除题目</button>"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 734,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button type=\"button\" class=\"qm-mini danger\" @click=\"removeCurrent\">删除题目</button>"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 739,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 739,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button"
+      },
+      {
+        "category": "general",
+        "type": "native-button",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 767,
+        "note": "→ general/button.md（须按判据 E 对照契约逐维判定；已有封装不自动合规）",
+        "source": "<button v-else type=\"button\" class=\"qm-qb-reveal\" @click=\"toggleAnswer\">"
+      },
+      {
+        "category": "general",
+        "type": "duplicate-implementation",
+        "component": "button",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 767,
+        "note": "疑似已有「Button」实现，对照 general/button.md（general）确认规范",
+        "source": "<button v-else type=\"button\" class=\"qm-qb-reveal\" @click=\"toggleAnswer\">"
+      }
+    ],
+    "form": [
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\AuthorDialog.vue",
+        "line": 32,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<label>姓名<input v-model.trim=\"draft.name\" class=\"qm-input\" maxlength=\"191\" required /></label>"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\AuthorDialog.vue",
+        "line": 33,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<label>别名<input v-model=\"draft.aliases\" class=\"qm-input\" maxlength=\"512\" /></label>"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\AuthorDialog.vue",
+        "line": 34,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<label>生卒信息<input v-model=\"draft.lifespan\" class=\"qm-input\" maxlength=\"128\" /></label>"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\AuthorList.vue",
+        "line": 97,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\AuthorPicker.vue",
+        "line": 52,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"keyword\" class=\"qm-input\" aria-label=\"搜索作者\" placeholder=\"输入姓名或别名添加署名\" maxlength=\"191\" :disabled=\"creating\" @keydown.enter.prevent />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\AuthorPicker.vue",
+        "line": 61,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"lifespan\" class=\"qm-input\" aria-label=\"新作者生卒\" placeholder=\"生卒信息（同名时用于区分）\" maxlength=\"128\" @keydown.enter.prevent />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookChapterImportDialog.vue",
+        "line": 97,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "const input = event.target as HTMLInputElement"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookChapterImportDialog.vue",
+        "line": 140,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input type=\"file\" accept=\".txt,.md,.markdown,text/plain,text/markdown\" hidden @change=\"onFileSelected\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 387,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 437,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"tagsText\" class=\"qm-input\" placeholder=\"如：计算机, 经典, 工具书\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 452,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"editionStatement\" class=\"qm-input\" placeholder=\"如：中华书局点校本\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 457,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 467,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"editionDownloadNote\" class=\"qm-input\" placeholder=\"如：提取码 abcd\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 471,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"editionIsbn13\" class=\"qm-input\" placeholder=\"978...\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 477,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"editionPublisher\" class=\"qm-input\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 481,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"editionPubDate\" class=\"qm-input\" placeholder=\"如：2023-05\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 495,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"subtitle\" class=\"qm-input\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 499,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"originalTitle\" class=\"qm-input\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 505,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"language\" class=\"qm-input\" placeholder=\"中文 / 文言 / English\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 509,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"series\" class=\"qm-input\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 513,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"seriesIndex\" class=\"qm-input\" placeholder=\"如 1 或 2.5\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 519,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"startedAt\" class=\"qm-input\" placeholder=\"YYYY-MM-DD\" maxlength=\"10\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 523,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"finishedAt\" class=\"qm-input\" placeholder=\"YYYY-MM-DD\" maxlength=\"10\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookDialog.vue",
+        "line": 528,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"coverUrl\" class=\"qm-input\" placeholder=\"https://...\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 136,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"editionStatement\" class=\"qm-input\" placeholder=\"如：第 3 版 / 精装版\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 142,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 153,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"downloadNote\" class=\"qm-input\" placeholder=\"如：提取码 1234 / 无水印版\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 159,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"publisher\" class=\"qm-input\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 163,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"pubDate\" class=\"qm-input\" placeholder=\"如：2024-01\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 170,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"isbn13\" class=\"qm-input\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 174,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"isbn10\" class=\"qm-input\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookEditionDialog.vue",
+        "line": 178,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"pageCount\" class=\"qm-input\" placeholder=\"如：420\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookReaderView.vue",
+        "line": 443,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\BookShelfDialog.vue",
+        "line": 98,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input ref=\"nameRef\" v-model=\"name\" class=\"qm-input\" maxlength=\"128\" placeholder=\"如：明清史料\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\CategoryDialog.vue",
+        "line": 69,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\DocumentDialog.vue",
+        "line": 168,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input ref=\"titleRef\" v-model=\"titleValue\" class=\"qm-input\" maxlength=\"200\" aria-label=\"文档标题\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\OutlinePanel.vue",
+        "line": 208,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"query\" type=\"search\" placeholder=\"筛选章节…\" aria-label=\"筛选章节\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\QmRelationPicker.vue",
+        "line": 285,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"query\" class=\"qm-input qm-rp-search\" type=\"text\" spellcheck=\"false\" placeholder=\"搜索文档标题\" aria-label=\"搜索文档标题\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\QmSelect.vue",
+        "line": 186,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\QmTreeSelect.vue",
+        "line": 339,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\QuestionDialog.vue",
+        "line": 405,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"option.content\" class=\"qm-input\" :aria-label=\"`选项 ${option.key}`\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\QuizSetupDialog.vue",
+        "line": 94,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 64,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<label>篇名<input v-model.trim=\"draft.title\" required maxlength=\"255\" class=\"qm-input\" /></label>"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 67,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"draft.kind\" class=\"qm-input\" placeholder=\"类型，如诗、散文、论文\" aria-label=\"作品类型\" maxlength=\"64\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 68,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"tags\" class=\"qm-input\" aria-label=\"标签\" placeholder=\"标签，用逗号分隔\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 84,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"draft.texts[index].label\" class=\"qm-input\" aria-label=\"版本名\" placeholder=\"版本名（可选）\" maxlength=\"191\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\WorkDialog.vue",
+        "line": 85,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"draft.texts[index].source\" class=\"qm-input\" aria-label=\"文本出处\" placeholder=\"文本出处\" maxlength=\"512\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\WorkList.vue",
+        "line": 214,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\WorkList.vue",
+        "line": 226,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"filters.kind\" class=\"qm-input\" placeholder=\"如：五言绝句、散文、论文\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\WorkList.vue",
+        "line": 230,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"filters.tag\" class=\"qm-input\" placeholder=\"如：唐代、校注\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\components\\WorkPicker.vue",
+        "line": 47,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input v-model=\"filters.keyword\" class=\"qm-input\" aria-label=\"搜索篇名\" placeholder=\"搜索篇名\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "select",
+        "file": "src\\composables\\useQuestionBank.ts",
+        "line": 177,
+        "note": "疑似已有「Select」实现，对照 form/select.md（form）确认规范",
+        "source": "async function select(id: number | null, force = false): Promise<void> {"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\AuthView.vue",
+        "line": 58,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\AuthView.vue",
+        "line": 69,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\AuthView.vue",
+        "line": 80,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\BooksView.vue",
+        "line": 765,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\BooksView.vue",
+        "line": 949,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\BooksView.vue",
+        "line": 980,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\BooksView.vue",
+        "line": 1030,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 721,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "const input = event.target as HTMLInputElement"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 950,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input ref=\"fileInput\" type=\"file\" accept=\".md\" multiple class=\"qm-sr-only\" aria-label=\"选择 Markdown 文件\" @change=\"onFileChange($event, 'files')\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\LibraryView.vue",
+        "line": 951,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input ref=\"folderInput\" type=\"file\" multiple class=\"qm-sr-only\" aria-label=\"选择笔记文件夹\" @change=\"onFileChange($event, 'folder')\" />"
+      },
+      {
+        "category": "form",
+        "type": "duplicate-implementation",
+        "component": "input",
+        "file": "src\\views\\QuestionBankView.vue",
+        "line": 531,
+        "note": "疑似已有「Input」实现，对照 form/input.md（form）确认规范",
+        "source": "<input"
+      }
+    ],
+    "navigation": [
+      {
+        "category": "navigation",
+        "type": "duplicate-implementation",
+        "component": "topbar",
+        "file": "src\\App.vue",
+        "line": 137,
+        "note": "疑似已有「TopBar」实现，对照 navigation/top-bar.md（navigation）确认规范",
+        "source": "<TopBar"
+      }
+    ],
+    "overlays": [
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\BookReaderView.vue",
+        "line": 357,
+        "note": "→ 统一样式 Tooltip",
+        "source": "title=\"切换章节目录\""
+      },
+      {
+        "category": "overlays",
+        "type": "raw-confirm",
+        "component": "",
+        "file": "src\\components\\ConfirmDialog.vue",
+        "line": 13,
+        "note": "→ 可撤销 Toast 或 Confirm Dialog",
+        "source": "function confirm(): void {"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1130,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"二级标题\" @click=\"insertSnippet('h2')\">H2</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1131,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"三级标题\" @click=\"insertSnippet('h3')\">H3</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1132,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"加粗\" @click=\"insertSnippet('bold')\">B</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1133,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"斜体\" @click=\"insertSnippet('italic')\">I</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1134,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"行内代码\" @click=\"insertSnippet('code')\">`</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1135,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"代码块\" @click=\"insertSnippet('codeblock')\">{ }</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1137,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"引用块\" @click=\"insertSnippet('quote')\">&gt;</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1138,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"任务项\" @click=\"insertSnippet('task')\">[ ]</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\components\\DocumentEditor.vue",
+        "line": 1139,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-fmt-btn\" title=\"公式块\" @click=\"insertSnippet('math')\">∑</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\views\\BooksView.vue",
+        "line": 654,
+        "note": "→ 统一样式 Tooltip",
+        "source": "<button type=\"button\" class=\"qm-side-add\" title=\"新建专题书架\" @click=\"openCreateShelfDialog\">＋</button>"
+      },
+      {
+        "category": "overlays",
+        "type": "native-title",
+        "component": "",
+        "file": "src\\views\\BooksView.vue",
+        "line": 684,
+        "note": "→ 统一样式 Tooltip",
+        "source": "title=\"编辑专题\""
+      }
+    ],
+    "feedback": [
+      {
+        "category": "feedback",
+        "type": "duplicate-implementation",
+        "component": "toast",
+        "file": "src\\composables\\useToast.ts",
+        "line": 63,
+        "note": "疑似已有「Toast」实现，对照 feedback/toast.md（feedback）确认规范",
+        "source": "const toast = toasts.find((item) => item.id === id)"
+      }
+    ],
+    "data-display": [],
+    "domain": []
+  }
+}
