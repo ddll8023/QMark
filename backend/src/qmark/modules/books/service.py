@@ -1066,8 +1066,19 @@ def reorder_chapters(session: Session, payload: BookChapterReorderRequest) -> No
         book.updated_at = _utcnow()
 
 
+# 与 models.BookChapter.content 的 MySQL MEDIUMTEXT（16,777,215 字节）留出余量；
+# 拆章规则未命中时整本书会落成单章，必须在写库前给出明确拒绝。
+MAX_CHAPTER_CONTENT_BYTES = 16_000_000
+
+
 def import_chapters(session: Session, payload: BookChapterImportRequest) -> list[BookChapterSummaryOut]:
     """追加普通章或替换全部目录项；替换同时解除引用，不删除作品文本。"""
+    for idx, item in enumerate(payload.chapters):
+        if len(item.content.encode("utf-8")) > MAX_CHAPTER_CONTENT_BYTES:
+            label = item.title.strip()[:24] or f"第 {idx + 1} 章"
+            raise DomainError(
+                f"章节「{label}」正文超过 16 MB 上限，请按标题或章节拆章后导入"
+            )
     with session.begin():
         book = _get_book_or_404(session, payload.book_id)
         if book.deleted_at is not None:

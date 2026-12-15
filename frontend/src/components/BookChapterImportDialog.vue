@@ -1,10 +1,21 @@
-<!-- 书籍正文拆章导入弹窗：支持上传 .txt / .md 文件或直接粘贴大段文本，按 Markdown 标题或中文章节正则切分预览后批量入库。 -->
+<!-- 书籍正文拆章导入弹窗：支持选择或拖入 .txt / .md 文件、直接粘贴文本，按 Markdown 标题或中文章节正则切分预览后批量入库。 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useFileDrop } from '../composables/useFileDrop'
 import QmButton from './QmButton.vue'
 import QmSelect from './QmSelect.vue'
 
 type SplitMode = 'auto' | 'markdown' | 'zh_chapter' | 'single'
+
+/** 超过该长度的粘贴不再进 textarea（整本正文会卡住 DOM），改走与文件相同的内存通道。 */
+const MAX_PASTE_CHARS = 200_000
+const ALLOWED_EXT = new Set(['txt', 'md', 'markdown'])
+/** 文件内容只存内存不进入输入框；上限防止主线程拆章与请求体过大。 */
+const MAX_FILE_BYTES = 20 * 1024 * 1024
+/** 与后端 MAX_CHAPTER_CONTENT_BYTES、MySQL MEDIUMTEXT 对齐；单章超限写库会失败，提交前拦截。 */
+const MAX_CHAPTER_BYTES = 16_000_000
+/** 线上反代 50m 上限，留出 JSON 转义余量。 */
+const MAX_PAYLOAD_BYTES = 45 * 1024 * 1024
 
 const props = withDefaults(
   defineProps<{
@@ -22,10 +33,35 @@ const emit = defineEmits<{
   close: []
 }>()
 
+const dialogRef = ref<HTMLElement | null>(null)
 const rawText = ref('')
+/** 文件内容与输入框解耦：整本书只存字符串，不绑到 textarea 触发 DOM 排版。 */
+const fileText = ref('')
+const fileName = ref('')
+const fileSize = ref(0)
+const reading = ref(false)
 const splitMode = ref<SplitMode>('auto')
 const replaceExisting = ref(false)
 const localError = ref<string | null>(null)
+const sourceText = computed(() => fileText.value || rawText.value)
+
+function extensionOf(name: string): string {
+  const idx = name.lastIndexOf('.')
+  return idx < 0 ? '' : name.slice(idx + 1).toLowerCase()
+}
+
+const { dragging } = useFileDrop({
+  target: dialogRef,
+  isBusy: () => props.saving || reading.value,
+  onFiles: (files) => {
+    const file = files.find((f) => ALLOWED_EXT.has(extensionOf(f.name)))
+    if (!file) {
+      localError.value = '仅支持导入 .txt 或 .md 文件'
+      return
+    }
+    return loadFile(file)
+  },
+})
 
 const SPLIT_OPTIONS: { value: SplitMode; label: string }[] = [
   { value: 'auto', label: '自动识别（# 标题或 第X章）' },
@@ -42,6 +78,10 @@ watch(
   (open) => {
     if (!open) return
     rawText.value = ''
+    fileText.value = ''
+    fileName.value = ''
+    fileSize.value = 0
+    reading.value = false
     splitMode.value = 'auto'
     replaceExisting.value = false
     localError.value = null
@@ -91,17 +131,60 @@ function splitChapters(text: string, mode: SplitMode): { title: string; content:
   return chapters
 }
 
-const previewChapters = computed(() => splitChapters(rawText.value, splitMode.value))
+const previewChapters = computed(() => splitChapters(sourceText.value, splitMode.value))
+
+function clearFile(): void {
+  fileText.value = ''
+  fileName.value = ''
+  fileSize.value = 0
+  localError.value = null
+}
+
+async function loadFile(file: File): Promise<void> {
+  localError.value = null
+  if (!ALLOWED_EXT.has(extensionOf(file.name))) {
+    localError.value = '仅支持导入 .txt 或 .md 文件'
+    return
+  }
+  if (file.size > MAX_FILE_BYTES) {
+    localError.value = `文件过大（${(file.size / 1024 / 1024).toFixed(1)} MB），上限 ${MAX_FILE_BYTES / 1024 / 1024} MB`
+    return
+  }
+  reading.value = true
+  try {
+    const text = await file.text()
+    if (!text.trim()) {
+      localError.value = '文件内容为空'
+      return
+    }
+    rawText.value = ''
+    fileText.value = text
+    fileName.value = file.name
+    fileSize.value = file.size
+  } catch {
+    localError.value = '读取文件失败，请确认文件为 UTF-8 文本格式'
+  } finally {
+    reading.value = false
+  }
+}
+
+function onPaste(event: ClipboardEvent): void {
+  const text = event.clipboardData?.getData('text/plain') ?? ''
+  if (text.length <= MAX_PASTE_CHARS) return
+  event.preventDefault()
+  localError.value = null
+  rawText.value = ''
+  fileText.value = text
+  fileName.value = '粘贴的文本'
+  fileSize.value = new Blob([text]).size
+}
 
 async function onFileSelected(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  localError.value = null
   try {
-    rawText.value = await file.text()
-  } catch {
-    localError.value = '读取文件失败，请确认文件为 UTF-8 文本格式'
+    await loadFile(file)
   } finally {
     input.value = ''
   }
@@ -114,7 +197,22 @@ function submit(): void {
     localError.value = '请先选择文本文件或粘贴书籍正文'
     return
   }
-  emit('submit', previewChapters.value, replaceExisting.value)
+  const chapters = previewChapters.value
+  const encoder = new TextEncoder()
+  let payloadBytes = 0
+  for (const ch of chapters) {
+    const bytes = encoder.encode(ch.content).byteLength
+    if (bytes > MAX_CHAPTER_BYTES) {
+      localError.value = `章节「${ch.title.slice(0, 24)}」正文超过 16 MB 上限，请改用按标题或中文章节切分`
+      return
+    }
+    payloadBytes += bytes
+  }
+  if (payloadBytes > MAX_PAYLOAD_BYTES) {
+    localError.value = `正文约 ${(payloadBytes / 1024 / 1024).toFixed(1)} MB，超过单次导入上限，请分批导入`
+    return
+  }
+  emit('submit', chapters, replaceExisting.value)
 }
 </script>
 
@@ -122,6 +220,7 @@ function submit(): void {
   <Teleport to="body">
     <div v-if="props.open" class="qm-scrim" @mousedown.self="emit('close')">
       <form
+        ref="dialogRef"
         class="qm-dialog qm-import-ch-dialog"
         role="dialog"
         aria-modal="true"
@@ -143,19 +242,31 @@ function submit(): void {
               <QmSelect v-model="splitMode" :options="SPLIT_OPTIONS" aria-label="拆章规则" />
             </div>
           </div>
+          <p class="qm-field-hint qm-import-ch-drop-hint">
+            {{ reading ? '正在读取文件…' : '也可将 .txt / .md 文件直接拖入本窗口' }}
+          </p>
 
+          <div v-if="fileText" class="qm-import-ch-file">
+            <div class="qm-import-ch-file-main">
+              <strong class="qm-import-ch-file-name">{{ fileName }}</strong>
+              <span class="qm-muted">{{ (fileSize / 1024 / 1024).toFixed(1) }} MB · {{ fileText.length }} 字符</span>
+            </div>
+            <button type="button" class="qm-btn qm-btn-secondary qm-btn-sm" @click="clearFile">清除内容</button>
+          </div>
           <textarea
+            v-else
             v-model="rawText"
             class="qm-input qm-import-ch-text"
             rows="7"
             placeholder="也可直接在此粘贴整本或部分章节文本…"
             aria-label="书籍正文文本"
+            @paste="onPaste"
           />
 
           <div v-if="previewChapters.length" class="qm-import-preview">
             <div class="qm-import-preview-head">
               <strong>拆章预览：共 {{ previewChapters.length }} 章</strong>
-              <span class="qm-muted">总计约 {{ rawText.length }} 字符</span>
+              <span class="qm-muted">总计约 {{ sourceText.length }} 字符</span>
             </div>
             <ul class="qm-import-preview-list">
               <li v-for="(ch, idx) in previewChapters.slice(0, 60)" :key="idx">
@@ -187,9 +298,14 @@ function submit(): void {
         <div class="qm-dialog-actions">
           <span class="qm-spacer"></span>
           <QmButton variant="secondary" size="md" @click="emit('close')">取消</QmButton>
-          <QmButton type="submit" variant="primary" size="md" :loading="props.saving">
+          <QmButton type="submit" variant="primary" size="md" :loading="props.saving || reading">
             导入 {{ previewChapters.length ? `(${previewChapters.length} 章)` : '' }}
           </QmButton>
+        </div>
+
+        <div v-if="dragging" class="qm-import-ch-drop" aria-hidden="true">
+          <strong>松开鼠标导入文件</strong>
+          <span class="qm-muted">支持 .txt / .md</span>
         </div>
       </form>
     </div>
@@ -198,10 +314,55 @@ function submit(): void {
 
 <style scoped>
 .qm-import-ch-dialog {
+  position: relative;
   width: min(680px, calc(100vw - 24px));
   max-height: min(90vh, 800px);
   display: flex;
   flex-direction: column;
+}
+
+.qm-import-ch-drop-hint {
+  margin: 0;
+}
+
+.qm-import-ch-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  padding: 10px 12px;
+}
+
+.qm-import-ch-file-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.qm-import-ch-file-name {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qm-import-ch-drop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 2px dashed var(--accent, var(--line));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  pointer-events: none;
+  z-index: 2;
 }
 
 .qm-import-ch-body {
