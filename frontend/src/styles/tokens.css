@@ -1789,7 +1789,7 @@ html[data-theme="dark"] .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); 
   .qm-edition-dialog .qm-dialog-body .qm-input,
   .qm-shelf-dialog .qm-dialog-body .qm-input,
   .qm-import-ch-dialog .qm-dialog-body .qm-input,
-  .qm-work-modal .qm-dialog-body .qm-input,
+  .qm-work-dialog .qm-dialog-body .qm-input,
   .qm-author-modal .qm-dialog-body .qm-input,
   .qm-reader-shell .qm-reader-editor .qm-reader-textarea { font-size: max(16px, var(--reading-size)); }
 }

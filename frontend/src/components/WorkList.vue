@@ -13,7 +13,6 @@ import QmPagination from './QmPagination.vue'
 import QmSelect from './QmSelect.vue'
 import WorkDetail from './WorkDetail.vue'
 import WorkDialog from './WorkDialog.vue'
-import WorkImportDialog from './WorkImportDialog.vue'
 import WorkTrashDrawer from './WorkTrashDrawer.vue'
 
 const props = defineProps<{
@@ -38,12 +37,9 @@ watch(() => props.shelfId, (next) => {
 })
 
 const editing = ref(false)
-const importing = ref(false)
 const trashOpen = ref(false)
 /** 等待详情请求就绪后再打开编辑弹窗，避免 160ms 防抖期间传入空数据。 */
 const pendingEditId = ref<number | null>(null)
-const workImportRef = ref<{ busy: boolean } | null>(null)
-const workDialogRef = ref<{ saving: boolean } | null>(null)
 
 const detail = useCatalogRequest(
   (signal) => (props.entry ? getWork(props.entry, signal) : Promise.resolve(null)),
@@ -55,7 +51,6 @@ watch(() => props.entry, (next) => {
     editing.value = false
   }
   if (next === null) pendingEditId.value = null
-  importing.value = false
 })
 
 watch(() => detail.data.value, (val) => {
@@ -133,11 +128,16 @@ function changed() {
 
 function refresh(id?: number) {
   editing.value = false
-  importing.value = false
   reload()
   changed()
   if (id === props.entry) detail.reload()
   else if (id) emit('open', id)
+}
+
+/** 批量导入部分成功后先刷新列表与图集，弹窗保留失败原文供修正。 */
+function reloadAfterImport() {
+  reload()
+  changed()
 }
 
 function toggle(id: number) {
@@ -186,27 +186,16 @@ function onRowMenuSelect(key: string) {
   }
 }
 
-/** 提交保存或导入期间阻止点击遮罩误关弹窗。 */
-function closeModals() {
-  if (workImportRef.value?.busy || workDialogRef.value?.saving) return
-  importing.value = false
-  editing.value = false
-}
-
 function openCreate() {
   emit('open', null)
   editing.value = true
-}
-
-function openImport() {
-  importing.value = true
 }
 
 function openTrash() {
   trashOpen.value = true
 }
 
-defineExpose({ openCreate, openImport, openTrash })
+defineExpose({ openCreate, openTrash })
 </script>
 
 <template>
@@ -415,24 +404,17 @@ defineExpose({ openCreate, openImport, openTrash })
     </div>
   </Teleport>
 
-  <!-- 新建 / 编辑 / 导入弹窗 -->
-  <Teleport to="body">
-    <div v-if="importing || editing" class="qm-scrim" @mousedown.self="closeModals">
-      <div class="qm-dialog qm-work-modal" role="dialog" aria-modal="true">
-        <WorkImportDialog v-if="importing" ref="workImportRef" @close="importing = false" @changed="refresh()" />
-        <div v-else class="qm-dialog-body qm-work-modal-body">
-          <WorkDialog
-            ref="workDialogRef"
-            :work="entry ? detail.data.value ?? undefined : undefined"
-            :shelves="shelves"
-            :shelf-id="filters.shelf_id"
-            @cancel="editing = false"
-            @saved="refresh"
-          />
-        </div>
-      </div>
-    </div>
-  </Teleport>
+  <!-- 新建 / 编辑 / JSON 导入弹窗：统一居中弹窗，新建时在表单录入与 JSON 导入间切换 -->
+  <WorkDialog
+    :open="editing"
+    :work="entry ? detail.data.value ?? null : null"
+    :shelves="shelves"
+    :default-shelf-id="filters.shelf_id"
+    @close="editing = false"
+    @saved="refresh"
+    @imported="refresh()"
+    @changed="reloadAfterImport"
+  />
 
   <!-- 作品回收站抽屉 -->
   <WorkTrashDrawer :open="trashOpen" @close="trashOpen = false" @changed="refresh()" />
@@ -661,30 +643,7 @@ defineExpose({ openCreate, openImport, openTrash })
 .qm-empty-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
 .qm-empty-hint { margin: 0 0 6px; max-width: 360px; font-size: 12px; line-height: 1.6; color: var(--text-3); }
 
-/* 抽屉样式共用 tokens.css；弹窗外壳如下 */
-
-.qm-work-modal {
-  width: min(680px, 100%);
-  max-height: 88vh;
-}
-.qm-work-modal-body {
-  padding: 18px 22px 22px;
-}
-.qm-work-modal-body :deep(.catalog-form) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-}
-.qm-work-modal-body :deep(.catalog-line) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.qm-work-modal-body :deep(.catalog-line > input) { flex: 1 1 140px; min-width: 0; }
-.qm-work-modal-body :deep(label) { display: grid; gap: 6px; font-size: 12.5px; color: var(--text-2); }
-.qm-work-modal-body :deep(textarea.qm-input) { height: auto; line-height: 1.7; resize: vertical; }
-.qm-work-modal-body :deep([role="alert"]) { color: var(--danger); font-size: 12px; margin: 0; }
+/* 抽屉样式共用 tokens.css */
 
 @media (max-width: 767px) {
   .qm-books-filterbar { padding: 0 14px 10px; gap: 6px; }
@@ -702,9 +661,5 @@ defineExpose({ openCreate, openImport, openTrash })
   .qm-chk { width: 22px; height: 22px; }
   .qm-link-inline { min-height: 28px; padding: 4px 6px; }
   .qm-row-more { width: 36px; height: 36px; opacity: 1; }
-
-  /* 新建 / 编辑 / 导入弹窗贴视口底部安全区 */
-  .qm-work-modal { max-height: calc(100dvh - 24px - env(safe-area-inset-bottom)); }
-  .qm-work-modal-body { padding: 14px 12px 16px; }
 }
 </style>

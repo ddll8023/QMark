@@ -84,7 +84,6 @@ const keywordInput = ref('')
 let keywordTimer: number | null = null
 const workListRef = ref<{
   openCreate: () => void
-  openImport: () => void
   openTrash: () => void
 } | null>(null)
 const authorListRef = ref<{ openCreate: () => void } | null>(null)
@@ -847,7 +846,6 @@ function isHttpUrl(url: string): boolean {
           <QmButton v-if="catalog === 'books'" variant="primary" size="sm" @click="openCreateBookDialog">＋ 录入新书</QmButton>
           <template v-else-if="catalog === 'works'">
             <QmButton size="sm" @click="workListRef?.openTrash()">回收站</QmButton>
-            <QmButton size="sm" @click="workListRef?.openImport()">JSON 导入</QmButton>
             <QmButton variant="primary" size="sm" @click="workListRef?.openCreate()">＋ 新建作品</QmButton>
           </template>
           <template v-else-if="catalog === 'authors'">
