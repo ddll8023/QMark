@@ -8,6 +8,7 @@ from qmark.core.exceptions import success
 from qmark.modules.books import author_router, service, work_router
 from qmark.modules.books.schemas import (
     BookBatchRequest,
+    BookChapterBatchRequest,
     BookChapterCreateRequest,
     BookChapterIdRequest,
     BookChapterImportRequest,
@@ -208,9 +209,41 @@ def update_chapter(
 def delete_chapter(
     payload: BookChapterIdRequest, session: Session = Depends(get_db)
 ) -> dict[str, object]:
-    """删除普通章节或解除收录，不删除被引用的文本。"""
+    """删除普通章节（移入章节回收站）或解除收录，不删除被引用的文本。"""
     service.delete_chapter(session, payload.id)
     return success()
+
+
+@router.post("/chapter/delete-batch", summary="批量删除书籍章节")
+def delete_chapters(
+    payload: BookChapterBatchRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """普通章移入章节回收站，收录项解除收录；整批校验通过后写入。"""
+    return success(service.delete_chapters(session, payload).model_dump())
+
+
+@router.post("/chapter/trash/list", summary="章节回收站列表")
+def list_deleted_chapters(
+    payload: BookIdRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """返回指定书籍已移入回收站的普通章，按删除时间倒序。"""
+    return success([item.model_dump() for item in service.list_deleted_chapters(session, payload.id)])
+
+
+@router.post("/chapter/restore", summary="恢复章节回收站章节")
+def restore_chapters(
+    payload: BookChapterBatchRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """恢复所选回收站章节回原目录顺序，返回恢复数量。"""
+    return success(service.restore_chapters(session, payload))
+
+
+@router.post("/chapter/purge", summary="彻底删除章节回收站章节")
+def purge_chapters(
+    payload: BookChapterBatchRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """物理删除所选回收站章节及其软链接，不可恢复。"""
+    return success(service.purge_chapters(session, payload))
 
 
 @router.post("/chapter/reorder", summary="重排书籍章节顺序")

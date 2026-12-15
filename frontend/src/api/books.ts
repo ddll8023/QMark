@@ -100,6 +100,8 @@ export interface BookChapterSummary {
   word_count: number
   sort_order: number
   updated_at: string
+  /** 非空表示该普通章在本书章节回收站中。 */
+  deleted_at?: string | null
 }
 
 export interface BookChapterHeading {
@@ -398,9 +400,44 @@ export function updateBookChapter(payload: {
   return post<BookChapterDetail>('/books/chapter/update', payload)
 }
 
-/** 删除普通章节或解除收录，保留作品及文本版本。 */
+/** 删除普通章节（移入章节回收站）或解除收录，保留作品及文本版本。 */
 export function deleteBookChapter(id: number): Promise<void> {
   return post<void>('/books/chapter/delete', { id })
+}
+
+/** 批量删除目录项：普通章移入章节回收站，收录项解除收录。 */
+export function deleteBookChapters(
+  bookId: number,
+  ids: number[],
+): Promise<{ deleted: number; unlinked: number }> {
+  return post<{ deleted: number; unlinked: number }>('/books/chapter/delete-batch', {
+    book_id: bookId,
+    ids,
+  })
+}
+
+/** 读取本书章节回收站（仅已软删除的普通章）。 */
+export function fetchDeletedBookChapters(
+  bookId: number,
+  signal?: AbortSignal,
+): Promise<BookChapterSummary[]> {
+  return post<BookChapterSummary[]>('/books/chapter/trash/list', { id: bookId }, { signal })
+}
+
+/** 恢复章节回收站所选章节。 */
+export function restoreBookChapters(
+  bookId: number,
+  ids: number[],
+): Promise<{ restored: number }> {
+  return post<{ restored: number }>('/books/chapter/restore', { book_id: bookId, ids })
+}
+
+/** 彻底删除章节回收站所选章节及其软链接，不可恢复。 */
+export function purgeBookChapters(
+  bookId: number,
+  ids: number[],
+): Promise<{ purged: number }> {
+  return post<{ purged: number }>('/books/chapter/purge', { book_id: bookId, ids })
 }
 
 /** 读取章节与章内各小节的软链接。 */

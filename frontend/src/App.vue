@@ -1,4 +1,4 @@
-<!-- 根组件：按登录态装配工作台。知识库常驻，题库与书库按需挂载；同步 module、消费 question 深链，离开书库清理 scope、book、catalog、entry。全局回收站只管理文档。 -->
+<!-- 根组件：按登录态装配工作台。知识库常驻，题库与书库按需挂载；同步 module、消费 question 深链，离开书库清理 scope、book、catalog、entry；再次点击书库导航回到书库首页。 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -44,6 +44,8 @@ const settingsOpen = ref(false)
 const refreshToken = ref(0)
 /** 品牌点击回到知识库列表：自增触发视图退回列表页，未保存改动仍经它自己的确认框。 */
 const homeToken = ref(0)
+/** 再次点击「书库」导航自增：书库视图据此退出阅读器与详情，回到模块概览首页。 */
+const booksHomeToken = ref(0)
 /** 深链打开题库时传给题库视图的定位请求；token 让同一道题重复请求也能重新定位。 */
 const qbFocus = ref<{ id: number; token: number } | null>(null)
 const kbTarget = ref<KbTarget | null>(null)
@@ -72,7 +74,11 @@ function writeModuleUrl(key: ModuleKey, replace = false): void {
 }
 
 function switchModule(key: ModuleKey): void {
-  if (active.value === key) return
+  if (active.value === key) {
+    // 已在当前模块时再次点击「书库」：回到书库首页，不重建历史中的模块切换链
+    if (key === 'books') booksHomeToken.value += 1
+    return
+  }
   active.value = key
   writeModuleUrl(key)
 }
@@ -158,7 +164,7 @@ function handleSignOut(): void {
         @open-document="openDocument"
         @open-trash="trashOpen = true"
       />
-      <BooksView v-if="active === 'books'" />
+      <BooksView v-if="active === 'books'" :home-token="booksHomeToken" />
     </div>
 
     <TrashDrawer :open="trashOpen" @close="trashOpen = false" @changed="refreshToken += 1" />

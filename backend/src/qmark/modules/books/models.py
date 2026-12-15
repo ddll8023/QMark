@@ -228,11 +228,18 @@ class WorkShelf(Base):
 
 
 class BookChapter(Base):
-    """书籍目录项：普通章保存正文，收录项以 text_id 引用作品文本，标题与顺序归书内目录。"""
+    """书籍目录项：普通章保存正文，收录项以 text_id 引用作品文本，标题与顺序归书内目录。
+
+    普通章删除时写 deleted_at 进入本书章节回收站，正文与软链接保留供恢复；
+    收录项不进回收站，删除即解除收录。
+    """
 
     __tablename__ = "book_chapters"
     text_id: Mapped[int | None] = mapped_column(ForeignKey("work_texts.id"), index=True)
-    __table_args__ = (Index("ix_book_chapters_book_order", "book_id", "sort_order"),)
+    __table_args__ = (
+        Index("ix_book_chapters_book_order", "book_id", "sort_order"),
+        Index("ix_book_chapters_book_deleted", "book_id", "deleted_at"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     book_id: Mapped[int] = mapped_column(ForeignKey("books.id"), nullable=False)
@@ -242,6 +249,7 @@ class BookChapter(Base):
     )
     word_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now(), onupdate=func.now()

@@ -1,4 +1,5 @@
-<!-- 共享阅读器：独立作品只读展示；书内普通章可编辑，收录项按版本读取，仅允许解除引用；章节与小节可单向软链接作品。 -->
+<!-- 共享阅读器：独立作品只读展示；书内普通章可编辑，收录项按版本读取，仅允许解除引用；章节与小节可单向软链接作品。
+     章节目录支持右键单条删除与多选批量删除：普通章软删进章节回收站可恢复或彻底删除，收录项直接解除收录。 -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BookChapterImportDialog from './BookChapterImportDialog.vue'
@@ -8,11 +9,15 @@ import QmButton from './QmButton.vue'
 import {
   createBookChapter,
   deleteBookChapter,
+  deleteBookChapters,
   deleteChapterLink,
   fetchBookChapterDetail,
   fetchBookDetail,
   fetchChapterLinks,
+  fetchDeletedBookChapters,
   importBookChapters,
+  purgeBookChapters,
+  restoreBookChapters,
   updateBookChapter,
   type BookChapterDetail,
   type BookChapterLink,
@@ -71,7 +76,30 @@ const linkMenu = ref<{ open: boolean; x: number; y: number; chapterId: number; a
   chapterId: 0,
   anchor: '',
 })
-const linkMenuItems: ContextMenuItem[] = [{ key: 'link', label: '链接作品' }]
+/** 目录项与页内大纲共用右键菜单：目录项按章节类型追加删除/解除收录，并带危险样式。 */
+const linkMenuItems = computed<ContextMenuItem[]>(() => {
+  const chapter = chapters.value.find((c) => c.id === linkMenu.value.chapterId)
+  if (!chapter || linkMenu.value.anchor) return [{ key: 'link', label: '链接作品' }]
+  return [
+    { key: 'link', label: '链接作品' },
+    { key: 'delete', label: chapter.text_id ? '解除收录' : '删除章节', danger: true },
+  ]
+})
+/** 目录面板视图：章节目录或章节回收站（仅普通章软删除记录）。 */
+const tocView = ref<'chapters' | 'trash'>('chapters')
+/** 多选删除态：勾选目录项后一次提交，退出或切换视图时清空。 */
+const selecting = ref(false)
+const selectedChapterIds = ref<number[]>([])
+const trashChapters = ref<BookChapterSummary[]>([])
+const trashLoading = ref(false)
+const trashBusy = ref(false)
+const trashSelectedIds = ref<number[]>([])
+const allSelected = computed(
+  () => chapters.value.length > 0 && selectedChapterIds.value.length === chapters.value.length,
+)
+const allTrashSelected = computed(
+  () => trashChapters.value.length > 0 && trashSelectedIds.value.length === trashChapters.value.length,
+)
 const createOpen = ref(false)
 const createTitle = ref('')
 const creating = ref(false)
@@ -171,7 +199,28 @@ const renderedChapter = computed<{ html: string; headings: PageHeading[] }>(() =
   return { html: doc.body.innerHTML, headings }
 })
 
+/** 拉取本书章节回收站；回收站仅辅助入口，失败时保留上次结果且不提示。 */
+async function refreshTrash(): Promise<void> {
+  trashLoading.value = true
+  try {
+    trashChapters.value = await fetchDeletedBookChapters(props.bookId)
+    trashSelectedIds.value = trashSelectedIds.value.filter((id) =>
+      trashChapters.value.some((c) => c.id === id),
+    )
+  } catch {
+    // 章节回收站拉取失败不阻断阅读，保留现有列表
+  } finally {
+    trashLoading.value = false
+  }
+}
+
 async function loadBookAndSelect(preferChapterId?: number | null): Promise<void> {
+  selecting.value = false
+  selectedChapterIds.value = []
+  tocView.value = 'chapters'
+  trashSelectedIds.value = []
+  trashChapters.value = []
+  void refreshTrash()
   loadingBook.value = true
   try {
     const detail = await fetchBookDetail(props.bookId)
@@ -334,33 +383,195 @@ async function submitCreateChapter(): Promise<void> {
   }
 }
 
-/** 普通章删除自身正文；收录项只解除目录引用，原作品不变。 */
-async function removeCurrentChapter(): Promise<void> {
-  if (!chapterDetail.value) return
-  const target = chapterDetail.value
-  const ok = await requestConfirm({
-    title: target.text_id ? '解除收录' : '删除章节',
-    description: target.text_id ? '从目录移除该引用，原作品和文本不变。' : `确认永久删除章节「${target.title}」？`,
-    confirmLabel: target.text_id ? '解除收录' : '删除',
-    danger: true,
-  })
+/** 退出多选并清空目录勾选。 */
+function exitSelecting(): void {
+  selecting.value = false
+  selectedChapterIds.value = []
+}
+
+/** 进入或退出目录多选态；进入时清空旧的勾选。 */
+function toggleSelecting(): void {
+  if (selecting.value) {
+    exitSelecting()
+    return
+  }
+  selecting.value = true
+  selectedChapterIds.value = []
+}
+
+function toggleChapterSelect(id: number): void {
+  selectedChapterIds.value = selectedChapterIds.value.includes(id)
+    ? selectedChapterIds.value.filter((x) => x !== id)
+    : [...selectedChapterIds.value, id]
+}
+
+function toggleSelectAllChapters(): void {
+  selectedChapterIds.value = allSelected.value ? [] : chapters.value.map((c) => c.id)
+}
+
+/** 目录面板切到章节回收站或返回目录；切换时清空两边的勾选。 */
+function toggleTrashView(): void {
+  exitSelecting()
+  tocView.value = tocView.value === 'trash' ? 'chapters' : 'trash'
+  trashSelectedIds.value = []
+  selecting.value = false
+  if (tocView.value === 'trash') void refreshTrash()
+}
+
+function toggleTrashSelect(id: number): void {
+  trashSelectedIds.value = trashSelectedIds.value.includes(id)
+    ? trashSelectedIds.value.filter((x) => x !== id)
+    : [...trashSelectedIds.value, id]
+}
+
+function toggleSelectAllTrash(): void {
+  trashSelectedIds.value = allTrashSelected.value ? [] : trashChapters.value.map((c) => c.id)
+}
+
+/**
+ * 删除所选章节：普通章移入章节回收站（可恢复），收录项解除收录。
+ * 当前章被删且有未保存改动时先确认放弃；删除后顺延选中下一章（无则上一章），全部删空回到空态。
+ */
+async function removeChapters(ids: number[]): Promise<void> {
+  const uniqueIds = [...new Set(ids)]
+  const targets = chapters.value.filter((c) => uniqueIds.includes(c.id))
+  if (!targets.length) return
+  const removesActive =
+    activeChapterId.value !== null && uniqueIds.includes(activeChapterId.value)
+  if (removesActive && dirty.value) {
+    const ok = await requestConfirm({
+      title: '放弃未保存改动',
+      description: '当前章节存在未保存的编辑内容，删除所选章节将丢失改动。',
+      confirmLabel: '放弃并删除',
+      danger: true,
+    })
+    if (!ok) return
+  }
+  const normal = targets.filter((c) => !c.text_id)
+  const refs = targets.filter((c) => c.text_id)
+  const single = targets.length === 1 ? targets[0] : null
+  const ok = await requestConfirm(
+    single
+      ? {
+          title: single.text_id ? '解除收录' : '删除章节',
+          description: single.text_id
+            ? '从目录移除该引用，原作品和文本不变。'
+            : `确认删除章节「${single.title}」？正文将移入章节回收站，可恢复。`,
+          confirmLabel: single.text_id ? '解除收录' : '删除',
+          danger: true,
+        }
+      : {
+          title: `删除所选 ${targets.length} 章`,
+          description:
+            [
+              normal.length ? `${normal.length} 个普通章移入章节回收站，可恢复` : '',
+              refs.length ? `${refs.length} 个收录项直接解除收录，原作品与文本不变` : '',
+            ]
+              .filter(Boolean)
+              .join('；') + '。',
+          confirmLabel: '删除',
+          danger: true,
+        },
+  )
   if (!ok) return
   try {
-    await deleteBookChapter(target.id)
-    const idx = chapters.value.findIndex((c) => c.id === target.id)
-    chapters.value = chapters.value.filter((c) => c.id !== target.id)
-    pushToast({ message: target.text_id ? '已解除收录' : '已删除章节' })
-    if (chapters.value.length) {
-      const next = chapters.value[Math.min(idx, chapters.value.length - 1)]
-      await selectChapter(next.id)
-    } else {
+    if (single) await deleteBookChapter(single.id)
+    else await deleteBookChapters(props.bookId, targets.map((c) => c.id))
+    const removed = new Set(uniqueIds)
+    const before = chapters.value
+    const activeIdx =
+      activeChapterId.value !== null
+        ? before.findIndex((c) => c.id === activeChapterId.value)
+        : -1
+    chapters.value = before.filter((c) => !removed.has(c.id))
+    exitSelecting()
+    void refreshTrash()
+    const parts: string[] = []
+    if (normal.length) parts.push(`已删除 ${normal.length} 章`)
+    if (refs.length) parts.push(`已解除收录 ${refs.length} 项`)
+    pushToast({ message: parts.join('，') || '已删除' })
+    if (removesActive) {
+      // 未保存改动已在上面确认放弃，切章前退出编辑态避免再次弹出确认
+      mode.value = 'read'
+      if (chapters.value.length) {
+        const next = chapters.value[Math.min(Math.max(activeIdx, 0), chapters.value.length - 1)]
+        await selectChapter(next.id)
+      } else {
+        activeChapterId.value = null
+        chapterDetail.value = null
+        chapterLinks.value = []
+      }
+    }
+  } catch (error) {
+    pushToast({ message: messageOf(error, '删除章节失败') })
+  }
+}
+
+/** 编辑态底部「删除本章 / 解除收录」：删除当前打开的章节。 */
+async function removeCurrentChapter(): Promise<void> {
+  if (!chapterDetail.value) return
+  await removeChapters([chapterDetail.value.id])
+}
+
+/** 恢复后重读目录：保留仍在目录中的当前章；原无当前章时选中恢复后的第一章。 */
+async function reloadDirectoryAfterRestore(): Promise<void> {
+  try {
+    const detail = await fetchBookDetail(props.bookId)
+    book.value = detail
+    const keepId = activeChapterId.value
+    chapters.value = detail.chapters
+    if (!detail.chapters.length) {
       activeChapterId.value = null
       chapterDetail.value = null
       chapterLinks.value = []
       mode.value = 'read'
+      return
+    }
+    if (keepId === null || !detail.chapters.some((c) => c.id === keepId)) {
+      await selectChapter(detail.chapters[0].id)
     }
   } catch (error) {
-    pushToast({ message: messageOf(error, '删除章节失败') })
+    pushToast({ message: messageOf(error, '刷新书籍目录失败') })
+  }
+}
+
+/** 恢复回收站所选章节，回到原 sort_order 位置并刷新目录与回收站。 */
+async function restoreSelectedChapters(): Promise<void> {
+  if (trashBusy.value || !trashSelectedIds.value.length) return
+  const ids = [...trashSelectedIds.value]
+  trashBusy.value = true
+  try {
+    await restoreBookChapters(props.bookId, ids)
+    pushToast({ message: `已恢复 ${ids.length} 章` })
+    await refreshTrash()
+    await reloadDirectoryAfterRestore()
+  } catch (error) {
+    pushToast({ message: messageOf(error, '恢复章节失败') })
+  } finally {
+    trashBusy.value = false
+  }
+}
+
+/** 彻底删除回收站所选章节，确认后正文与软链接均不可恢复。 */
+async function purgeSelectedChapters(): Promise<void> {
+  if (trashBusy.value || !trashSelectedIds.value.length) return
+  const ids = [...trashSelectedIds.value]
+  const ok = await requestConfirm({
+    title: '彻底删除章节',
+    description: `彻底删除所选 ${ids.length} 章后，正文与章节软链接将无法恢复。`,
+    confirmLabel: '彻底删除',
+    danger: true,
+  })
+  if (!ok) return
+  trashBusy.value = true
+  try {
+    await purgeBookChapters(props.bookId, ids)
+    pushToast({ message: `已彻底删除 ${ids.length} 章` })
+    await refreshTrash()
+  } catch (error) {
+    pushToast({ message: messageOf(error, '彻底删除失败') })
+  } finally {
+    trashBusy.value = false
   }
 }
 
@@ -421,10 +632,17 @@ async function removeLink(linkId: number): Promise<void> {
   }
 }
 
-/** 章节列表与页内大纲统一以右键菜单进入「链接作品」，不在工具栏单列按钮。 */
-function openChapterLinkMenu(event: MouseEvent, chapter: BookChapterSummary): void {
-  if (linking.value) return
+/** 目录项右键菜单：提供「链接作品」与单条「删除章节 / 解除收录」，不在工具栏单列按钮。 */
+function openChapterMenu(event: MouseEvent, chapter: BookChapterSummary): void {
+  if (linking.value || selecting.value || tocView.value === 'trash') return
   linkMenu.value = { open: true, x: event.clientX, y: event.clientY, chapterId: chapter.id, anchor: '' }
+}
+
+/** 行尾「⋯」打开同一章节菜单：以按钮位置锚定，触屏与键盘触发不依赖右键坐标。 */
+function openChapterMenuFromButton(event: MouseEvent, chapter: BookChapterSummary): void {
+  if (linking.value || selecting.value || tocView.value === 'trash') return
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  linkMenu.value = { open: true, x: rect.left, y: rect.bottom + 2, chapterId: chapter.id, anchor: '' }
 }
 
 /** 页内大纲项只在具备稳定锚点时提供入口，带入锚点即固定该小节挂接位置。 */
@@ -439,8 +657,14 @@ function openHeadingLinkMenu(event: MouseEvent, heading: PageHeading): void {
   }
 }
 
-/** 右键菜单选定后先切到目标章节（未保存改动仍走既有确认），再打开挂接面板。 */
+/** 右键菜单选定后：删除直接走章节删除流程并确认；链接先切到目标章节（未保存改动仍走既有确认）再打开挂接面板。 */
 async function onLinkMenuSelect(key: string): Promise<void> {
+  if (key === 'delete') {
+    const { chapterId } = linkMenu.value
+    linkMenu.value.open = false
+    if (chapterId) await removeChapters([chapterId])
+    return
+  }
   if (key !== 'link') return
   const { chapterId, anchor } = linkMenu.value
   linkMenu.value.open = false
@@ -507,38 +731,152 @@ watch(
       <div class="qm-reader-toc-head">
         <strong class="qm-reader-book-name">{{ book?.title || '加载中…' }}</strong>
         <div class="qm-reader-toc-ops">
-          <QmButton icon-only size="sm" aria-label="导入章节" title="导入章节" @click="importOpen = true">
-            <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M8 2.6v7.2M5.3 7.2 8 9.9l2.7-2.7M3 12.6h10" />
-            </svg>
-          </QmButton>
-          <QmButton icon-only size="sm" aria-label="新建章节" title="新建章节" @click="openCreateChapter">
-            <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M8 3.2v9.6M3.2 8h9.6" />
-            </svg>
-          </QmButton>
+          <template v-if="tocView === 'chapters'">
+            <QmButton icon-only size="sm" aria-label="导入章节" title="导入章节" @click="importOpen = true">
+              <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 2.6v7.2M5.3 7.2 8 9.9l2.7-2.7M3 12.6h10" />
+              </svg>
+            </QmButton>
+            <QmButton icon-only size="sm" aria-label="新建章节" title="新建章节" @click="openCreateChapter">
+              <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 3.2v9.6M3.2 8h9.6" />
+              </svg>
+            </QmButton>
+          </template>
+          <span class="qm-reader-trash-wrap">
+            <QmButton
+              icon-only
+              size="sm"
+              :aria-label="tocView === 'trash' ? '返回章节目录' : '章节回收站'"
+              :title="tocView === 'trash' ? '返回章节目录' : '章节回收站'"
+              :aria-pressed="tocView === 'trash'"
+              @click="toggleTrashView"
+            >
+              <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.6 4.6l.5 8h5.8l.5-8M6.7 6.8v3.6M9.3 6.8v3.6" />
+              </svg>
+            </QmButton>
+            <span v-if="tocView === 'chapters' && trashChapters.length" class="qm-reader-trash-badge">{{ trashChapters.length }}</span>
+          </span>
         </div>
       </div>
 
-      <div v-if="loadingBook" class="qm-reader-toc-empty">加载目录…</div>
-      <div v-else-if="!chapters.length" class="qm-reader-toc-empty">
-        <p>暂无章节正文</p>
-        <QmButton variant="primary" size="sm" @click="importOpen = true">导入文本拆章</QmButton>
-        <QmButton variant="secondary" size="sm" @click="openCreateChapter">手动新建章节</QmButton>
-      </div>
-      <ul v-else class="qm-reader-toc-list">
-        <li
-          v-for="(ch, idx) in chapters"
-          :key="ch.id"
-          class="qm-reader-toc-item"
-          :class="{ active: ch.id === activeChapterId }"
-          @click="selectChapter(ch.id)"
-          @contextmenu.prevent="openChapterLinkMenu($event, ch)"
-        >
-          <span class="qm-reader-toc-title">{{ idx + 1 }}. {{ ch.text_id ? '↗ ' : '' }}{{ ch.title }}</span>
-          <span class="qm-reader-toc-wc">{{ ch.word_count }}</span>
-        </li>
-      </ul>
+      <template v-if="tocView === 'chapters'">
+        <div v-if="!loadingBook && chapters.length" class="qm-reader-toc-bar">
+          <template v-if="selecting">
+            <span class="qm-reader-toc-meta">已选 {{ selectedChapterIds.length }} / {{ chapters.length }}</span>
+            <div class="qm-reader-toc-bar-ops">
+              <QmButton variant="text" size="sm" @click="toggleSelectAllChapters">{{ allSelected ? '取消全选' : '全选' }}</QmButton>
+              <QmButton variant="text" size="sm" @click="exitSelecting">退出</QmButton>
+            </div>
+          </template>
+          <template v-else>
+            <span class="qm-reader-toc-meta">共 {{ chapters.length }} 章</span>
+            <QmButton variant="text" size="sm" @click="toggleSelecting">多选</QmButton>
+          </template>
+        </div>
+
+        <div v-if="loadingBook" class="qm-reader-toc-empty">加载目录…</div>
+        <div v-else-if="!chapters.length" class="qm-reader-toc-empty">
+          <p>暂无章节正文</p>
+          <QmButton variant="primary" size="sm" @click="importOpen = true">导入文本拆章</QmButton>
+          <QmButton variant="secondary" size="sm" @click="openCreateChapter">手动新建章节</QmButton>
+        </div>
+        <ul v-else class="qm-reader-toc-list">
+          <li
+            v-for="(ch, idx) in chapters"
+            :key="ch.id"
+            class="qm-reader-toc-item"
+            :class="{ active: ch.id === activeChapterId, selected: selectedChapterIds.includes(ch.id), 'has-actions': !selecting }"
+            @click="selecting ? toggleChapterSelect(ch.id) : selectChapter(ch.id)"
+            @contextmenu.prevent="openChapterMenu($event, ch)"
+          >
+            <input
+              v-if="selecting"
+              type="checkbox"
+              class="qm-reader-toc-check"
+              :checked="selectedChapterIds.includes(ch.id)"
+              :aria-label="`选择章节 ${ch.title}`"
+              @click.stop
+              @change="toggleChapterSelect(ch.id)"
+            />
+            <span class="qm-reader-toc-title">{{ idx + 1 }}. {{ ch.text_id ? '↗ ' : '' }}{{ ch.title }}</span>
+            <span class="qm-reader-toc-wc">{{ ch.word_count }}</span>
+            <button
+              v-if="!selecting"
+              type="button"
+              class="qm-reader-toc-more"
+              :aria-label="`章节操作 ${ch.title}`"
+              @click.stop="openChapterMenuFromButton($event, ch)"
+            >⋯</button>
+          </li>
+        </ul>
+        <div v-if="selecting && chapters.length" class="qm-reader-toc-foot">
+          <QmButton
+            variant="danger"
+            size="sm"
+            :disabled="!selectedChapterIds.length"
+            @click="removeChapters(selectedChapterIds)"
+          >删除所选{{ selectedChapterIds.length ? ` (${selectedChapterIds.length})` : '' }}</QmButton>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="qm-reader-toc-bar">
+          <span class="qm-reader-toc-meta">章节回收站{{ trashChapters.length ? `（${trashChapters.length}）` : '' }}</span>
+          <div class="qm-reader-toc-bar-ops">
+            <QmButton
+              v-if="trashChapters.length"
+              variant="text"
+              size="sm"
+              :disabled="trashBusy"
+              @click="toggleSelectAllTrash"
+            >{{ allTrashSelected ? '取消全选' : '全选' }}</QmButton>
+            <QmButton variant="text" size="sm" @click="toggleTrashView">← 返回目录</QmButton>
+          </div>
+        </div>
+        <div v-if="trashLoading && !trashChapters.length" class="qm-reader-toc-empty">加载回收站…</div>
+        <div v-else-if="!trashChapters.length" class="qm-reader-toc-empty">
+          <p>回收站为空</p>
+        </div>
+        <template v-else>
+          <ul class="qm-reader-toc-list">
+            <li
+              v-for="ch in trashChapters"
+              :key="ch.id"
+              class="qm-reader-toc-item"
+              :class="{ selected: trashSelectedIds.includes(ch.id) }"
+              @click="toggleTrashSelect(ch.id)"
+            >
+              <input
+                type="checkbox"
+                class="qm-reader-toc-check"
+                :checked="trashSelectedIds.includes(ch.id)"
+                :aria-label="`选择已删除章节 ${ch.title}`"
+                @click.stop
+                @change="toggleTrashSelect(ch.id)"
+              />
+              <span class="qm-reader-toc-title">{{ ch.title }}</span>
+              <span class="qm-reader-toc-wc">{{ ch.word_count }}</span>
+            </li>
+          </ul>
+          <div class="qm-reader-toc-foot">
+            <QmButton
+              variant="secondary"
+              size="sm"
+              :disabled="trashBusy || !trashSelectedIds.length"
+              :loading="trashBusy"
+              @click="restoreSelectedChapters"
+            >恢复所选{{ trashSelectedIds.length ? ` (${trashSelectedIds.length})` : '' }}</QmButton>
+            <QmButton
+              variant="danger"
+              size="sm"
+              :disabled="trashBusy || !trashSelectedIds.length"
+              @click="purgeSelectedChapters"
+            >彻底删除{{ trashSelectedIds.length ? ` (${trashSelectedIds.length})` : '' }}</QmButton>
+          </div>
+        </template>
+      </template>
     </aside>
 
     <!-- 中间：工具条 + 纸面阅读/编辑区 -->
@@ -824,6 +1162,7 @@ watch(
 }
 
 .qm-reader-toc-item {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -855,6 +1194,45 @@ watch(
   font-size: 11px;
   color: var(--text-3);
   flex-shrink: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+/* 行尾「⋯」：桌面悬停时让字数淡出、把行尾让给操作入口；菜单与右键相同 */
+.qm-reader-toc-more {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-3);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.qm-reader-toc-item:hover .qm-reader-toc-more,
+.qm-reader-toc-more:focus-visible {
+  opacity: 1;
+}
+
+.qm-reader-toc-more:hover { color: var(--text); }
+
+.qm-reader-toc-item.has-actions:hover .qm-reader-toc-wc { opacity: 0; }
+
+/* 无悬停设备（触屏）：操作入口常显，右侧留位避免压住字数，并取消点按后残留的悬停淡出 */
+@media (hover: none), (pointer: coarse) {
+  .qm-reader-toc-more { opacity: 1; width: 30px; height: 30px; font-size: 15px; }
+  .qm-reader-toc-item.has-actions { padding-right: 42px; }
+  .qm-reader-toc-item.has-actions:hover .qm-reader-toc-wc { opacity: 1; }
 }
 
 .qm-reader-toc-empty {
@@ -865,6 +1243,79 @@ watch(
   flex-direction: column;
   gap: 8px;
   align-items: center;
+}
+
+/* 目录工具条：章节数/已选数与操作（多选、全选、返回目录） */
+.qm-reader-toc-bar {
+  padding: 6px 10px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 28px;
+}
+
+.qm-reader-toc-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-reader-toc-bar-ops {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.qm-reader-toc-item.selected {
+  background: var(--accent-soft);
+}
+
+.qm-reader-toc-check {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.qm-reader-toc-foot {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--line);
+}
+
+.qm-reader-toc-foot .qm-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.qm-reader-trash-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.qm-reader-trash-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--text-2);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
 }
 
 .qm-reader-center {
@@ -1155,6 +1606,13 @@ watch(
   .qm-reader-toc-head { padding: 10px 8px; }
   .qm-reader-toc-head .qm-btn { min-height: 32px; }
   .qm-reader-toc-item { min-height: 40px; font-size: 13.5px; }
+  /* 目录多选条、回收站工具条与底部操作行抬到 36px 触控档，勾选框放大到 18px（整行仍可点选） */
+  .qm-reader-toc-bar { padding: 8px 8px 0; min-height: 44px; }
+  .qm-reader-toc-bar .qm-btn { min-height: 36px; padding: 0 8px; font-size: 12.5px; }
+  .qm-reader-toc-check { width: 18px; height: 18px; }
+  .qm-reader-toc-foot { padding: 8px; }
+  .qm-reader-toc-foot .qm-btn { min-height: 36px; font-size: 12.5px; }
+  .qm-reader-toc-more { width: 32px; height: 32px; font-size: 16px; }
 
   /* 章节翻页：窄屏隐去长章节名，只保留方向 */
   .qm-pager-wide { display: none; }

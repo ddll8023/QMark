@@ -1,8 +1,9 @@
 <!-- 书目编辑及 JSON 批量导入；复用人物署名选择器。 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { findAuthors, roles, saveAuthor, type Person } from '../api/authors'
 import type {
-
+  AuthorRole,
   BookAuthorInput,
   BookCreatePayload,
   BookDetail,
@@ -11,6 +12,7 @@ import type {
   EditionFormat,
   ReadingStatus,
 } from '../api/books'
+import { messageOf } from '../api/client'
 import type { ShelfTreeNode } from '../composables/useBooks'
 import QmButton from './QmButton.vue'
 import QmSelect from './QmSelect.vue'
@@ -67,7 +69,14 @@ const editionDownloadNote = ref('')
 const jsonRaw = ref('')
 const skipExisting = ref(true)
 const localError = ref<string | null>(null)
+const previewItems = ref<ParsedBook[]>([])
+const matches = ref(new Map<string, Person[]>())
+const chosen = ref(new Map<string, number>())
+const matching = ref(false)
 const titleRef = ref<HTMLInputElement | null>(null)
+
+/** 解析后的书目草稿：署名统一为对象，供预览与补齐人物编号。 */
+type ParsedBook = Omit<BookImportItem, 'authors'> & { authors: BookAuthorInput[] }
 
 const STATUS_OPTIONS: { value: ReadingStatus; label: string }[] = [
   { value: 'want_to_read', label: '想读' },
@@ -121,6 +130,9 @@ function resetForm(book: BookDetail | null): void {
   localError.value = null
   mode.value = 'form'
   jsonRaw.value = ''
+  previewItems.value = []
+  matches.value.clear()
+  chosen.value.clear()
   if (!book) {
     title.value = ''
     subtitle.value = ''
@@ -199,27 +211,125 @@ function parseTags(raw: string): string[] {
     .filter(Boolean)
 }
 
+/** 解析单条书目 JSON：仅 title 必填，校验署名结构并把字符串署名归一为著者。 */
+function parseBook(value: unknown): ParsedBook {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('每条书目必须是对象')
+  }
+  const row = value as Record<string, unknown>
+  if (typeof row.title !== 'string' || !row.title.trim()) {
+    throw new Error('每条书目必须包含非空 title')
+  }
+  if (row.authors !== undefined && !Array.isArray(row.authors)) {
+    throw new Error('authors 必须是数组')
+  }
+  const authors = (row.authors ?? []).map((item: unknown) => {
+    if (typeof item === 'string') {
+      const name = item.trim()
+      if (!name) throw new Error('署名缺少姓名')
+      return { name, role: 'author' as AuthorRole }
+    }
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('署名必须是姓名对象或字符串')
+    }
+    const a = item as Record<string, unknown>
+    if (typeof a.name !== 'string' || !a.name.trim()) throw new Error('署名缺少姓名')
+    const role = a.role ?? 'author'
+    if (typeof role !== 'string' || !Object.hasOwn(roles, role)) {
+      throw new Error(`未知署名角色 ${String(role)}`)
+    }
+    if (a.id !== undefined && typeof a.id !== 'number') throw new Error('作者编号必须为数字')
+    return a.id !== undefined
+      ? { id: a.id, name: a.name.trim(), role: role as AuthorRole }
+      : { name: a.name.trim(), role: role as AuthorRole }
+  })
+  return { ...(row as unknown as BookImportItem), title: row.title.trim(), authors }
+}
+
+/** 解析 JSON 并按姓名探测已有作者：库中同名或跨书目共用的署名需用户显式指定人物。 */
+async function previewBooks(): Promise<void> {
+  if (matching.value) return
+  const raw = jsonRaw.value.trim()
+  if (!raw) {
+    localError.value = '请先粘贴 JSON 内容'
+    return
+  }
+  localError.value = null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    localError.value = 'JSON 格式解析失败，请检查括号与引号'
+    return
+  }
+  const values = Array.isArray(parsed) ? parsed : [parsed]
+  if (!values.length || values.length > 500) {
+    localError.value = '请提供 1 至 500 条书目'
+    return
+  }
+  matching.value = true
+  try {
+    const drafts = values.map(parseBook)
+    const nameCounts = new Map<string, number>()
+    for (const draft of drafts) {
+      const names = new Set(draft.authors.filter((a) => a.id === undefined).map((a) => a.name))
+      for (const name of names) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
+    }
+    matches.value.clear()
+    chosen.value.clear()
+    for (const name of nameCounts.keys()) {
+      const people: Person[] = []
+      for (let page = 1; ; page++) {
+        const result = await findAuthors(name, page)
+        people.push(...result.items.filter((a) => a.name === name))
+        if (page * 30 >= result.total) break
+      }
+      // 与作品导入一致：同名新署名跨书目复用必须由用户明确指定，不靠字符串自动合并。
+      if (people.length || (nameCounts.get(name) ?? 0) > 1) matches.value.set(name, people)
+    }
+    previewItems.value = drafts
+  } catch (reason) {
+    localError.value = reason instanceof Error ? reason.message : '预览失败'
+  } finally {
+    matching.value = false
+  }
+}
+
+/** 新建人物并选定为当前姓名的共用作者，避免同名署名被静默拆成多个人物。 */
+async function createPerson(name: string): Promise<void> {
+  if (matching.value) return
+  matching.value = true
+  localError.value = null
+  try {
+    const person = await saveAuthor({ name, aliases: '', lifespan: '', bio: '' })
+    matches.value.set(name, [...(matches.value.get(name) ?? []), person])
+    chosen.value.set(name, person.id)
+  } catch (reason) {
+    localError.value = messageOf(reason, '新建作者失败')
+  } finally {
+    matching.value = false
+  }
+}
+
+/** 返回 JSON 编辑态并丢弃预览；原文保留供修改。 */
+function backToRaw(): void {
+  previewItems.value = []
+  matches.value.clear()
+  chosen.value.clear()
+  localError.value = null
+}
+
 function submitForm(): void {
   if (props.saving) return
   localError.value = null
 
   if (mode.value === 'json') {
-    const raw = jsonRaw.value.trim()
-    if (!raw) {
-      localError.value = '请先粘贴 JSON 内容'
-      return
-    }
-    try {
-      const parsed = JSON.parse(raw) as unknown
-      const items = Array.isArray(parsed) ? parsed : [parsed]
-      if (!items.length || typeof items[0] !== 'object' || items[0] === null) {
-        localError.value = 'JSON 必须为书目对象或书目对象数组'
-        return
-      }
-      emit('submit-import', items as BookImportItem[], skipExisting.value)
-    } catch {
-      localError.value = 'JSON 格式解析失败，请检查括号与引号'
-    }
+    if (!previewItems.value.length) return
+    const items = previewItems.value.map((book) => ({
+      ...book,
+      authors: book.authors.map((a) => (a.id !== undefined ? a : { ...a, id: chosen.value.get(a.name) })),
+    }))
+    emit('submit-import', items, skipExisting.value)
     return
   }
 
@@ -322,8 +432,8 @@ function submitForm(): void {
 }
 
 function fillTemplate(): void {
+  backToRaw()
   jsonRaw.value = JSON_TEMPLATE
-  localError.value = null
 }
 </script>
 
@@ -357,28 +467,72 @@ function fillTemplate(): void {
         </div>
 
         <div v-if="mode === 'json'" class="qm-dialog-body qm-book-dialog-body">
-          <div class="qm-book-json-bar">
-            <span class="qm-field-hint">支持单个书目对象或书目对象数组，仅 title 必填</span>
-            <QmButton variant="text" size="sm" @click="fillTemplate">填入示例</QmButton>
-          </div>
-          <textarea
-            v-model="jsonRaw"
-            class="qm-input qm-book-textarea-lg"
-            rows="12"
-            placeholder="粘贴书目 JSON 数组或对象，已有作者请同时填写 id 和 name"
-            aria-label="书目 JSON"
-          />
-          <div class="qm-book-switch-row">
-            <span class="qm-field-hint">跳过书库中已存在的同名书籍</span>
-            <button
-              type="button"
-              class="qm-switch"
-              role="switch"
-              aria-label="跳过书库中已存在的同名书籍"
-              :aria-checked="skipExisting"
-              @click="skipExisting = !skipExisting"
-            ></button>
-          </div>
+          <template v-if="!previewItems.length">
+            <div class="qm-book-json-bar">
+              <span class="qm-field-hint">支持单个书目对象或书目对象数组，仅 title 必填</span>
+              <QmButton variant="text" size="sm" @click="fillTemplate">填入示例</QmButton>
+            </div>
+            <textarea
+              v-model="jsonRaw"
+              class="qm-input qm-book-textarea-lg"
+              rows="12"
+              placeholder="粘贴书目 JSON 数组或对象，已有作者可只写 name，预览时匹配人物或新建"
+              aria-label="书目 JSON"
+            />
+            <div class="qm-book-switch-row">
+              <span class="qm-field-hint">跳过书库中已存在的同名书籍</span>
+              <button
+                type="button"
+                class="qm-switch"
+                role="switch"
+                aria-label="跳过书库中已存在的同名书籍"
+                :aria-checked="skipExisting"
+                @click="skipExisting = !skipExisting"
+              ></button>
+            </div>
+          </template>
+
+          <template v-else>
+            <p class="qm-book-import-hint">
+              预览后按姓名匹配已有作者；已有同名作者或跨书目共用的姓名须在匹配行指定人物，不同人物同名请在 JSON 中直接填写
+              <code>id</code> 与 <code>name</code>。
+            </p>
+            <section v-if="matches.size" class="qm-book-import-sec">
+              <h3 class="qm-book-import-title">署名作者匹配</h3>
+              <div class="qm-book-import-list">
+                <div v-for="[name, people] in matches" :key="name" class="qm-book-match-row">
+                  <span class="qm-book-match-name">{{ name }}</span>
+                  <div class="qm-book-match-ops">
+                    <QmSelect
+                      v-if="people.length"
+                      :model-value="chosen.get(name)"
+                      :aria-label="`匹配作者 ${name}`"
+                      :disabled="matching || props.saving"
+                      :options="people.map((p) => ({ value: p.id, label: `${p.name}${p.lifespan ? ` ${p.lifespan}` : ''} #${p.id}` }))"
+                      @update:model-value="(id) => id !== undefined && chosen.set(name, id)"
+                    />
+                    <QmButton
+                      v-if="!chosen.has(name)"
+                      size="sm"
+                      :disabled="matching || props.saving"
+                      @click="createPerson(name)"
+                    >
+                      新建作者并共用
+                    </QmButton>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="qm-book-import-sec">
+              <h3 class="qm-book-import-title">待导入书目（{{ previewItems.length }}）</h3>
+              <div class="qm-book-import-list">
+                <div v-for="(book, i) in previewItems" :key="i" class="qm-book-preview-row">
+                  <strong>{{ book.title }}</strong>
+                  <span class="qm-book-preview-authors">{{ book.authors.map((a) => a.name).join('、') || '未署作者' }}</span>
+                </div>
+              </div>
+            </section>
+          </template>
         </div>
 
         <div v-else class="qm-dialog-body qm-book-dialog-body">
@@ -538,9 +692,32 @@ function fillTemplate(): void {
         <p class="qm-dialog-msg" role="alert">{{ localError || props.error }}</p>
 
         <div class="qm-dialog-actions">
+          <QmButton
+            v-if="mode === 'json' && previewItems.length"
+            variant="text"
+            size="md"
+            :disabled="matching || props.saving"
+            @click="backToRaw"
+          >← 修改原文</QmButton>
           <span class="qm-spacer"></span>
           <QmButton variant="secondary" size="md" @click="emit('close')">取消</QmButton>
-          <QmButton type="submit" variant="primary" size="md" :loading="props.saving">
+          <QmButton
+            v-if="mode === 'json' && !previewItems.length"
+            type="button"
+            variant="primary"
+            size="md"
+            :loading="matching"
+            :disabled="!jsonRaw.trim()"
+            @click="previewBooks"
+          >解析并预览</QmButton>
+          <QmButton
+            v-else
+            type="submit"
+            variant="primary"
+            size="md"
+            :loading="props.saving"
+            :disabled="mode === 'json' && chosen.size !== matches.size"
+          >
             {{ mode === 'json' ? '开始导入' : isEdit ? '保存修改' : '创建书籍' }}
           </QmButton>
         </div>
@@ -654,6 +831,81 @@ function fillTemplate(): void {
   gap: 8px;
 }
 
+.qm-book-import-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.qm-book-import-hint code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--chip);
+}
+
+.qm-book-import-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qm-book-import-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.qm-book-import-list {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.qm-book-match-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.qm-book-match-row:last-child { border-bottom: 0; }
+
+.qm-book-match-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.qm-book-match-ops {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qm-book-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.qm-book-preview-row:last-child { border-bottom: 0; }
+
+.qm-book-preview-authors {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
 .qm-field-hint {
   font-size: 12px;
   color: var(--text-3);
@@ -672,6 +924,10 @@ function fillTemplate(): void {
   .qm-book-dialog-head { flex-wrap: wrap; gap: 8px; }
   .qm-dialog-actions { flex-wrap: wrap; padding: 14px; }
   .qm-book-json-bar { flex-wrap: wrap; }
+  /* 署名匹配行上下堆叠：作者名在上，下拉与新建按钮占满整行 */
+  .qm-book-match-row { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; }
+  .qm-book-match-ops { width: 100%; }
+  .qm-book-match-ops .qm-select { flex: 1 1 140px; min-width: 0; }
 }
 
 @media (max-width: 640px) {

@@ -262,7 +262,7 @@ class BookEditionOut(BaseModel):
 
 
 class BookChapterSummaryOut(BaseModel):
-    """章节目录项（不含正文，供目录与概览展示）。"""
+    """章节目录项（不含正文，供目录、回收站与概览展示）。"""
 
     id: int
     book_id: int
@@ -271,6 +271,7 @@ class BookChapterSummaryOut(BaseModel):
     word_count: int
     sort_order: int
     updated_at: datetime
+    deleted_at: datetime | None = None
 
 
 class BookChapterHeadingOut(BaseModel):
@@ -340,6 +341,20 @@ class BookChapterIdRequest(BaseModel):
     """按章节主键操作。"""
 
     id: int
+
+
+class BookChapterBatchRequest(BaseModel):
+    """按书目批量操作目录项（删除、恢复或彻底删除回收站章节）。"""
+
+    book_id: int
+    ids: list[int] = Field(min_length=1, max_length=5000)
+
+
+class BookChapterBatchResultOut(BaseModel):
+    """批量删除结果：软删除进回收站的普通章数与直接解除收录的引用项数。"""
+
+    deleted: int
+    unlinked: int
 
 
 class BookChapterReorderRequest(BaseModel):

@@ -29,6 +29,8 @@ from qmark.modules.books.schemas import (
     BookAuthorIn,
     BookAuthorOut,
     BookBatchRequest,
+    BookChapterBatchRequest,
+    BookChapterBatchResultOut,
     BookChapterCreateRequest,
     BookChapterDetailOut,
     BookChapterHeadingOut,
@@ -947,14 +949,14 @@ def list_chapters(session: Session, book_id: int) -> list[BookChapterSummaryOut]
 
 
 def _directory(session: Session, book_ids: list[int]) -> list[BookChapterSummaryOut]:
-    """引用只读取文本字数，不在章节复制正文。"""
+    """引用只读取文本字数，不在章节复制正文；已移入章节回收站的记录不进入目录。"""
     rows = session.execute(
         select(
             BookChapter.id, BookChapter.book_id, BookChapter.title, BookChapter.text_id,
             func.coalesce(WorkText.word_count, BookChapter.word_count).label("word_count"),
             BookChapter.sort_order, BookChapter.updated_at,
         ).outerjoin(WorkText, WorkText.id == BookChapter.text_id)
-        .where(BookChapter.book_id.in_(book_ids))
+        .where(BookChapter.book_id.in_(book_ids), BookChapter.deleted_at.is_(None))
         .order_by(BookChapter.sort_order, BookChapter.id)
     ).mappings()
     return [BookChapterSummaryOut.model_validate(row) for row in rows]
@@ -992,7 +994,7 @@ def _refresh_chapter_links(
 def _read_chapter_detail(session: Session, chapter_id: int) -> BookChapterDetailOut:
     """读取单章正文、小节锚点与字数；调用方持有事务边界。"""
     chapter = session.get(BookChapter, chapter_id)
-    if chapter is None:
+    if chapter is None or chapter.deleted_at is not None:
         raise NotFoundError("章节不存在")
     headings = _normalize_chapter_content(chapter)
     result = BookChapterDetailOut.model_validate(chapter, from_attributes=True)
@@ -1068,6 +1070,8 @@ def update_chapter(session: Session, payload: BookChapterUpdateRequest) -> BookC
         chapter = session.get(BookChapter, payload.id)
         if chapter is None:
             raise NotFoundError("章节不存在")
+        if chapter.deleted_at is not None:
+            raise DomainError("章节已在回收站，请先恢复")
         book = _get_book_or_404(session, chapter.book_id)
         if book.deleted_at is not None:
             raise DomainError("请先从回收站恢复书籍后再编辑章节")
@@ -1093,24 +1097,127 @@ def update_chapter(session: Session, payload: BookChapterUpdateRequest) -> BookC
 
 
 def delete_chapter(session: Session, chapter_id: int) -> None:
-    """删除目录项；普通章正文随之删除，引用项只解除收录。"""
+    """删除目录项：普通章移入章节回收站（正文与软链接保留，可恢复）；收录项直接解除收录。"""
     with session.begin():
         chapter = session.get(BookChapter, chapter_id)
         if chapter is None:
             raise NotFoundError("章节不存在")
+        if chapter.deleted_at is not None:
+            raise DomainError("章节已在回收站")
         book = _get_book_or_404(session, chapter.book_id)
-        session.execute(delete(BookChapterLink).where(BookChapterLink.chapter_id == chapter.id))
-        session.delete(chapter)
+        now = _utcnow()
+        if chapter.text_id is not None:
+            session.execute(delete(BookChapterLink).where(BookChapterLink.chapter_id == chapter.id))
+            session.delete(chapter)
+        else:
+            chapter.deleted_at = now
+            chapter.updated_at = now
+        book.updated_at = now
+
+
+def delete_chapters(session: Session, payload: BookChapterBatchRequest) -> BookChapterBatchResultOut:
+    """批量删除目录项：普通章移入章节回收站，收录项解除收录；整批校验通过才写入。"""
+    ids = list(dict.fromkeys(payload.ids))
+    with session.begin():
+        book = _get_book_or_404(session, payload.book_id)
+        if book.deleted_at is not None:
+            raise DomainError("请先从回收站恢复书籍后再编辑章节")
+        rows = session.scalars(
+            select(BookChapter).where(
+                BookChapter.book_id == book.id,
+                BookChapter.id.in_(ids),
+                BookChapter.deleted_at.is_(None),
+            )
+        ).all()
+        if len(rows) != len(ids):
+            raise DomainError("章节列表已变化，请刷新后重试")
+        now = _utcnow()
+        soft_deleted = 0
+        unlinked = 0
+        for chapter in rows:
+            if chapter.text_id is not None:
+                session.execute(delete(BookChapterLink).where(BookChapterLink.chapter_id == chapter.id))
+                session.delete(chapter)
+                unlinked += 1
+            else:
+                chapter.deleted_at = now
+                chapter.updated_at = now
+                soft_deleted += 1
+        book.updated_at = now
+    return BookChapterBatchResultOut(deleted=soft_deleted, unlinked=unlinked)
+
+
+def list_deleted_chapters(session: Session, book_id: int) -> list[BookChapterSummaryOut]:
+    """返回指定书籍的章节回收站（仅软删除的普通章），按删除时间倒序。"""
+    _get_book_or_404(session, book_id)
+    rows = session.execute(
+        select(
+            BookChapter.id, BookChapter.book_id, BookChapter.text_id, BookChapter.title,
+            BookChapter.word_count, BookChapter.sort_order, BookChapter.updated_at,
+            BookChapter.deleted_at,
+        )
+        .where(BookChapter.book_id == book_id, BookChapter.deleted_at.is_not(None))
+        .order_by(BookChapter.deleted_at.desc(), BookChapter.id.desc())
+    ).mappings()
+    return [BookChapterSummaryOut.model_validate(row) for row in rows]
+
+
+def restore_chapters(session: Session, payload: BookChapterBatchRequest) -> dict[str, int]:
+    """从章节回收站恢复所选章节；保留原 sort_order 回到目录原相对位置。"""
+    ids = list(dict.fromkeys(payload.ids))
+    with session.begin():
+        book = _get_book_or_404(session, payload.book_id)
+        if book.deleted_at is not None:
+            raise DomainError("请先从回收站恢复书籍后再操作章节")
+        rows = session.scalars(
+            select(BookChapter).where(
+                BookChapter.book_id == book.id,
+                BookChapter.id.in_(ids),
+                BookChapter.deleted_at.is_not(None),
+            )
+        ).all()
+        if len(rows) != len(ids):
+            raise DomainError("回收站章节已变化，请刷新后重试")
+        now = _utcnow()
+        for chapter in rows:
+            chapter.deleted_at = None
+            chapter.updated_at = now
+        book.updated_at = now
+        restored = len(rows)
+    return {"restored": restored}
+
+
+def purge_chapters(session: Session, payload: BookChapterBatchRequest) -> dict[str, int]:
+    """彻底删除章节回收站中的章节及其软链接，不可恢复。"""
+    ids = list(dict.fromkeys(payload.ids))
+    with session.begin():
+        book = _get_book_or_404(session, payload.book_id)
+        rows = session.scalars(
+            select(BookChapter).where(
+                BookChapter.book_id == book.id,
+                BookChapter.id.in_(ids),
+                BookChapter.deleted_at.is_not(None),
+            )
+        ).all()
+        if len(rows) != len(ids):
+            raise DomainError("回收站章节已变化，请刷新后重试")
+        chapter_ids = [chapter.id for chapter in rows]
+        session.execute(delete(BookChapterLink).where(BookChapterLink.chapter_id.in_(chapter_ids)))
+        session.execute(delete(BookChapter).where(BookChapter.id.in_(chapter_ids)))
         book.updated_at = _utcnow()
+        purged = len(rows)
+    return {"purged": purged}
 
 
 def reorder_chapters(session: Session, payload: BookChapterReorderRequest) -> None:
-    """按提交的章节主键列表重排顺序。"""
+    """按提交的章节主键列表重排顺序；回收站章节不参与目录顺序校验。"""
     with session.begin():
         book = _get_book_or_404(session, payload.book_id)
         existing_ids = set(
             session.execute(
-                select(BookChapter.id).where(BookChapter.book_id == book.id)
+                select(BookChapter.id).where(
+                    BookChapter.book_id == book.id, BookChapter.deleted_at.is_(None)
+                )
             )
             .scalars()
             .all()
@@ -1132,7 +1239,7 @@ MAX_CHAPTER_CONTENT_BYTES = 16_000_000
 
 
 def import_chapters(session: Session, payload: BookChapterImportRequest) -> list[BookChapterSummaryOut]:
-    """追加普通章或替换全部目录项；替换同时解除引用，不删除作品文本。"""
+    """追加普通章或替换全部目录项；替换同时清空章节回收站并解除引用，不删除作品文本。"""
     for idx, item in enumerate(payload.chapters):
         if len(item.content.encode("utf-8")) > MAX_CHAPTER_CONTENT_BYTES:
             label = item.title.strip()[:24] or f"第 {idx + 1} 章"
@@ -1213,7 +1320,7 @@ def list_chapter_links(session: Session, chapter_id: int) -> list[BookChapterLin
     """返回章节的软链接列表（含有效性），供阅读器展示与移除。"""
     with session.begin():
         chapter = session.get(BookChapter, chapter_id)
-        if chapter is None:
+        if chapter is None or chapter.deleted_at is not None:
             raise NotFoundError("章节不存在")
         headings = _normalize_chapter_content(chapter)
         anchors = {h.anchor for h in headings}
@@ -1229,7 +1336,7 @@ def create_chapter_link(session: Session, payload: BookChapterLinkCreateRequest)
     """在章节或章内小节处单向链接一部未删除的作品；不承载正文，也不影响作品删除。"""
     with session.begin():
         chapter = session.get(BookChapter, payload.chapter_id)
-        if chapter is None:
+        if chapter is None or chapter.deleted_at is not None:
             raise NotFoundError("章节不存在")
         book = _get_book_or_404(session, chapter.book_id)
         if book.deleted_at is not None:

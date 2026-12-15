@@ -44,6 +44,7 @@ import { useMediaQuery } from '../composables/useMediaQuery'
 import { requestConfirm } from '../composables/useConfirm'
 import { pushToast } from '../composables/useToast'
 
+const props = withDefaults(defineProps<{ homeToken?: number }>(), { homeToken: 0 })
 const books = useBooks()
 const {
   scope,
@@ -202,6 +203,25 @@ onBeforeUnmount(() => {
   books.dispose()
 })
 
+/** 顶部导航再次点击「书库」：退出阅读器与详情抽屉、目录切回书籍并清空筛选，回到书库模块首页。 */
+function goBooksHome(): void {
+  if (isNarrow.value) sidebarOpen.value = false
+  if (
+    catalog.value === 'books' &&
+    isOverview.value &&
+    readingBookId.value === null &&
+    !drawerOpen.value
+  ) {
+    return
+  }
+  books.setScope('overview')
+}
+
+watch(
+  () => props.homeToken,
+  () => goBooksHome(),
+)
+
 watch(keywordInput, (val) => {
   if (keywordTimer !== null) window.clearTimeout(keywordTimer)
   keywordTimer = window.setTimeout(() => {
@@ -288,8 +308,14 @@ async function handleImportBooks(importItems: BookImportItem[], skipExisting: bo
   try {
     const res = await importBooks(importItems, skipExisting)
     bookDialogOpen.value = false
+    const failedText = res.failed
+      .slice(0, 3)
+      .map((f) => `${f.title}：${f.reason}`)
+      .join('；')
     pushToast({
-      message: `导入 ${res.imported.length} 本，跳过 ${res.skipped.length} 本，失败 ${res.failed.length} 本`,
+      message:
+        `导入 ${res.imported.length} 本，跳过 ${res.skipped.length} 本，失败 ${res.failed.length} 本` +
+        (failedText ? `；${failedText}${res.failed.length > 3 ? '…' : ''}` : ''),
     })
     await books.loadFacets()
     if (isOverview.value) books.setScope('all')
