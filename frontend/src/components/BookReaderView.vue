@@ -1,17 +1,21 @@
-<!-- 共享阅读器：独立作品只读展示；书内普通章可编辑，收录项按版本读取，仅允许解除引用。 -->
+<!-- 共享阅读器：独立作品只读展示；书内普通章可编辑，收录项按版本读取，仅允许解除引用；章节与小节可单向软链接作品。 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BookChapterImportDialog from './BookChapterImportDialog.vue'
+import WorkLinkPicker from './WorkLinkPicker.vue'
 import WorkPicker from './WorkPicker.vue'
 import QmButton from './QmButton.vue'
 import {
   createBookChapter,
   deleteBookChapter,
+  deleteChapterLink,
   fetchBookChapterDetail,
   fetchBookDetail,
+  fetchChapterLinks,
   importBookChapters,
   updateBookChapter,
   type BookChapterDetail,
+  type BookChapterLink,
   type BookChapterSummary,
   type BookDetail,
 } from '../api/books'
@@ -21,10 +25,15 @@ import { useMediaQuery } from '../composables/useMediaQuery'
 import { pushToast } from '../composables/useToast'
 import { createMarkdown } from '../utils/markdown'
 
+/** 与文档预览一致：渲染前剥离小节锚点标记行，锚点只用于标题定位。 */
+const ANCHOR_LINE_RE = /^[ \t]*<!--\s*qmark-anchor:[^>]*-->[ \t]*$/gm
+
 interface PageHeading {
   id: string
   level: number
   text: string
+  /** 小节锚点；独立作品正文没有锚点。 */
+  anchor?: string
 }
 
 const props = withDefaults(defineProps<{ bookId?: number; standalone?: string }>(), { bookId: 0 })
@@ -34,7 +43,7 @@ function included(id: number) {
   picking.value = false
   void loadBookAndSelect(id)
 }
-const emit = defineEmits<{ back: [] }>()
+const emit = defineEmits<{ back: []; work: [id: number] }>()
 
 const book = ref<BookDetail | null>(null)
 const chapters = ref<BookChapterSummary[]>([])
@@ -56,6 +65,9 @@ watch(isNarrow, (narrow) => {
 
 const editTitle = ref('')
 const editContent = ref('')
+/** 章节作品软链接（只作单向跳转）：章级链接显示在章头，小节链接附着在正文标题旁。 */
+const linking = ref(false)
+const chapterLinks = ref<BookChapterLink[]>([])
 const importOpen = ref(false)
 const importSaving = ref(false)
 const importError = ref<string | null>(null)
@@ -80,25 +92,57 @@ const dirty = computed(
     (editTitle.value !== chapterDetail.value.title || editContent.value !== chapterDetail.value.content),
 )
 
-/** 复用 Markdown 渲染独立文本或章节；作品保留诗行，页内标题编号仅用于当前渲染。 */
+/** 章头展示章级链接，以及小节锚点已找不到的失效链接；正常小节链接附着在正文标题旁。 */
+const headLinks = computed(() => chapterLinks.value.filter((link) => !link.anchor || link.section_missing))
+
+/** 复用 Markdown 渲染独立文本或章节；作品保留诗行，小节标题以稳定锚点为 id 并附着链接标记。 */
 const renderedChapter = computed<{ html: string; headings: PageHeading[] }>(() => {
   const source = props.standalone ?? chapterDetail.value?.content ?? ''
   if (!source.trim()) return { html: '', headings: [] }
 
   const headings: PageHeading[] = []
+  const anchors = chapterDetail.value?.headings ?? []
+  const byAnchor = new Map<string, BookChapterLink[]>()
+  for (const link of chapterLinks.value) {
+    if (!link.anchor || link.section_missing) continue
+    const list = byAnchor.get(link.anchor) ?? []
+    list.push(link)
+    byAnchor.set(link.anchor, list)
+  }
   // 诗行不按普通 Markdown 软换行合并。
   md.set({ breaks: props.standalone !== undefined || Boolean(chapterDetail.value?.text_id) })
-  const rawHtml = md.render(source)
+  const rawHtml = md.render(source.replace(ANCHOR_LINE_RE, ''))
   const doc = new DOMParser().parseFromString(rawHtml, 'text/html')
-  const nodes = doc.body.querySelectorAll('h1, h2, h3, h4')
+  const nodes = doc.body.querySelectorAll('h1, h2, h3, h4, h5, h6')
   nodes.forEach((node, idx) => {
-    const id = `ch-h-${idx + 1}`
+    const anchor = anchors[idx]?.anchor
+    const id = anchor ? `h-${anchor}` : `ch-h-${idx + 1}`
     node.id = id
-    headings.push({
-      id,
-      level: Number(node.tagName.slice(1)) || 2,
-      text: (node.textContent || '').trim() || `小节 ${idx + 1}`,
-    })
+    const level = Number(node.tagName.slice(1)) || 2
+    const text = (node.textContent || '').trim() || `小节 ${idx + 1}`
+    if (level <= 4) headings.push({ id, level, text, anchor })
+    const attached = anchor ? byAnchor.get(anchor) : undefined
+    if (!attached?.length) return
+    const wrap = doc.createElement('span')
+    wrap.className = 'qm-reader-hlinks'
+    for (const link of attached) {
+      const main = doc.createElement('button')
+      main.type = 'button'
+      main.className = `qm-reader-wlink-main${link.valid ? '' : ' is-invalid'}`
+      main.dataset.linkWork = String(link.work_id)
+      main.dataset.valid = link.valid ? '1' : '0'
+      main.textContent = link.work_title || '作品已失效'
+      main.title = link.valid ? `打开作品：${link.work_title}` : '作品或原小节已不存在'
+      wrap.appendChild(main)
+      const remove = doc.createElement('button')
+      remove.type = 'button'
+      remove.className = 'qm-reader-wlink-x'
+      remove.dataset.unlink = String(link.id)
+      remove.setAttribute('aria-label', `移除链接 ${link.title}`)
+      remove.textContent = '×'
+      wrap.appendChild(remove)
+    }
+    node.appendChild(wrap)
   })
   return { html: doc.body.innerHTML, headings }
 })
@@ -140,15 +184,20 @@ async function selectChapter(id: number): Promise<void> {
   activeChapterId.value = id
   if (isNarrow.value) tocOpen.value = false
   chapterDetail.value = null
+  chapterLinks.value = []
   mode.value = 'read'
   chapterController?.abort()
   const seq = ++chapterSeq
   chapterController = new AbortController()
   loadingChapter.value = true
   try {
-    const detail = await fetchBookChapterDetail(id, chapterController.signal)
+    const [detail, links] = await Promise.all([
+      fetchBookChapterDetail(id, chapterController.signal),
+      fetchChapterLinks(id, chapterController.signal).catch(() => [] as BookChapterLink[]),
+    ])
     if (seq !== chapterSeq) return
     chapterDetail.value = detail
+    chapterLinks.value = links
     editTitle.value = detail.title
     editContent.value = detail.content
     stageRef.value?.scrollTo({ top: 0 })
@@ -188,6 +237,8 @@ async function saveChapter(): Promise<void> {
       item.title = updated.title
       item.word_count = updated.word_count
     }
+    // 正文保存后后端已按锚点刷新标题快照，这里取回最新链接状态。
+    chapterLinks.value = await fetchChapterLinks(updated.id).catch(() => chapterLinks.value)
     mode.value = 'read'
     pushToast({ message: '章节已保存' })
   } catch (error) {
@@ -223,6 +274,7 @@ async function addNewChapter(): Promise<void> {
     })
     activeChapterId.value = created.id
     chapterDetail.value = created
+    chapterLinks.value = []
     editTitle.value = created.title
     editContent.value = created.content
     mode.value = 'edit'
@@ -254,6 +306,7 @@ async function removeCurrentChapter(): Promise<void> {
     } else {
       activeChapterId.value = null
       chapterDetail.value = null
+      chapterLinks.value = []
       mode.value = 'read'
     }
   } catch (error) {
@@ -286,6 +339,49 @@ async function handleImportChapters(
 function scrollToHeading(id: string): void {
   const el = stageRef.value?.querySelector<HTMLElement>(`#${CSS.escape(id)}`)
   el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+/** 软链接创建成功后只刷新链接，不重载章节正文。 */
+async function linkAdded(): Promise<void> {
+  linking.value = false
+  if (!chapterDetail.value) return
+  try {
+    chapterLinks.value = await fetchChapterLinks(chapterDetail.value.id)
+    pushToast({ message: '已链接作品' })
+  } catch (error) {
+    pushToast({ message: messageOf(error, '刷新链接失败') })
+  }
+}
+
+function openLink(link: BookChapterLink): void {
+  if (!link.valid || link.work_deleted) return
+  emit('work', link.work_id)
+}
+
+async function removeLink(linkId: number): Promise<void> {
+  try {
+    await deleteChapterLink(linkId)
+    chapterLinks.value = chapterLinks.value.filter((link) => link.id !== linkId)
+    pushToast({ message: '已移除链接' })
+  } catch (error) {
+    pushToast({ message: messageOf(error, '移除链接失败') })
+  }
+}
+
+/** 正文内的小节链接标记由渲染 DOM 生成，点击走事件委托区分跳转与移除。 */
+function handlePreviewClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null
+  if (!target) return
+  const remove = target.closest<HTMLElement>('[data-unlink]')
+  if (remove) {
+    event.preventDefault()
+    void removeLink(Number(remove.dataset.unlink))
+    return
+  }
+  const main = target.closest<HTMLElement>('[data-link-work]')
+  if (!main) return
+  event.preventDefault()
+  if (main.dataset.valid === '1') emit('work', Number(main.dataset.linkWork))
 }
 
 async function handleBack(): Promise<void> {
@@ -323,6 +419,14 @@ watch(
     <p v-else>暂无正文</p>
   </div>
   <WorkPicker v-else-if="picking" :book-id="bookId" @added="included" @close="picking = false" />
+  <WorkLinkPicker
+    v-else-if="linking && chapterDetail"
+    :chapter-id="chapterDetail.id"
+    :chapter-title="chapterDetail.title"
+    :headings="chapterDetail.headings"
+    @added="linkAdded"
+    @close="linking = false"
+  />
   <div v-else class="qm-reader-shell">
     <div
       v-if="isNarrow && tocOpen"
@@ -403,6 +507,12 @@ watch(
           <QmButton variant="primary" size="sm" :loading="saving" @click="saveChapter">保存章节</QmButton>
         </template>
         <QmButton
+          v-if="chapterDetail && mode === 'read'"
+          variant="text"
+          size="sm"
+          @click="linking = true"
+        >链接作品</QmButton>
+        <QmButton
           v-if="chapterDetail && mode === 'read' && outlineAvailable"
           variant="secondary"
           size="sm"
@@ -427,12 +537,35 @@ watch(
               <span>{{ chapterDetail.word_count }} 字</span>
             </div>
             <h1 class="qm-reader-ch-title">{{ chapterDetail.title }}</h1>
+            <div v-if="headLinks.length" class="qm-reader-wlinks" aria-label="本章链接的作品">
+              <span
+                v-for="link in headLinks"
+                :key="link.id"
+                class="qm-reader-wlink"
+                :class="{ 'is-invalid': !link.valid }"
+              >
+                <button
+                  type="button"
+                  class="qm-reader-wlink-main"
+                  :disabled="!link.valid"
+                  :title="link.valid ? `打开作品：${link.work_title}` : '作品或原小节已不存在'"
+                  @click="openLink(link)"
+                >{{ link.section_missing ? `${link.title}（小节已不存在）` : link.title }} → {{ link.work_title || '作品已失效' }}</button>
+                <button
+                  type="button"
+                  class="qm-reader-wlink-x"
+                  :aria-label="`移除链接 ${link.title}`"
+                  @click="removeLink(link.id)"
+                >×</button>
+              </span>
+            </div>
           </header>
 
           <div
             v-if="renderedChapter.html"
             class="qm-preview"
             v-html="renderedChapter.html"
+            @click="handlePreviewClick"
           ></div>
           <p v-else class="qm-reader-empty-inline">{{ chapterDetail.text_id ? '此版本暂无正文，请在作品中编辑。' : '本章暂无正文，点击上方「编辑」开始录入。' }}</p>
 
@@ -701,6 +834,77 @@ watch(
 .qm-reader-outline-item:hover {
   background: var(--line);
   color: var(--text);
+}
+
+/* 章节作品软链接：章头 chip 与正文小节标题旁的跳转标记 */
+.qm-reader-wlinks {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.qm-reader-wlink,
+.qm-reader-hlinks {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  vertical-align: middle;
+}
+
+.qm-reader-hlinks {
+  margin-left: 8px;
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.qm-reader-wlink-main {
+  border: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  padding: 2px 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qm-reader-wlink-main:hover {
+  border-color: var(--accent);
+}
+
+.qm-reader-wlink-main:disabled,
+.qm-reader-wlink-main.is-invalid {
+  background: transparent;
+  color: var(--text-3);
+  cursor: not-allowed;
+}
+
+.qm-reader-hlinks .qm-reader-wlink-main {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.qm-reader-wlink-x {
+  border: 1px solid var(--line);
+  border-left: 0;
+  background: var(--surface);
+  color: var(--text-3);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: 2px 6px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.qm-reader-wlink-x:hover {
+  color: var(--text);
+  background: var(--line);
 }
 
 .qm-reader-empty,

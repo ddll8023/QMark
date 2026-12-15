@@ -273,11 +273,48 @@ class BookChapterSummaryOut(BaseModel):
     updated_at: datetime
 
 
+class BookChapterHeadingOut(BaseModel):
+    """章节正文内的小节标题与稳定锚点。"""
+
+    anchor: str
+    level: int
+    title: str
+
+
 class BookChapterDetailOut(BookChapterSummaryOut):
-    """单章完整详情（含正文内容）。"""
+    """单章完整详情（含正文内容与小节锚点）。"""
 
     content: str
     created_at: datetime
+    headings: list[BookChapterHeadingOut] = Field(default_factory=list)
+
+
+class BookChapterLinkOut(BaseModel):
+    """章节作品软链接：anchor 为空即章级；valid 为作品与小节当前均可用。"""
+
+    id: int
+    chapter_id: int
+    anchor: str | None = None
+    title: str
+    work_id: int
+    work_title: str | None = None
+    valid: bool
+    work_deleted: bool = False
+    section_missing: bool = False
+
+
+class BookChapterLinkCreateRequest(BaseModel):
+    """在章节或指定小节处单向链接一部未删除的作品。"""
+
+    chapter_id: int = Field(gt=0)
+    work_id: int = Field(gt=0)
+    anchor: str | None = Field(default=None, max_length=64)
+
+
+class BookChapterLinkIdRequest(BaseModel):
+    """按链接主键操作。"""
+
+    id: int = Field(gt=0)
 
 
 class BookChapterCreateRequest(BaseModel):

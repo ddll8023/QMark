@@ -102,9 +102,29 @@ export interface BookChapterSummary {
   updated_at: string
 }
 
+export interface BookChapterHeading {
+  anchor: string
+  level: number
+  title: string
+}
+
 export interface BookChapterDetail extends BookChapterSummary {
   content: string
   created_at: string
+  headings: BookChapterHeading[]
+}
+
+/** 章节作品软链接：anchor 为空即章级；valid 表示作品与小节当前均可用。 */
+export interface BookChapterLink {
+  id: number
+  chapter_id: number
+  anchor: string | null
+  title: string
+  work_id: number
+  work_title: string | null
+  valid: boolean
+  work_deleted: boolean
+  section_missing: boolean
 }
 
 export interface BookDetail extends BookSummary {
@@ -381,6 +401,27 @@ export function updateBookChapter(payload: {
 /** 删除普通章节或解除收录，保留作品及文本版本。 */
 export function deleteBookChapter(id: number): Promise<void> {
   return post<void>('/books/chapter/delete', { id })
+}
+
+/** 读取章节与章内各小节的软链接。 */
+export function fetchChapterLinks(
+  chapterId: number, signal?: AbortSignal,
+): Promise<BookChapterLink[]> {
+  return post<BookChapterLink[]>('/books/chapter/link/list', { id: chapterId }, { signal })
+}
+
+/** 在章节或指定小节处单向链接一部作品，不改变章节正文。 */
+export function createChapterLink(payload: {
+  chapter_id: number
+  work_id: number
+  anchor?: string | null
+}): Promise<BookChapterLink> {
+  return post<BookChapterLink>('/books/chapter/link/create', payload)
+}
+
+/** 移除一条章节作品软链接。 */
+export function deleteChapterLink(id: number): Promise<void> {
+  return post<void>('/books/chapter/link/delete', { id })
 }
 
 /** 拆章导入只创建普通章；覆盖时替换整份目录，解除已有收录。 */

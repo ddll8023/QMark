@@ -583,6 +583,7 @@ function isHttpUrl(url: string): boolean {
     v-if="readingBookId !== null"
     :book-id="readingBookId"
     @back="books.closeReader"
+    @work="books.navigate('works', $event)"
   />
 
   <main v-else class="qm-books-shell">

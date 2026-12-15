@@ -11,6 +11,8 @@ from qmark.modules.books.schemas import (
     BookChapterCreateRequest,
     BookChapterIdRequest,
     BookChapterImportRequest,
+    BookChapterLinkCreateRequest,
+    BookChapterLinkIdRequest,
     BookChapterReorderRequest,
     BookChapterUpdateRequest,
     BookCreateRequest,
@@ -226,3 +228,28 @@ def import_chapters(
 ) -> dict[str, object]:
     """按普通章追加或替换目录；替换会解除已有收录。"""
     return success([item.model_dump() for item in service.import_chapters(session, payload)])
+
+
+@router.post("/chapter/link/list", summary="章节作品链接列表")
+def list_chapter_links(
+    payload: BookChapterIdRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """返回章节与章内各小节的软链接，作品或小节失效时只标失效。"""
+    return success([item.model_dump() for item in service.list_chapter_links(session, payload.id)])
+
+
+@router.post("/chapter/link/create", summary="新增章节作品链接")
+def create_chapter_link(
+    payload: BookChapterLinkCreateRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """在章节或指定小节处单向链接一部未删除的作品，不改变章节正文。"""
+    return success(service.create_chapter_link(session, payload).model_dump())
+
+
+@router.post("/chapter/link/delete", summary="移除章节作品链接")
+def delete_chapter_link(
+    payload: BookChapterLinkIdRequest, session: Session = Depends(get_db)
+) -> dict[str, object]:
+    """移除软链接；不删除章节正文，也不影响作品。"""
+    service.delete_chapter_link(session, payload.id)
+    return success()

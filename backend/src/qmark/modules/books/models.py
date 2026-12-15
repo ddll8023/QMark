@@ -1,4 +1,4 @@
-"""书库实体：书籍与载体、独立作品与文本版本、人物署名、专题与标签，以及书籍目录中的收录关系。"""
+"""书库实体：书籍与载体、独立作品与文本版本、人物署名、专题与标签，书籍目录的收录关系与章节作品软链接。"""
 
 from datetime import date, datetime
 
@@ -246,3 +246,25 @@ class BookChapter(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now(), onupdate=func.now()
     )
+
+
+class BookChapterLink(Base):
+    """章节作品软链接：挂在章节或章内小节上，只作单向跳转，不承载正文也不参与引用保护。
+
+    work_id 不设外键：作品可被彻底删除后链接保留为失效态，外键会阻断删除或级联清除；
+    删除章节时由服务层显式清理本表，不依赖数据库级联。
+    """
+
+    __tablename__ = "book_chapter_links"
+    __table_args__ = (
+        Index("ix_book_chapter_links_chapter", "chapter_id", "sort_order"),
+        Index("ix_book_chapter_links_work", "work_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    chapter_id: Mapped[int] = mapped_column(ForeignKey("book_chapters.id"), nullable=False)
+    anchor: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
+    work_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
