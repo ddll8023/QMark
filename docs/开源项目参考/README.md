@@ -18,3 +18,4 @@
 | --- | --- | --- | --- | --- |
 | SiYuan 思源笔记 | `siyuan-note/siyuan` | 隐私优先的个人知识管理系统，块级引用与 Markdown 所见即所得 | 组织形态最接近：Markdown 文档 + 章节大纲；差异在它是多级文档树与块模型，本项目是单级分类与整篇文档 | [siyuan.md](siyuan.md) |
 | Joplin | `laurent22/joplin` | 离线优先的 Markdown 笔记与待办应用，多端同步 | 列表管理最接近：多选、批量、多字段排序、回收站；本项目服务端保留软删除与排序参数，前端只有单文档视图 | [joplin.md](joplin.md) |
+| 江山时序 | `DeanChensj/jiangshan-map` | 中国历史交互地图时间轴（403 BCE–今），人物行迹、事件沙盘与出处体系 | 人物与出处模型可借鉴：静态图志数据 + 构建脚本 + CI 审计；本项目人物仅作者档案，无事件与出处实体 | [jiangshan-map.md](jiangshan-map.md) |
