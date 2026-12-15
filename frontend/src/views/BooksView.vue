@@ -39,7 +39,8 @@ import {
 } from '../api/books'
 import { messageOf } from '../api/client'
 import { relativeTime } from '../utils/format'
-import { useBooks } from '../composables/useBooks'
+import { useBooks, type BookScope, type Catalog } from '../composables/useBooks'
+import { useMediaQuery } from '../composables/useMediaQuery'
 import { requestConfirm } from '../composables/useConfirm'
 import { pushToast } from '../composables/useToast'
 
@@ -71,7 +72,12 @@ const {
   detailError,
 } = books
 
-const sidebarOpen = ref(true)
+/** 窄屏（< 768px）侧栏改为左侧抽屉且默认收起；跨过断点时跟随展开/收起。 */
+const isNarrow = useMediaQuery('(max-width: 767px)')
+const sidebarOpen = ref(!isNarrow.value)
+watch(isNarrow, (narrow) => {
+  sidebarOpen.value = !narrow
+})
 const keywordInput = ref('')
 let keywordTimer: number | null = null
 const workListRef = ref<{
@@ -90,13 +96,25 @@ const bookActiveFilterCount = computed(() => {
   return count
 })
 
+/** 窄屏选完范围或目录后自动收起侧栏抽屉，避免继续盖住列表。 */
+function chooseScope(next: BookScope): void {
+  books.setScope(next)
+  if (isNarrow.value) sidebarOpen.value = false
+}
+
+function chooseCatalog(target: Catalog): void {
+  books.navigate(target)
+  if (isNarrow.value) sidebarOpen.value = false
+}
+
 /** 作品页仅更新 workShelfId，避免调用 books.setScope 时跳回书籍目录。 */
 function selectShelf(id: number | null): void {
   if (catalog.value === 'works') {
     workShelfId.value = id
+    if (isNarrow.value) sidebarOpen.value = false
     return
   }
-  if (id !== null) books.setScope(`shelf:${id}`)
+  if (id !== null) chooseScope(`shelf:${id}`)
 }
 
 const bookDialogOpen = ref(false)
@@ -568,6 +586,12 @@ function isHttpUrl(url: string): boolean {
   />
 
   <main v-else class="qm-books-shell">
+    <div
+      v-if="isNarrow && sidebarOpen"
+      class="qm-books-sidebar-scrim"
+      aria-hidden="true"
+      @click="sidebarOpen = false"
+    ></div>
     <aside class="qm-books-sidebar" :class="{ collapsed: !sidebarOpen }" aria-label="馆藏专题与分面">
       <div class="qm-side-seg-wrap">
         <div class="qm-seg qm-side-seg" role="tablist" aria-label="书库目录">
@@ -576,21 +600,21 @@ function isHttpUrl(url: string): boolean {
             class="qm-seg-item"
             :class="{ active: catalog === 'books' }"
             :aria-selected="catalog === 'books'"
-            @click="books.navigate('books')"
+            @click="chooseCatalog('books')"
           >书籍</button>
           <button
             type="button"
             class="qm-seg-item"
             :class="{ active: catalog === 'works' }"
             :aria-selected="catalog === 'works'"
-            @click="books.navigate('works')"
+            @click="chooseCatalog('works')"
           >作品</button>
           <button
             type="button"
             class="qm-seg-item"
             :class="{ active: catalog === 'authors' }"
             :aria-selected="catalog === 'authors'"
-            @click="books.navigate('authors')"
+            @click="chooseCatalog('authors')"
           >作者</button>
         </div>
       </div>
@@ -601,14 +625,14 @@ function isHttpUrl(url: string): boolean {
           <li
             class="qm-side-item"
             :class="{ active: scope === 'overview' && !hasActiveFacet }"
-            @click="books.setScope('overview')"
+            @click="chooseScope('overview')"
           >
             <span class="qm-side-name">馆藏概览</span>
           </li>
           <li
             class="qm-side-item"
             :class="{ active: scope === 'reading' }"
-            @click="books.setScope('reading')"
+            @click="chooseScope('reading')"
           >
             <span class="qm-side-name">最近在读</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.reading_count }}</span></span>
@@ -616,7 +640,7 @@ function isHttpUrl(url: string): boolean {
           <li
             class="qm-side-item"
             :class="{ active: scope === 'unfiled' }"
-            @click="books.setScope('unfiled')"
+            @click="chooseScope('unfiled')"
           >
             <span class="qm-side-name">未归入专题</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.unfiled_count }}</span></span>
@@ -624,7 +648,7 @@ function isHttpUrl(url: string): boolean {
           <li
             class="qm-side-item"
             :class="{ active: scope === 'download' }"
-            @click="books.setScope('download')"
+            @click="chooseScope('download')"
           >
             <span class="qm-side-name">含下载地址</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.download_count }}</span></span>
@@ -632,7 +656,7 @@ function isHttpUrl(url: string): boolean {
           <li
             class="qm-side-item"
             :class="{ active: scope === 'all' }"
-            @click="books.setScope('all')"
+            @click="chooseScope('all')"
           >
             <span class="qm-side-name">全部馆藏书目</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.total_books }}</span></span>
@@ -640,7 +664,7 @@ function isHttpUrl(url: string): boolean {
           <li
             class="qm-side-item"
             :class="{ active: scope === 'trash' }"
-            @click="books.setScope('trash')"
+            @click="chooseScope('trash')"
           >
             <span class="qm-side-name">回收站</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.deleted_count }}</span></span>
@@ -719,13 +743,13 @@ function isHttpUrl(url: string): boolean {
               class="qm-seg-item"
               :class="{ active: viewMode === 'table' }"
               @click="viewMode = 'table'"
-            >表格盘点</button>
+            ><span class="qm-view-wide">表格盘点</span><span class="qm-view-narrow">表格</span></button>
             <button
               type="button"
               class="qm-seg-item"
               :class="{ active: viewMode === 'grid' }"
               @click="viewMode = 'grid'"
-            >书架网格</button>
+            ><span class="qm-view-wide">书架网格</span><span class="qm-view-narrow">网格</span></button>
           </div>
           <QmButton v-if="catalog === 'books'" variant="primary" size="sm" @click="openCreateBookDialog">＋ 录入新书</QmButton>
           <template v-else-if="catalog === 'works'">
@@ -873,7 +897,7 @@ function isHttpUrl(url: string): boolean {
           <section class="qm-overview-sec">
             <div class="qm-sec-head">
               <h2>正在研读（{{ facets.reading_count }}）</h2>
-              <button type="button" class="qm-link-btn" @click="books.setScope('reading')">查看全部 →</button>
+              <button type="button" class="qm-link-btn" @click="chooseScope('reading')">查看全部 →</button>
             </div>
             <div v-if="!readingHighlights.length" class="qm-overview-empty">
               暂无「在读」书目，可点击右上角「录入新书」开始记录。
@@ -915,7 +939,7 @@ function isHttpUrl(url: string): boolean {
                 v-for="sh in topOverviewShelves"
                 :key="sh.id"
                 class="qm-shelf-card"
-                @click="books.setScope(`shelf:${sh.id}`)"
+                @click="chooseScope(`shelf:${sh.id}`)"
               >
                 <div class="qm-shelf-card-top">
                   <span class="qm-shelf-card-name">{{ sh.name }}</span>
@@ -2144,13 +2168,15 @@ function isHttpUrl(url: string): boolean {
   color: var(--text-2);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .qm-books-sidebar {
     position: fixed;
     top: 56px;
     bottom: 0;
     left: 0;
     z-index: 60;
+    width: min(296px, 84vw);
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
     box-shadow: var(--float-shadow);
   }
 
@@ -2163,10 +2189,19 @@ function isHttpUrl(url: string): boolean {
   }
 }
 
+/* 窄屏抽屉遮罩：只盖工作区，不挡顶部模块切换 */
+.qm-books-sidebar-scrim {
+  position: fixed;
+  inset: 56px 0 0 0;
+  z-index: 55;
+  background: rgba(0, 0, 0, 0.28);
+}
+
 /* —— 书籍页视觉：标题层级、筛选行、表格与封面网格 —— */
 .qm-books-toolbar { padding: 20px 36px 10px 24px; background: transparent; border-bottom: 0; }
 .qm-books-title { margin: 0 8px 0 2px; font-size: 20px; font-weight: 600; letter-spacing: 0.01em; }
 .qm-books-sub { color: var(--text-2); font-size: 11.5px; }
+.qm-view-narrow { display: none; }
 .qm-books-filterbar { display: flex; align-items: center; gap: 8px; padding: 0 36px 14px 24px; flex-wrap: wrap; }
 .qm-books-search { width: 260px; }
 .qm-sort-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--chip); margin-left: 4px; }
@@ -2226,18 +2261,76 @@ function isHttpUrl(url: string): boolean {
 .qm-empty-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }
 .qm-empty-hint { margin: 0 0 8px; max-width: 360px; font-size: 12px; line-height: 1.6; color: var(--text-3); }
 
-@media (max-width: 768px) {
-  .qm-books-toolbar { padding: 14px 14px 6px; }
-  .qm-books-filterbar { padding: 0 14px 10px; }
+@media (max-width: 767px) {
+  /* 工具条单行：副标题让位，按钮与视图切换压紧字号与内边距，右侧操作在极窄屏内部横滚 */
+  .qm-books-toolbar { padding: 10px 12px; gap: 8px; flex-wrap: nowrap; }
+  .qm-books-tb-left { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; gap: 6px; overflow: hidden; }
+  .qm-books-tb-right { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .qm-books-tb-right::-webkit-scrollbar { display: none; }
+  .qm-books-title { margin: 0; font-size: 16px; white-space: nowrap; }
+  .qm-books-sub { display: none; }
+  .qm-books-toolbar .qm-btn { flex: none; min-height: 32px; padding: 0 8px; font-size: 11.5px; }
+  .qm-books-toolbar .qm-btn.is-icon { width: 32px; min-width: 32px; padding: 0; }
+  .qm-books-toolbar .qm-seg { flex: none; }
+  .qm-books-toolbar .qm-seg-item { min-height: 32px; padding: 0 7px; font-size: 11.5px; }
+  .qm-view-wide { display: none; }
+  .qm-view-narrow { display: inline; }
+
+  .qm-books-filterbar { padding: 0 14px 10px; gap: 6px; }
+  .qm-sort-seg { margin-left: 0; }
+  .qm-books-count { margin-left: auto; }
   .qm-batch-bar { padding: 8px 14px; }
   .qm-books-search { width: 100%; }
-  .qm-books-count { margin-left: 0; }
-  .qm-books-scroll { padding: 0 14px 28px; }
+  .qm-books-scroll { padding: 0 14px calc(28px + env(safe-area-inset-bottom)); }
+
+  /* 表格视图：进一步压缩行列与触控尺寸 */
+  .qm-books-table th,
+  .qm-books-table td { padding: 10px 8px; }
+  .qm-books-table th:nth-child(3) { width: 76px; }
+  .qm-books-table th:nth-child(6) { width: 80px; }
+  .qm-col-check { width: 36px; }
+  .qm-books-table input[type="checkbox"],
+  .qm-grid-check { width: 18px; height: 18px; accent-color: var(--accent); }
   .qm-books-table th:nth-child(4),
   .qm-books-table td:nth-child(4),
   .qm-books-table th:nth-child(5),
   .qm-books-table td:nth-child(5),
   .qm-books-table th:nth-child(7),
   .qm-books-table td:nth-child(7) { display: none; }
+
+  /* 封面网格：两列紧凑封面，替代单列满屏大图 */
+  .qm-books-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 16px 12px; }
+  .qm-cover-md { padding: 8px; }
+  .qm-cover-title { font-size: 12px; }
+  .qm-cover-fallback { font-size: 24px; }
+  .qm-grid-author { font-size: 11px; line-height: 1.4; }
+
+  /* 概览与详情抽屉 */
+  .qm-overview-hero { padding: 14px; }
+  .qm-overview-stats { gap: 12px; flex-wrap: wrap; }
+  .qm-reading-strip { grid-template-columns: minmax(0, 1fr); }
+  .qm-shelf-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .qm-drawer-hero { gap: 10px; }
+  .qm-cover-lg { width: 64px; height: 90px; }
+  .qm-drawer-title { font-size: 16px; }
+  .qm-drawer-sec-head { flex-wrap: wrap; gap: 6px; }
+  .qm-drawer-quick { padding: 10px; gap: 8px; }
+  .qm-drawer-quick .qm-seg { flex: 1 1 100%; }
+  .qm-drawer-quick .qm-seg-item { min-height: 36px; }
+  .qm-star-btn { width: 36px; height: 36px; padding: 0; font-size: 18px; }
+  .qm-trash-banner { flex-wrap: wrap; gap: 8px; }
+  .qm-edition-head { flex-wrap: wrap; }
+  .qm-drawer-ch-list { padding: 8px 10px; }
+
+  /* 侧栏抽屉行高与触控热区 */
+  .qm-side-item { min-height: 40px; font-size: 13.5px; }
+  .qm-side-add { min-width: 32px; min-height: 32px; }
+  .qm-side-seg .qm-seg-item { min-height: 36px; }
+}
+
+/* 无悬停设备：专题编辑入口常显并让出尾部计数位置 */
+@media (hover: none), (pointer: coarse) {
+  .qm-side-edit { opacity: 1; width: 32px; height: 32px; }
+  .qm-side-item.has-tail-action { padding-right: 34px; }
 }
 </style>

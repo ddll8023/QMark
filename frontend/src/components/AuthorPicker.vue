@@ -67,4 +67,8 @@ async function create() {
 <style scoped>
 .credit { display:grid; grid-template-columns:minmax(0,1fr) 88px auto; align-items:center; gap:8px; overflow-wrap:anywhere }
 .choices { display:flex; flex-wrap:wrap; gap:6px; max-height:220px; overflow:auto; padding:6px }
+@media (max-width: 767px) {
+  /* 候选与新建按钮允许换行，避免长姓名把弹窗正文撑出横向滚动 */
+  .choices .qm-btn { white-space: normal; height: auto; min-height: 34px; padding: 6px 10px; line-height: 1.45; text-align: left; max-width: 100%; }
+}
 </style>

@@ -58,4 +58,9 @@ async function include(textId: number) {
 <style scoped>
 .work-picker { margin:0 auto; padding:24px; width:min(100%,760px); display:flex; flex-direction:column; gap:12px; overflow:auto; align-items:flex-start; overflow-wrap:anywhere }
 header { display:flex; width:100%; align-items:center; justify-content:space-between }
+@media (max-width: 767px) {
+  .work-picker { padding: 14px; }
+  /* 长篇名与作者在窄屏换行，不再以 nowrap 撑破容器 */
+  .work-picker .qm-btn { white-space: normal; height: auto; min-height: 34px; padding: 6px 10px; line-height: 1.45; text-align: left; max-width: 100%; }
+}
 </style>

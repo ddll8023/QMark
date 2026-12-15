@@ -349,10 +349,22 @@ defineExpose({ openCreate })
 .qm-author-modal-body :deep(textarea.qm-input) { height: auto; line-height: 1.7; resize: vertical; }
 .qm-author-modal-body :deep([role="alert"]) { color: var(--danger); font-size: 12px; margin: 0; }
 
-@media (max-width: 768px) {
-  .qm-books-filterbar { padding: 0 14px 10px; }
+@media (max-width: 767px) {
+  .qm-books-filterbar { padding: 0 14px 10px; gap: 6px; }
   .qm-books-search { width: 100%; }
-  .qm-books-scroll { padding: 0 14px 28px; }
+  .qm-books-count { margin-left: auto; }
+  .qm-books-scroll { padding: 0 14px calc(28px + env(safe-area-inset-bottom)); }
   .qm-col-lifespan { display: none; }
+  .qm-col-id { width: 60px; }
+
+  /* 窄屏表格与行内操作抬到触控档 */
+  .qm-books-table th,
+  .qm-books-table td { padding: 10px 8px; }
+  .qm-row-more { width: 36px; height: 36px; opacity: 1; }
+
+  /* 新建 / 编辑弹窗：动作行允许换行，外壳贴视口底部安全区 */
+  .qm-author-modal { max-height: calc(100dvh - 24px - env(safe-area-inset-bottom)); }
+  .qm-author-modal-body { padding: 14px 12px 16px; }
+  .qm-author-modal-body :deep(.catalog-line) { flex-wrap: wrap; }
 }
 </style>

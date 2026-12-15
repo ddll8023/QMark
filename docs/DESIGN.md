@@ -209,6 +209,6 @@
 
 - **入口与容器**：个人菜单「设置」打开 620px 居中弹窗（方案经静态 demo 确认），Esc、遮罩点击与右上角关闭；改动即时生效，不设底部保存按钮。
 - **设置项**：主题（浅色 / 深色 / 跟随系统，默认跟随系统）、阅读字号（小 12 / 标准 13.5 / 大 16 / 特大 18px，默认标准）、默认打开方式（预览 / 编辑，默认预览）、导入跳过同名文件（默认开）。
-- **生效范围**：主题写入 `html[data-theme]`，深色令牌不再走 `prefers-color-scheme`；「跟随系统」由 `useSettings` 解析并监听系统变化，首帧由 `index.html` 内联脚本先行落值。阅读字号只写 `--reading-size`，作用于 `.qm-preview` 正文，界面控件不缩放。默认打开方式在每次打开文档时生效；新建文档仍强制编辑，题库跳回仍强制预览。导入跳过同名作为 `skip_existing` 传给接口。
+- **生效范围**：主题写入 `html[data-theme]`，深色令牌不再走 `prefers-color-scheme`；「跟随系统」由 `useSettings` 解析并监听系统变化，首帧由 `index.html` 内联脚本先行落值。阅读字号只写 `--reading-size`，作用于长文本正文：知识库预览（`.qm-preview`）与实时/源码编辑（`.qm-cm-host .cm-editor`）、书库章节阅读与作品正文（`.qm-preview`）、书库章节编辑区（`.qm-reader-textarea`）；题库题干、选项、答案与解析（`.qm-qb-stem` / `.qm-qb-option` / `.qm-qb-prose` / `.qm-qb-analysis`）按标准档 15 / 13 / 13 / 12.5px 的倍率随 `--reading-size` 换算；标题、目录、工具条、列表元信息等界面控件不缩放。默认打开方式在每次打开文档时生效；新建文档仍强制编辑，题库跳回仍强制预览。导入跳过同名作为 `skip_existing` 传给接口。
 - **状态归属**：`composables/useSettings.ts` 为模块级单例（与 `useTrash` 同模式），四项设置写入 localStorage `qmark.settings`，只保存在本机浏览器、不跨设备。
 - **账号区**：显示当前用户名与退出登录；修改密码需要新增服务端接口，当前标注「即将上线」。

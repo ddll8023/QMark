@@ -150,4 +150,8 @@ function submit(): void {
   min-height: 68px;
   font-family: inherit;
 }
+
+@media (max-width: 767px) {
+  .qm-shelf-dialog .qm-dialog-actions { flex-wrap: wrap; padding: 14px; }
+}
 </style>

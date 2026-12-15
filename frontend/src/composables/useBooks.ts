@@ -82,7 +82,9 @@ function writeScopeToUrl(nextScope: BookScope, readingBookId: number | null = nu
 
 export function useBooks() {
   const scope = ref<BookScope>(parseScopeFromUrl())
-  const viewMode = ref<BookViewMode>('table')
+  // 窄屏（< 768px）默认用封面网格：表格四列会把书名列压成多行。
+  const narrowScreen = window.matchMedia('(max-width: 767px)').matches
+  const viewMode = ref<BookViewMode>(narrowScreen ? 'grid' : 'table')
   const readingBookId = ref<number | null>(parseBookIdFromUrl())
   const catalog = ref<Catalog>(readCatalog().catalog)
   const entry = ref<number | null>(readCatalog().entry)

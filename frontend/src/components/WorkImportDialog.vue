@@ -364,4 +364,13 @@ defineExpose({ busy })
   margin-top: 12px;
 }
 .qm-spacer { flex: 1; }
+
+@media (max-width: 767px) {
+  /* 署名匹配行改为上下堆叠：作者名在上，下拉与新建按钮占满整行 */
+  .qm-import-match-row { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; }
+  .qm-import-match-ops { width: 100%; }
+  .qm-import-match-ops .qm-select { flex: 1 1 140px; min-width: 0; }
+  .qm-import-textarea { min-height: 180px; }
+  .qm-import-foot { flex-wrap: wrap; gap: 8px; }
+}
 </style>

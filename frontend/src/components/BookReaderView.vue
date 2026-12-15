@@ -17,6 +17,7 @@ import {
 } from '../api/books'
 import { isAppError, messageOf } from '../api/client'
 import { requestConfirm } from '../composables/useConfirm'
+import { useMediaQuery } from '../composables/useMediaQuery'
 import { pushToast } from '../composables/useToast'
 import { createMarkdown } from '../utils/markdown'
 
@@ -44,8 +45,14 @@ const loadingBook = ref(false)
 const loadingChapter = ref(false)
 const saving = ref(false)
 const mode = ref<'read' | 'edit'>('read')
-const tocOpen = ref(true)
+/** 窄屏（< 768px）目录默认收起并改为抽屉，大纲只在宽于 960px 时可用。 */
+const isNarrow = useMediaQuery('(max-width: 767px)')
+const outlineAvailable = useMediaQuery('(min-width: 961px)')
+const tocOpen = ref(!isNarrow.value)
 const outlineOpen = ref(true)
+watch(isNarrow, (narrow) => {
+  tocOpen.value = !narrow
+})
 
 const editTitle = ref('')
 const editContent = ref('')
@@ -131,6 +138,7 @@ async function selectChapter(id: number): Promise<void> {
   }
 
   activeChapterId.value = id
+  if (isNarrow.value) tocOpen.value = false
   chapterDetail.value = null
   mode.value = 'read'
   chapterController?.abort()
@@ -218,6 +226,7 @@ async function addNewChapter(): Promise<void> {
     editTitle.value = created.title
     editContent.value = created.content
     mode.value = 'edit'
+    if (isNarrow.value) tocOpen.value = false
   } catch (error) {
     pushToast({ message: messageOf(error, '新建章节失败') })
   }
@@ -315,6 +324,12 @@ watch(
   </div>
   <WorkPicker v-else-if="picking" :book-id="bookId" @added="included" @close="picking = false" />
   <div v-else class="qm-reader-shell">
+    <div
+      v-if="isNarrow && tocOpen"
+      class="qm-reader-toc-scrim"
+      aria-hidden="true"
+      @click="tocOpen = false"
+    ></div>
     <!-- 左栏：全书章节目录 -->
     <aside v-show="tocOpen" class="qm-reader-toc" aria-label="书籍章节目录">
       <div class="qm-reader-toc-head">
@@ -349,7 +364,9 @@ watch(
     <!-- 中间：工具条 + 纸面阅读/编辑区 -->
     <section class="qm-reader-center">
       <header class="qm-toolbar qm-reader-toolbar">
-        <QmButton variant="secondary" size="sm" @click="handleBack">← 返回书库</QmButton>
+        <QmButton variant="secondary" size="sm" class="qm-reader-back" @click="handleBack">
+          <span class="qm-back-wide">← 返回书库</span><span class="qm-back-narrow">← 返回</span>
+        </QmButton>
         <QmButton
           icon-only
           size="sm"
@@ -386,9 +403,10 @@ watch(
           <QmButton variant="primary" size="sm" :loading="saving" @click="saveChapter">保存章节</QmButton>
         </template>
         <QmButton
-          v-if="chapterDetail && mode === 'read'"
+          v-if="chapterDetail && mode === 'read' && outlineAvailable"
           variant="secondary"
           size="sm"
+          class="qm-reader-outline-toggle"
           @click="outlineOpen = !outlineOpen"
         >
           {{ outlineOpen ? '收起大纲' : '页内大纲' }}
@@ -425,7 +443,7 @@ watch(
               :disabled="!prevChapter"
               @click="prevChapter && selectChapter(prevChapter.id)"
             >
-              ← 上一章{{ prevChapter ? `：${prevChapter.title}` : '' }}
+              <span>← 上一章</span><span v-if="prevChapter" class="qm-pager-wide">：{{ prevChapter.title }}</span>
             </QmButton>
             <QmButton
               variant="secondary"
@@ -433,7 +451,7 @@ watch(
               :disabled="!nextChapter"
               @click="nextChapter && selectChapter(nextChapter.id)"
             >
-              下一章{{ nextChapter ? `：${nextChapter.title}` : '' }} →
+              <span>下一章 →</span><span v-if="nextChapter" class="qm-pager-wide">：{{ nextChapter.title }}</span>
             </QmButton>
           </footer>
         </article>
@@ -639,7 +657,7 @@ watch(
   min-height: 55vh;
   resize: vertical;
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: var(--reading-size);
   line-height: 1.7;
 }
 
@@ -692,20 +710,64 @@ watch(
   color: var(--text-3);
 }
 
+/* 窄屏文案切换：桌面保留完整文案，窄屏压缩为短文案 */
+.qm-back-narrow { display: none; }
+
 @media (max-width: 960px) {
   .qm-reader-outline {
     display: none;
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
+  /* 工具栏单行：去胶囊外壳、压紧按钮，返回文案收短，极窄屏允许内部横滚 */
+  .qm-reader-toolbar {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 6px 10px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .qm-reader-toolbar::-webkit-scrollbar { display: none; }
+  .qm-reader-toolbar .qm-btn { flex: none; min-height: 32px; padding: 0 8px; font-size: 11.5px; }
+  .qm-reader-toolbar .qm-btn.is-icon { width: 32px; min-width: 32px; padding: 0; }
+  .qm-reader-toolbar .qm-seg { flex: none; }
+  .qm-reader-toolbar .qm-seg-item { flex: none; min-height: 28px; padding: 0 8px; font-size: 11.5px; }
+  .qm-back-wide { display: none; }
+  .qm-back-narrow { display: inline; }
+
+  /* 目录改为左侧抽屉：贴顶栏下缘，选中章节或点遮罩即收起 */
   .qm-reader-toc {
     position: fixed;
-    top: 48px;
+    top: 56px;
     bottom: 0;
     left: 0;
     z-index: 60;
+    width: min(300px, 84vw);
+    padding-bottom: env(safe-area-inset-bottom);
     box-shadow: var(--float-shadow);
   }
+  .qm-reader-toc-scrim {
+    position: fixed;
+    inset: 56px 0 0 0;
+    z-index: 55;
+    background: rgba(0, 0, 0, 0.28);
+  }
+  .qm-reader-toc-head { padding: 10px 8px; }
+  .qm-reader-toc-head .qm-btn { min-height: 32px; }
+  .qm-reader-toc-item { min-height: 40px; font-size: 13.5px; }
+
+  /* 章节翻页：窄屏隐去长章节名，只保留方向 */
+  .qm-pager-wide { display: none; }
+  .qm-reader-pager { margin-top: 24px; }
+  .qm-reader-pager .qm-btn { flex: 1 1 0; min-width: 0; }
 }
 </style>

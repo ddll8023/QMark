@@ -55,6 +55,7 @@
 | `frontend/src/components/QmSelect.vue` | 统一下拉选择：触发器与 `.qm-input` 同高，选项列表为 listbox 浮层并 Teleport 到 body（固定定位，避开弹窗滚动裁剪），`max-height` 按触发点上下可用空间的较大值推导，两侧都不足时收缩为列表滚动；泛型 `T extends string \| number \| null`，`defineExpose({ focus })` 供弹窗打开时聚焦；`searchable` 在浮层内开过滤输入，仅作用于本次展开 | 需要单选下拉时；禁止再裸写原生 `<select>` |
 | `frontend/src/components/QmTreeSelect.vue` | 层级数据下拉：居中面板承载搜索与路径底栏，触发器按路径分段显示（祖先次级色、末段主色）；`modelValue` 为锚点，`null` 表示未选、空串表示整篇 | 需要层级选项（如文档小标题）时 |
 | `frontend/src/composables/useAnchoredLayer.ts` | 锚定浮层的定位与关闭：触发器测量、上下可用空间夹取、fixed 定位、外部 pointerdown 与 Esc 关闭、滚动与 resize 跟随、关闭后焦点归还；Esc 只关闭浮层栈顶层，`occupyLayer()` 供居中面板等非锚定浮层登记占位 | 新增或改造锚定浮层时；不要再各写一套定位 |
+| `frontend/src/composables/useMediaQuery.ts` | 响应式媒体查询：返回 `window.matchMedia` 命中状态并在跨断点时更新；书库窄屏侧栏/章节抽屉、默认网格与大纲可用性共用 | 需要按视口断点切换布局或行为时 |
 | `frontend/src/components/QmButton.vue` | 统一按钮：`primary` / `secondary` / `text` / `danger` 四种语义 × `sm` 28 / `md` 34 / `lg` 44 三档，圆角与字号随档；`loading` 保留宽度并在原位显示 spinner，`iconOnly` 为方形热区且必须给 `ariaLabel`；`defineExpose({ focus })` 供父级取焦点 | 任何按钮场景；禁止再裸写原生 `<button>` 并自定义样式 |
 | `frontend/src/components/QmTooltip.vue` | 轻提示：替代原生 `title`，hover 延时出现、键盘聚焦立即出现；`position: fixed` 定位，避开目录栏等 overflow 容器裁剪，视口滚动或缩放时自动收起；`disabled` 期间不展示 | 图标按钮或禁用控件的补充说明；禁止再用原生 `title` |
 | `frontend/src/components/QmPagination.vue` | 分页条：上/下页 + 「第 x / y 页」读数，`nav aria-label="分页"`、读数 `aria-live="polite"`、端点禁用态置灰；只带降级形态（无折叠页码组与跳页） | 窄容器列表分页（如题库左栏 288px）；需要页码定位的宽容器另补完整形态 |

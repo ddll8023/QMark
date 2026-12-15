@@ -98,7 +98,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             <div class="qm-settings-row">
               <div class="qm-settings-label">
                 <strong>阅读字号</strong>
-                <span>调整文档正文的显示大小，界面控件不随之缩放</span>
+                <span>调整正文与题目阅读区的显示大小，界面控件不随之缩放</span>
               </div>
               <div class="qm-seg" role="radiogroup" aria-label="阅读字号">
                 <button

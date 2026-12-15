@@ -295,4 +295,11 @@ onBeforeUnmount(() => {
   padding: 10px 18px;
   border-top: 1px solid var(--line);
 }
+
+@media (max-width: 767px) {
+  .qm-wtrash-bar { flex-wrap: wrap; padding: 8px 12px; }
+  .qm-trash-item { padding: 10px 8px; }
+  .qm-trash-acts .qm-mini { min-height: 32px; padding: 0 8px; }
+  .qm-wtrash-foot { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+}
 </style>

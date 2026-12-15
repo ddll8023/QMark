@@ -516,7 +516,7 @@ defineExpose({ openCreate, openImport, openTrash })
   gap: 10px;
   font-size: 12.5px;
 }
-.qm-batch-ops { display: flex; align-items: center; gap: 6px; }
+.qm-batch-ops { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 
 .qm-books-scroll {
   flex: 1;
@@ -686,12 +686,25 @@ defineExpose({ openCreate, openImport, openTrash })
 .qm-work-modal-body :deep(textarea.qm-input) { height: auto; line-height: 1.7; resize: vertical; }
 .qm-work-modal-body :deep([role="alert"]) { color: var(--danger); font-size: 12px; margin: 0; }
 
-@media (max-width: 768px) {
-  .qm-books-filterbar { padding: 0 14px 10px; }
+@media (max-width: 767px) {
+  .qm-books-filterbar { padding: 0 14px 10px; gap: 6px; }
   .qm-work-chips { padding: 0 14px 8px; }
-  .qm-batch-bar { padding: 8px 14px; }
+  .qm-batch-bar { padding: 8px 14px; gap: 8px; }
   .qm-books-search { width: 100%; }
-  .qm-books-scroll { padding: 0 14px 28px; }
+  .qm-books-count { margin-left: auto; }
+  .qm-books-scroll { padding: 0 14px calc(28px + env(safe-area-inset-bottom)); }
   .qm-col-tags, .qm-col-sources { display: none; }
+  .qm-col-kind { width: 72px; }
+
+  /* 窄屏表格与行内操作抬到触控档 */
+  .qm-books-table th,
+  .qm-books-table td { padding: 10px 8px; }
+  .qm-chk { width: 22px; height: 22px; }
+  .qm-link-inline { min-height: 28px; padding: 4px 6px; }
+  .qm-row-more { width: 36px; height: 36px; opacity: 1; }
+
+  /* 新建 / 编辑 / 导入弹窗贴视口底部安全区 */
+  .qm-work-modal { max-height: calc(100dvh - 24px - env(safe-area-inset-bottom)); }
+  .qm-work-modal-body { padding: 14px 12px 16px; }
 }
 </style>

@@ -150,4 +150,10 @@ const sources = computed(() => props.work.sources.filter((s) => s.text_id === ve
   font-size: 12.5px;
   color: var(--text-2);
 }
+@media (max-width: 767px) {
+  /* 多版本并存时版本分段在窄屏内部横滚，不撑破抽屉宽度 */
+  .qm-work-ver-row .qm-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .qm-work-ver-row .qm-seg::-webkit-scrollbar { display: none; }
+  .qm-work-ver-row .qm-seg-item { flex: none; min-height: 36px; padding: 0 10px; }
+}
 </style>

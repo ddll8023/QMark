@@ -666,6 +666,14 @@ function fillTemplate(): void {
   gap: 12px;
 }
 
+@media (max-width: 767px) {
+  /* 弹窗贴视口底部安全区，头部与动作区在小屏允许换行 */
+  .qm-book-dialog { max-height: calc(100dvh - 24px - env(safe-area-inset-bottom)); }
+  .qm-book-dialog-head { flex-wrap: wrap; gap: 8px; }
+  .qm-dialog-actions { flex-wrap: wrap; padding: 14px; }
+  .qm-book-json-bar { flex-wrap: wrap; }
+}
+
 @media (max-width: 640px) {
   .qm-book-grid-2,
   .qm-book-grid-3 {

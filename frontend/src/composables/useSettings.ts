@@ -61,7 +61,7 @@ function applyTheme(): void {
   document.documentElement.dataset.theme = resolved
 }
 
-/** 阅读字号只写给正文变量，界面控件不随之缩放。 */
+/** 阅读字号只写 --reading-size；正文与题目阅读面随它缩放，界面控件不随之缩放。 */
 function applyReadingSize(): void {
   document.documentElement.style.setProperty('--reading-size', READING_SIZE_PX[settings.readingSize])
 }

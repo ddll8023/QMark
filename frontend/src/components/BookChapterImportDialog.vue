@@ -455,4 +455,13 @@ function submit(): void {
   font-size: 12px;
   color: var(--text-3);
 }
+
+@media (max-width: 767px) {
+  .qm-import-ch-dialog { max-height: calc(100dvh - 24px - env(safe-area-inset-bottom)); }
+  .qm-import-ch-controls { gap: 8px; }
+  .qm-import-mode-select { flex: 1 1 100%; min-width: 0; }
+  .qm-import-ch-file { flex-wrap: wrap; padding: 10px; }
+  .qm-import-preview-head { flex-wrap: wrap; gap: 4px 8px; }
+  .qm-import-ch-body { gap: 10px; }
+}
 </style>

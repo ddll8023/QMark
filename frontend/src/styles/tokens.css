@@ -19,7 +19,7 @@
   --radius-pill: 999px;
   --dur: 150ms;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
-  /* 阅读字号：设置页写入，只作用于 .qm-preview 正文，界面控件不缩放 */
+  /* 阅读字号：设置页写入，作用于正文与题目阅读面（.qm-preview / .cm-editor / 题库题干选项解析），界面控件不缩放 */
   --reading-size: 13.5px;
   --bg: #f5f5f7;
   --canvas-bg: #eef0f4;
@@ -1346,11 +1346,11 @@ select.qm-input { cursor: pointer; }
 .qm-qb-archived-note .qm-mini:first-of-type { margin-left: auto; }
 /* 删除是危险动作，常驻危险色；恢复原文字段仍是普通次级动作 */
 .qm-qb-archived-note .qm-mini.danger { color: var(--danger); }
-.qm-qb-stem { font-size: 15px; line-height: 1.72; letter-spacing: -0.005em; margin-bottom: var(--space-4); }
+.qm-qb-stem { font-size: calc(var(--reading-size) * 1.111); line-height: 1.72; letter-spacing: -0.005em; margin-bottom: var(--space-4); }
 .qm-qb-stem p { margin: 0 0 10px; }
 .qm-qb-stem p:last-child { margin-bottom: 0; }
 .qm-qb-options { display: flex; flex-direction: column; gap: 8px; margin-bottom: var(--space-4); }
-.qm-qb-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; font-size: 13px; line-height: 1.6; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.qm-qb-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; font-size: calc(var(--reading-size) * 0.963); line-height: 1.6; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .qm-qb-option:hover { border-color: var(--line-strong); background: var(--surface-2); }
 .qm-qb-option-key { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: 11px; color: var(--text-2); }
 .qm-qb-option-body { flex: 1; min-width: 0; }
@@ -1369,9 +1369,9 @@ select.qm-input { cursor: pointer; }
 .qm-qb-result.no { background: rgba(215, 0, 21, 0.07); color: var(--danger); }
 .qm-qb-answer { border-top: 1px solid var(--line); padding-top: var(--space-4); }
 .qm-qb-answer h3 { margin: 0 0 var(--space-2); font-size: 11px; font-weight: 650; letter-spacing: 0.06em; color: var(--text-3); }
-.qm-qb-prose { font-size: 13px; line-height: 1.78; }
+.qm-qb-prose { font-size: calc(var(--reading-size) * 0.963); line-height: 1.78; }
 .qm-qb-prose p { margin: 0 0 10px; }
-.qm-qb-analysis { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--surface-2); font-size: 12.5px; line-height: 1.72; color: var(--text-2); }
+.qm-qb-analysis { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--surface-2); font-size: calc(var(--reading-size) * 0.926); line-height: 1.72; color: var(--text-2); }
 .qm-qb-analysis p { margin: 0 0 8px; }
 .qm-qb-analysis p:last-child { margin: 0; }
 /* 题目区沿用正文的元素排版：此前题库只定了字号，链接、引用、分割线与列表都退回浏览器默认值 */
@@ -1756,5 +1756,28 @@ html[data-theme="dark"] .qm-qb-result.no { background: rgba(255, 69, 58, 0.12); 
   .qm-rp-cols { display: flex; flex-direction: column; }
   .qm-rp-col { display: none; flex: 1; min-height: 0; border-right: 0; }
   .qm-rp-col.is-step-active { display: flex; }
+
+  /* 抽屉窄屏：关闭按钮与头部操作抬到触控档，正文底部让出系统手势条 */
+  .qm-book-drawer { border-left: 0; }
+  .qm-book-drawer .qm-drawer-head { padding: 10px 14px; }
+  .qm-book-drawer .qm-btn { min-height: 36px; }
+  .qm-book-drawer .qm-btn.is-icon,
+  .qm-drawer .qm-btn.is-icon { width: 36px; min-width: 36px; min-height: 36px; }
+  .qm-book-drawer .qm-drawer-body { padding: 14px 14px calc(32px + env(safe-area-inset-bottom)); }
+}
+/* iOS Safari 聚焦字号 < 16px 的输入控件会自动放大视口：仅书库范围内的输入框抬到 16px，
+   桌面与其他平台保持 13px；选择器提高一级特异性以压过组件内更小的输入框字号。 */
+@supports (-webkit-touch-callout: none) {
+  .qm-books-search,
+  .work-picker .qm-input,
+  .qm-work-pop .qm-input,
+  .qm-select-search,
+  .qm-book-dialog .qm-dialog-body .qm-input,
+  .qm-edition-dialog .qm-dialog-body .qm-input,
+  .qm-shelf-dialog .qm-dialog-body .qm-input,
+  .qm-import-ch-dialog .qm-dialog-body .qm-input,
+  .qm-work-modal .qm-dialog-body .qm-input,
+  .qm-author-modal .qm-dialog-body .qm-input,
+  .qm-reader-shell .qm-reader-editor .qm-reader-textarea { font-size: max(16px, var(--reading-size)); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
