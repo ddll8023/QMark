@@ -348,7 +348,7 @@ function submittableLinks(): QuestionLinkInput[] {
           <section class="qm-qjson-panel" :class="{ open: jsonOpen }">
             <div class="qm-qjson-head">
               <button type="button" class="qm-qjson-toggle" :aria-expanded="jsonOpen" @click="toggleJson">
-                <svg class="qm-qjson-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="qm-qjson-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m9 5 7 7-7 7" />
                 </svg>
                 <span class="qm-qjson-title">从 JSON 粘贴</span>
@@ -408,10 +408,24 @@ function submittableLinks(): QuestionLinkInput[] {
             <button type="button" class="qm-mini qm-qadd" @click="addOption">＋ 增加选项</button>
           </div>
 
-          <label class="qm-field">
-            <span class="qm-field-label">{{ isChoice ? '正确答案' : '参考答案' }}</span>
-            <QmSelect v-if="isChoice" v-model="answer" :options="answerOptions" aria-label="正确答案" />
-            <textarea v-else v-model="answer" class="qm-input qm-qtext" rows="4" placeholder="支持 Markdown 与 $LaTeX$"></textarea>
+          <div v-if="isChoice" class="qm-field">
+            <span class="qm-field-label">正确答案</span>
+            <div class="qm-seg" role="radiogroup" aria-label="正确答案">
+              <button
+                v-for="opt in answerOptions"
+                :key="opt.value"
+                type="button"
+                role="radio"
+                class="qm-seg-item"
+                :class="{ active: answer === opt.value }"
+                :aria-checked="answer === opt.value"
+                @click="answer = opt.value"
+              >{{ opt.label }}</button>
+            </div>
+          </div>
+          <label v-else class="qm-field">
+            <span class="qm-field-label">参考答案</span>
+            <textarea v-model="answer" class="qm-input qm-qtext" rows="4" placeholder="支持 Markdown 与 $LaTeX$"></textarea>
           </label>
 
           <label class="qm-field">

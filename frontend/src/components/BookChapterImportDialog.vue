@@ -3,7 +3,6 @@
 import { computed, ref, watch } from 'vue'
 import { useFileDrop } from '../composables/useFileDrop'
 import QmButton from './QmButton.vue'
-import QmSelect from './QmSelect.vue'
 
 type SplitMode = 'auto' | 'markdown' | 'zh_chapter' | 'single'
 
@@ -63,12 +62,14 @@ const { dragging } = useFileDrop({
   },
 })
 
-const SPLIT_OPTIONS: { value: SplitMode; label: string }[] = [
-  { value: 'auto', label: '自动识别（# 标题或 第X章）' },
-  { value: 'markdown', label: '按 Markdown 一级/二级标题切分' },
-  { value: 'zh_chapter', label: '按中文章节（第X章/回/节/卷）切分' },
-  { value: 'single', label: '不切分（作为单章导入）' },
+const SPLIT_OPTIONS: { value: SplitMode; label: string; hint: string }[] = [
+  { value: 'auto', label: '自动识别', hint: '自动识别：# 标题或 第X章 任一种命中即切分' },
+  { value: 'markdown', label: '按标题', hint: '按 Markdown 一级/二级标题切分' },
+  { value: 'zh_chapter', label: '按章节', hint: '按中文章节（第X章/回/节/卷）切分' },
+  { value: 'single', label: '不切分', hint: '不切分，整份文本作为单章导入' },
 ]
+/** 当前拆章规则的完整说明：四项枚举平铺后，长解释放到下方一行，避免按钮标签过长。 */
+const splitHint = computed(() => SPLIT_OPTIONS.find((item) => item.value === splitMode.value)?.hint ?? '')
 
 const MD_HEADING_RE = /^#{1,2}\s+(.+?)\s*$/
 const ZH_CHAPTER_RE = /^\s*(第[零一二三四五六七八九十百千万两0-9]+[章回节卷篇集部][^\n]{0,60}|序章|楔子|引子|尾声|番外[^\n]{0,40})\s*$/
@@ -239,7 +240,19 @@ function submit(): void {
               <input type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden @change="onFileSelected" />
             </label>
             <div class="qm-import-mode-select">
-              <QmSelect v-model="splitMode" :options="SPLIT_OPTIONS" aria-label="拆章规则" />
+              <div class="qm-seg" role="radiogroup" aria-label="拆章规则">
+                <button
+                  v-for="opt in SPLIT_OPTIONS"
+                  :key="opt.value"
+                  type="button"
+                  role="radio"
+                  class="qm-seg-item"
+                  :class="{ active: splitMode === opt.value }"
+                  :aria-checked="splitMode === opt.value"
+                  @click="splitMode = opt.value"
+                >{{ opt.label }}</button>
+              </div>
+              <p class="qm-field-hint qm-import-mode-hint">{{ splitHint }}</p>
             </div>
           </div>
           <p class="qm-field-hint qm-import-ch-drop-hint">
@@ -386,6 +399,13 @@ function submit(): void {
 .qm-import-mode-select {
   flex: 1;
   min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.qm-import-mode-hint {
+  margin: 0;
 }
 
 .qm-import-ch-text {

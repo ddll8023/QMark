@@ -268,7 +268,7 @@ onBeforeUnmount(() => {
   border-radius: 4px;
   border: 1.5px solid var(--line-strong);
   background: var(--surface);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 10px;
   line-height: 1;
   cursor: pointer;

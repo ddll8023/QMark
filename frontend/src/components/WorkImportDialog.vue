@@ -262,7 +262,7 @@ defineExpose({ busy })
   font-size: 12px;
 }
 .qm-import-msg.is-error {
-  background: rgba(215, 0, 21, 0.08);
+  background: var(--danger-soft);
   color: var(--danger);
 }
 .qm-import-hint {

@@ -38,6 +38,8 @@ const questions = ref<QuestionSummary[]>([])
 const scope = ref<'doc' | 'section'>('doc')
 const loading = ref(false)
 const error = ref<string | null>(null)
+/** 请求序号守卫：快速切换 documentId 时只允许最新一次请求写回结果，避免旧响应覆盖新文档的题目。 */
+let loadSeq = 0
 
 /** 本小节按锚点过滤；未定位到章节时退回全篇，避免面板空着却看不出原因。 */
 const visible = computed<QuestionSummary[]>(() => {
@@ -50,19 +52,25 @@ const visible = computed<QuestionSummary[]>(() => {
 })
 
 async function load(): Promise<void> {
+  const seq = ++loadSeq
   if (props.documentId === null) {
     questions.value = []
+    loading.value = false
+    error.value = null
     return
   }
   loading.value = true
   error.value = null
   try {
     // 阅读侧按单篇文档取题，仍在本地按「本篇 / 本小节」切换，故逐页取满而不再分页展示
-    questions.value = await fetchAllQuestions({ documentId: props.documentId })
+    const next = await fetchAllQuestions({ documentId: props.documentId })
+    if (seq !== loadSeq) return
+    questions.value = next
   } catch (cause) {
+    if (seq !== loadSeq) return
     error.value = messageOf(cause, '题目加载失败')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -120,7 +128,7 @@ function createQuestion(): void {
             :aria-label="`在题库中打开：${item.stem}`"
             @click="emit('open-question', item.id)"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M7 17 17 7M9 7h8v8" />
             </svg>
           </button>

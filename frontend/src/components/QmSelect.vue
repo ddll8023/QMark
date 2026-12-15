@@ -117,8 +117,9 @@ function onSearchKey(event: KeyboardEvent): void {
 }
 
 function onMenuKey(event: KeyboardEvent): void {
+  // Tab 离开：先收起菜单并把焦点落回触发器，浏览器原生 Tab 再从这里前进，焦点不会掉到 body
   if (event.key === 'Tab') {
-    hide(false)
+    hide(true)
     return
   }
   const actions: Record<string, () => void> = {
@@ -170,7 +171,7 @@ defineExpose({ focus: () => triggerRef.value?.focus() })
       @keydown="onTriggerKey"
     >
       <span class="qm-select-value">{{ selected?.label ?? placeholder }}</span>
-      <svg class="qm-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg class="qm-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="m6 9 6 6 6-6" />
       </svg>
     </button>
@@ -207,7 +208,7 @@ defineExpose({ focus: () => triggerRef.value?.focus() })
             @click="pick(index)"
           >
             <span class="qm-select-option-label">{{ item.label }}</span>
-            <svg v-if="item.value === modelValue" class="qm-select-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg v-if="item.value === modelValue" class="qm-select-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="m5 12 5 5L19 7" />
             </svg>
           </li>

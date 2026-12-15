@@ -7,6 +7,7 @@ import ToastStack from './components/ToastStack.vue'
 import TopBar from './components/TopBar.vue'
 import TrashDrawer from './components/TrashDrawer.vue'
 import { useAuth } from './composables/useAuth'
+import { useModalFocusTrap } from './composables/useFocusTrap'
 import AuthView from './views/AuthView.vue'
 import BooksView from './views/BooksView.vue'
 import LibraryView from './views/LibraryView.vue'
@@ -23,6 +24,9 @@ interface KbTarget {
 }
 
 const { state, username, submitting, error, bootstrap, submit, signOut } = useAuth()
+
+// 全局模态焦点陷阱：所有 aria-modal 弹窗/抽屉共享 Tab 循环与关闭归还焦点
+useModalFocusTrap()
 
 /** 模板里只区分设置页与登录页，避免把 authed 一并传进 AuthView。 */
 const authMode = computed<'setup' | 'login'>(() => (state.value === 'setup' ? 'setup' : 'login'))

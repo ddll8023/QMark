@@ -21,10 +21,10 @@
 | `backend/src/qmark/modules/documents/router.py` | 文档路由，含 `/reorder`、`/delete-batch`、`/restore`、`/purge`；导入接口使用 multipart 接收多文件 |
 | `frontend/src/views/LibraryView.vue` | 知识库视图：列表页与工作台两态（由 `currentCategoryId` 是否为 `null` 区分），工作台为目录栏、正文与大纲（`< 1024px` 右栏抽屉化、`< 768px` 左栏抽屉化并精简工具条）；切换文档前拦截未保存改动；落点记于 `qmark.openCategory` |
 | `frontend/src/components/ConfirmDialog.vue` | 仅用于不可逆操作的确认，默认焦点在取消 |
-| `frontend/src/components/ToastStack.vue` | 操作回执与撤销提示，含撤销按钮时悬停暂停倒计时 |
+| `frontend/src/components/ToastStack.vue` | 操作回执与撤销提示，悬停或键盘聚焦时暂停倒计时并按剩余时长续计 |
 | `frontend/src/components/LibraryListView.vue` | 知识库列表页：卡片网格（名称首字标记、文档数、最近更新），暂存箱排末并标「系统」；「⋯」分发分类菜单 |
 | `frontend/src/components/DocumentList.vue` | 当前知识库的目录树：单行 27px、缩进 12px、分组为分节标签（无图标、小号宽字距、右侧子项数）、文档尾区只放字数且悬停淡出让位给「⋯」（无悬停设备下「⋯」常驻可见）、选中只改底色与字重；拖拽排序（插入线 / 成为子项描边）；行尾「⋯」与右键菜单；表头为返回与新建两个图标按钮，各带提示 |
-| `frontend/src/components/ContextMenu.vue` | 上下文菜单定位与关闭（由行尾「⋯」或右键触发；外部点击、Esc、滚动、缩放），溢出视口翻转 |
+| `frontend/src/components/ContextMenu.vue` | 上下文菜单定位与关闭（由行尾「⋯」或右键触发；外部点击、Esc、外部滚动、缩放），溢出视口翻转 |
 | `frontend/src/components/DocumentDialog.vue` | 文档弹窗：属性态编辑标题、分类与上级文档；移动态选目标文档与同级/子级；左下删除入口。下拉走 `QmSelect`，位置为 `.qm-seg` 平铺 |
 | `frontend/src/components/ExportDialog.vue` | 导出弹窗：仅承载「保留章节锚点」开关（每次打开回到关闭态），正文与文件名由父级传入，Esc / 遮罩 / 取消关闭 |
 | `frontend/src/components/CategoryDialog.vue` | 分类弹窗：新建与重命名共用，编辑态提供删除 |

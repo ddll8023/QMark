@@ -1,4 +1,4 @@
-<!-- 轻提示堆栈：展示操作回执，含撤销按钮时悬停暂停倒计时。 -->
+<!-- 轻提示堆栈：展示操作回执，悬停或键盘聚焦时暂停倒计时（按剩余时长续计）。 -->
 <script setup lang="ts">
 import {
   pauseToast,
@@ -9,12 +9,16 @@ import {
 } from '../composables/useToast'
 import type { ToastItem } from '../composables/useToast'
 
-function onEnter(toast: ToastItem): void {
-  if (toast.actionLabel) pauseToast(toast.id)
+function onPause(toast: ToastItem): void {
+  pauseToast(toast.id)
 }
 
-function onLeave(toast: ToastItem): void {
-  if (toast.actionLabel) resumeToast(toast.id)
+/** 失焦/移出时若焦点仍在同一条提示内（例如在操作与关闭按钮间切换）不恢复计时。 */
+function onResume(toast: ToastItem, event: Event): void {
+  const root = event.currentTarget as HTMLElement | null
+  const next = (event as FocusEvent).relatedTarget as Node | null
+  if (root && next && root.contains(next)) return
+  resumeToast(toast.id)
 }
 </script>
 
@@ -25,8 +29,10 @@ function onLeave(toast: ToastItem): void {
         v-for="toast in toasts"
         :key="toast.id"
         class="qm-toast"
-        @mouseenter="onEnter(toast)"
-        @mouseleave="onLeave(toast)"
+        @mouseenter="onPause(toast)"
+        @mouseleave="onResume(toast, $event)"
+        @focusin="onPause(toast)"
+        @focusout="onResume(toast, $event)"
       >
         <span class="qm-toast-text">{{ toast.message }}</span>
         <button

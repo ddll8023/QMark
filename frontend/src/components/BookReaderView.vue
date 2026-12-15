@@ -6,6 +6,7 @@ import BookChapterImportDialog from './BookChapterImportDialog.vue'
 import ContextMenu, { type ContextMenuItem } from './ContextMenu.vue'
 import WorkLinkPicker from './WorkLinkPicker.vue'
 import QmButton from './QmButton.vue'
+import QmTooltip from './QmTooltip.vue'
 import {
   createBookChapter,
   deleteBookChapter,
@@ -732,30 +733,35 @@ watch(
         <strong class="qm-reader-book-name">{{ book?.title || '加载中…' }}</strong>
         <div class="qm-reader-toc-ops">
           <template v-if="tocView === 'chapters'">
-            <QmButton icon-only size="sm" aria-label="导入章节" title="导入章节" @click="importOpen = true">
-              <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 2.6v7.2M5.3 7.2 8 9.9l2.7-2.7M3 12.6h10" />
-              </svg>
-            </QmButton>
-            <QmButton icon-only size="sm" aria-label="新建章节" title="新建章节" @click="openCreateChapter">
-              <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 3.2v9.6M3.2 8h9.6" />
-              </svg>
-            </QmButton>
+            <QmTooltip text="导入章节">
+              <QmButton icon-only size="sm" aria-label="导入章节" @click="importOpen = true">
+                <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 2.6v7.2M5.3 7.2 8 9.9l2.7-2.7M3 12.6h10" />
+                </svg>
+              </QmButton>
+            </QmTooltip>
+            <QmTooltip text="新建章节">
+              <QmButton icon-only size="sm" aria-label="新建章节" @click="openCreateChapter">
+                <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M8 3.2v9.6M3.2 8h9.6" />
+                </svg>
+              </QmButton>
+            </QmTooltip>
           </template>
           <span class="qm-reader-trash-wrap">
-            <QmButton
-              icon-only
-              size="sm"
-              :aria-label="tocView === 'trash' ? '返回章节目录' : '章节回收站'"
-              :title="tocView === 'trash' ? '返回章节目录' : '章节回收站'"
-              :aria-pressed="tocView === 'trash'"
-              @click="toggleTrashView"
-            >
-              <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.6 4.6l.5 8h5.8l.5-8M6.7 6.8v3.6M9.3 6.8v3.6" />
-              </svg>
-            </QmButton>
+            <QmTooltip :text="tocView === 'trash' ? '返回章节目录' : '章节回收站'">
+              <QmButton
+                icon-only
+                size="sm"
+                :aria-label="tocView === 'trash' ? '返回章节目录' : '章节回收站'"
+                :aria-pressed="tocView === 'trash'"
+                @click="toggleTrashView"
+              >
+                <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.6 4.6l.5 8h5.8l.5-8M6.7 6.8v3.6M9.3 6.8v3.6" />
+                </svg>
+              </QmButton>
+            </QmTooltip>
             <span v-if="tocView === 'chapters' && trashChapters.length" class="qm-reader-trash-badge">{{ trashChapters.length }}</span>
           </span>
         </div>
@@ -882,18 +888,19 @@ watch(
     <!-- 中间：工具条 + 纸面阅读/编辑区 -->
     <section class="qm-reader-center">
       <header class="qm-toolbar qm-reader-toolbar">
-        <QmButton
-          icon-only
-          size="sm"
-          aria-label="切换章节目录"
-          title="切换章节目录"
-          @click="tocOpen = !tocOpen"
-        >
-          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
-            <path d="M6 2.8v10.4" />
-          </svg>
-        </QmButton>
+        <QmTooltip text="切换章节目录">
+          <QmButton
+            icon-only
+            size="sm"
+            aria-label="切换章节目录"
+            @click="tocOpen = !tocOpen"
+          >
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
+              <path d="M6 2.8v10.4" />
+            </svg>
+          </QmButton>
+        </QmTooltip>
 
         <QmButton v-if="chapterDetail?.text_id" variant="text" @click="removeCurrentChapter">解除收录</QmButton>
         <div v-else-if="chapterDetail" class="qm-seg" role="tablist" aria-label="阅读或编辑">
@@ -917,20 +924,23 @@ watch(
           <QmButton variant="danger" size="sm" @click="removeCurrentChapter">删除本章</QmButton>
           <QmButton variant="primary" size="sm" :loading="saving" @click="saveChapter">保存章节</QmButton>
         </template>
-        <QmButton
+        <QmTooltip
           v-if="chapterDetail && mode === 'read' && outlineAvailable"
-          icon-only
-          size="sm"
-          class="qm-reader-outline-toggle"
-          :aria-label="outlineOpen ? '收起大纲' : '展开大纲'"
-          :title="outlineOpen ? '收起大纲' : '展开大纲'"
-          @click="outlineOpen = !outlineOpen"
+          :text="outlineOpen ? '收起大纲' : '展开大纲'"
         >
-          <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
-            <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
-            <path d="M10 2.8v10.4" />
-          </svg>
-        </QmButton>
+          <QmButton
+            icon-only
+            size="sm"
+            class="qm-reader-outline-toggle"
+            :aria-label="outlineOpen ? '收起大纲' : '展开大纲'"
+            @click="outlineOpen = !outlineOpen"
+          >
+            <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
+              <path d="M10 2.8v10.4" />
+            </svg>
+          </QmButton>
+        </QmTooltip>
       </header>
 
       <div ref="stageRef" class="qm-stage">
@@ -1601,7 +1611,7 @@ watch(
     position: fixed;
     inset: 56px 0 0 0;
     z-index: 55;
-    background: rgba(0, 0, 0, 0.28);
+    background: var(--scrim);
   }
   .qm-reader-toc-head { padding: 10px 8px; }
   .qm-reader-toc-head .qm-btn { min-height: 32px; }

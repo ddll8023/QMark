@@ -1,4 +1,4 @@
-<!-- 顶部栏：知识库、题库与书库的模块切换，右侧个人菜单收纳回收站、设置与退出登录；菜单锚定在按钮下方，点击外部或 Esc 关闭。 -->
+<!-- 顶部栏：知识库、题库与书库的模块切换，右侧个人菜单收纳回收站、设置与退出登录；菜单锚定在按钮下方，点击外部、Esc 或 Tab 关闭。 -->
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { useTrash } from '../composables/useTrash'
@@ -68,6 +68,11 @@ function onKeydown(event: KeyboardEvent): void {
     closeMenu(true)
     return
   }
+  // Tab 离开菜单：关闭并放行原生 Tab 顺序，不把焦点拉回触发器
+  if (event.key === 'Tab') {
+    closeMenu()
+    return
+  }
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
   const items = focusableItems()
   if (!items.length) return
@@ -128,7 +133,7 @@ onBeforeUnmount(() => closeMenu())
           @click="toggleMenu"
         >
           <span class="qm-avatar" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="8" r="3.6" />
               <path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4S18.1 16.4 19.5 20" />
             </svg>
@@ -142,7 +147,7 @@ onBeforeUnmount(() => closeMenu())
         <div v-if="menuOpen" ref="menuRef" class="qm-usermenu" role="menu" aria-label="个人菜单">
           <div class="qm-usermenu-head">
             <span class="qm-avatar" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="8" r="3.6" />
                 <path d="M4.5 20c1.4-3.6 4.2-5.4 7.5-5.4S18.1 16.4 19.5 20" />
               </svg>
@@ -155,7 +160,7 @@ onBeforeUnmount(() => closeMenu())
           <div class="qm-usermenu-sep" role="separator"></div>
 
           <button type="button" role="menuitem" class="qm-usermenu-item" @click="openTrash">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13" />
               <path d="M10 11v6M14 11v6" />
             </svg>
@@ -163,7 +168,7 @@ onBeforeUnmount(() => closeMenu())
             <span v-if="count > 0" class="qm-count">{{ count }}</span>
           </button>
           <button type="button" role="menuitem" class="qm-usermenu-item" @click="openSettings">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3" />
               <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5 2 2 0 1 1-4 0 1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1 2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5 2 2 0 1 1 4 0 1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1 2 2 0 1 1 0 4 1.7 1.7 0 0 0-1.5 1z" />
             </svg>
@@ -172,7 +177,7 @@ onBeforeUnmount(() => closeMenu())
 
           <div class="qm-usermenu-sep" role="separator"></div>
           <button type="button" role="menuitem" class="qm-usermenu-item" @click="signOut">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M14 5H6v14h8" />
               <path d="M11 12h9M17 9l3 3-3 3" />
             </svg>

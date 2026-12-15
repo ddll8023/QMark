@@ -1,4 +1,4 @@
-<!-- 上下文菜单：由行尾「⋯」或右键触发，按指针坐标定位，溢出视口时翻转；点击外部、Esc、滚动或缩放关闭。
+<!-- 上下文菜单：由行尾「⋯」或右键触发，按指针坐标定位，溢出视口时翻转；点击外部、Esc、外部滚动或缩放关闭，菜单自身内部滚动不关闭。
      单选类菜单（如排序）在项上带 checked，整组随之改用 menuitemradio 语义并渲染勾位。 -->
 <script lang="ts">
 /** 菜单项：分隔符与可执行项互斥，避免用布尔字段同时表达两种形态；checked 只表达「当前生效项」。 */
@@ -64,17 +64,28 @@ function onKeydown(event: KeyboardEvent): void {
     emit('close')
     return
   }
-  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
   const buttons = [...(menuRef.value?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) || [])]
   if (!buttons.length) return
   event.preventDefault()
+  if (event.key === 'Home') {
+    buttons[0]?.focus()
+    return
+  }
+  if (event.key === 'End') {
+    buttons[buttons.length - 1]?.focus()
+    return
+  }
   const active = document.activeElement
   const index = active instanceof HTMLElement ? buttons.indexOf(active) : -1
   const step = event.key === 'ArrowDown' ? 1 : -1
   buttons[(index + step + buttons.length) % buttons.length]?.focus()
 }
 
-function onScroll(): void {
+function onScroll(event: Event): void {
+  // 长菜单自身内部滚动不应触发关闭，只响应外部滚动
+  const target = event.target
+  if (menuRef.value && target instanceof Node && menuRef.value.contains(target)) return
   emit('close')
 }
 

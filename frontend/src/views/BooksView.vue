@@ -12,6 +12,7 @@ import QmButton from '../components/QmButton.vue'
 import QmFilterPopover from '../components/QmFilterPopover.vue'
 import QmPagination from '../components/QmPagination.vue'
 import QmSelect from '../components/QmSelect.vue'
+import QmTooltip from '../components/QmTooltip.vue'
 import {
   batchBooks,
   createBook,
@@ -106,6 +107,14 @@ function chooseScope(next: BookScope): void {
 function chooseCatalog(target: Catalog): void {
   books.navigate(target)
   if (isNarrow.value) sidebarOpen.value = false
+}
+
+/** 目录项键盘激活：Enter / 空格等同点击；事件来自行内子按钮（如编辑专题）时不处理，避免与子按钮动作叠加。 */
+function onSideItemKey(event: KeyboardEvent, run: () => void): void {
+  if (event.target !== event.currentTarget) return
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  event.preventDefault()
+  run()
 }
 
 /** 作品页仅更新 workShelfId，避免调用 books.setScope 时跳回书籍目录。 */
@@ -263,9 +272,19 @@ function openCreateBookDialog(): void {
 
 function openEditBookDialog(): void {
   if (!current.value) return
-  editingBook.value = current.value
+  const target = current.value
+  // 编辑弹窗与详情抽屉互斥：先收起抽屉再开弹窗，避免两层 aria-modal 并存导致焦点归属不清
+  books.closeDrawer()
+  editingBook.value = target
   bookDialogError.value = null
   bookDialogOpen.value = true
+}
+
+/** 关闭书籍弹窗：来自详情抽屉的编辑取消后回到该书籍详情，新建/导入关闭则停留在列表。 */
+function closeBookDialog(): void {
+  bookDialogOpen.value = false
+  const edited = editingBook.value
+  if (edited) void books.openDrawer(edited.id)
 }
 
 async function handleCreateBook(payload: BookCreatePayload): Promise<void> {
@@ -295,6 +314,7 @@ async function handleUpdateBook(payload: BookUpdatePayload): Promise<void> {
     current.value = updated
     await books.loadFacets()
     await books.loadList()
+    void books.openDrawer(updated.id)
   } catch (error) {
     bookDialogError.value = messageOf(error, '保存书籍失败')
   } finally {
@@ -660,47 +680,71 @@ function isHttpUrl(url: string): boolean {
         <ul class="qm-side-list">
           <li
             class="qm-side-item"
+            role="button"
+            tabindex="0"
             :class="{ active: scope === 'overview' && !hasActiveFacet }"
+            :aria-current="scope === 'overview' && !hasActiveFacet ? 'true' : undefined"
             @click="chooseScope('overview')"
+            @keydown="onSideItemKey($event, () => chooseScope('overview'))"
           >
             <span class="qm-side-name">馆藏概览</span>
           </li>
           <li
             class="qm-side-item"
+            role="button"
+            tabindex="0"
             :class="{ active: scope === 'reading' }"
+            :aria-current="scope === 'reading' ? 'true' : undefined"
             @click="chooseScope('reading')"
+            @keydown="onSideItemKey($event, () => chooseScope('reading'))"
           >
             <span class="qm-side-name">最近在读</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.reading_count }}</span></span>
           </li>
           <li
             class="qm-side-item"
+            role="button"
+            tabindex="0"
             :class="{ active: scope === 'unfiled' }"
+            :aria-current="scope === 'unfiled' ? 'true' : undefined"
             @click="chooseScope('unfiled')"
+            @keydown="onSideItemKey($event, () => chooseScope('unfiled'))"
           >
             <span class="qm-side-name">未归入专题</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.unfiled_count }}</span></span>
           </li>
           <li
             class="qm-side-item"
+            role="button"
+            tabindex="0"
             :class="{ active: scope === 'download' }"
+            :aria-current="scope === 'download' ? 'true' : undefined"
             @click="chooseScope('download')"
+            @keydown="onSideItemKey($event, () => chooseScope('download'))"
           >
             <span class="qm-side-name">含下载地址</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.download_count }}</span></span>
           </li>
           <li
             class="qm-side-item"
+            role="button"
+            tabindex="0"
             :class="{ active: scope === 'all' }"
+            :aria-current="scope === 'all' ? 'true' : undefined"
             @click="chooseScope('all')"
+            @keydown="onSideItemKey($event, () => chooseScope('all'))"
           >
             <span class="qm-side-name">全部馆藏书目</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.total_books }}</span></span>
           </li>
           <li
             class="qm-side-item"
+            role="button"
+            tabindex="0"
             :class="{ active: scope === 'trash' }"
+            :aria-current="scope === 'trash' ? 'true' : undefined"
             @click="chooseScope('trash')"
+            @keydown="onSideItemKey($event, () => chooseScope('trash'))"
           >
             <span class="qm-side-name">回收站</span>
             <span class="qm-side-tail"><span class="qm-side-count">{{ facets.deleted_count }}</span></span>
@@ -711,7 +755,9 @@ function isHttpUrl(url: string): boolean {
       <div v-if="catalog !== 'authors'" class="qm-side-block">
         <div class="qm-side-head qm-side-head-row">
           <span>专题书架</span>
-          <button type="button" class="qm-side-add" title="新建专题书架" @click="openCreateShelfDialog">＋</button>
+          <QmTooltip text="新建专题书架">
+            <button type="button" class="qm-side-add" aria-label="新建专题书架" @click="openCreateShelfDialog">＋</button>
+          </QmTooltip>
         </div>
         <div v-if="!shelfTree.length" class="qm-side-empty">
           暂无专题，点击右上「＋」创建
@@ -720,8 +766,12 @@ function isHttpUrl(url: string): boolean {
           <li
             v-if="catalog === 'works'"
             class="qm-side-item"
+            role="button"
+            tabindex="0"
             :class="{ active: workShelfId === null }"
+            :aria-current="workShelfId === null ? 'true' : undefined"
             @click="selectShelf(null)"
+            @keydown="onSideItemKey($event, () => selectShelf(null))"
           >
             <span class="qm-side-name">全部专题</span>
           </li>
@@ -729,21 +779,27 @@ function isHttpUrl(url: string): boolean {
             v-for="sh in shelfTree"
             :key="sh.id"
             class="qm-side-item has-tail-action"
+            role="button"
+            tabindex="0"
             :class="{ active: catalog === 'works' ? workShelfId === sh.id : scope === `shelf:${sh.id}` }"
+            :aria-current="(catalog === 'works' ? workShelfId === sh.id : scope === `shelf:${sh.id}`) ? 'true' : undefined"
             :style="{ paddingLeft: `${8 + sh.level * 14}px` }"
             @click="selectShelf(sh.id)"
+            @keydown="onSideItemKey($event, () => selectShelf(sh.id))"
           >
             <span class="qm-side-name">{{ sh.name }}</span>
             <span class="qm-side-tail">
               <span class="qm-side-count">
                 {{ catalog === 'works' ? `${sh.work_count ?? 0} 篇` : `${sh.book_count} 本` }}
               </span>
-              <button
-                type="button"
-                class="qm-side-edit"
-                title="编辑专题"
-                @click.stop="openEditShelfDialog(sh)"
-              >⋯</button>
+              <QmTooltip class="qm-side-edit-tip" text="编辑专题">
+                <button
+                  type="button"
+                  class="qm-side-edit"
+                  aria-label="编辑专题"
+                  @click.stop="openEditShelfDialog(sh)"
+                >⋯</button>
+              </QmTooltip>
             </span>
           </li>
         </ul>
@@ -753,18 +809,19 @@ function isHttpUrl(url: string): boolean {
     <section class="qm-books-main">
       <header class="qm-books-toolbar">
         <div class="qm-books-tb-left">
-          <QmButton
-            icon-only
-            size="sm"
-            :aria-label="sidebarOpen ? '收起馆藏栏' : '展开馆藏栏'"
-            :title="sidebarOpen ? '收起馆藏栏' : '展开馆藏栏'"
-            @click="sidebarOpen = !sidebarOpen"
-          >
-            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
-              <path d="M6 2.8v10.4" />
-            </svg>
-          </QmButton>
+          <QmTooltip :text="sidebarOpen ? '收起馆藏栏' : '展开馆藏栏'">
+            <QmButton
+              icon-only
+              size="sm"
+              :aria-label="sidebarOpen ? '收起馆藏栏' : '展开馆藏栏'"
+              @click="sidebarOpen = !sidebarOpen"
+            >
+              <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
+                <path d="M6 2.8v10.4" />
+              </svg>
+            </QmButton>
+          </QmTooltip>
 
           <h1 class="qm-books-title">{{ catalog === 'books' ? '书籍' : catalog === 'works' ? '作品' : '作者' }}</h1>
           <span v-if="catalog === 'books'" class="qm-books-sub">{{ total }} 本 · 按专题与状态筛选</span>
@@ -898,7 +955,7 @@ function isHttpUrl(url: string): boolean {
             <QmButton variant="secondary" size="sm" @click="runBatchRestore">批量恢复</QmButton>
             <QmButton variant="danger" size="sm" @click="runBatchDeleteOrPurge">批量彻底删除</QmButton>
           </template>
-          <QmButton variant="text" size="sm" @click="books.clearSelection">取消</QmButton>
+          <QmButton variant="secondary" size="sm" @click="books.clearSelection">取消</QmButton>
         </div>
       </div>
 
@@ -943,7 +1000,10 @@ function isHttpUrl(url: string): boolean {
                 v-for="b in readingHighlights"
                 :key="b.id"
                 class="qm-reading-mini"
+                role="button"
+                tabindex="0"
                 @click="books.openDrawer(b.id)"
+                @keydown="onSideItemKey($event, () => books.openDrawer(b.id))"
               >
                 <div class="qm-cover-sm">
                   <img v-if="b.cover_url" :src="b.cover_url" :alt="b.title" loading="lazy" />
@@ -975,7 +1035,10 @@ function isHttpUrl(url: string): boolean {
                 v-for="sh in topOverviewShelves"
                 :key="sh.id"
                 class="qm-shelf-card"
+                role="button"
+                tabindex="0"
                 @click="chooseScope(`shelf:${sh.id}`)"
+                @keydown="onSideItemKey($event, () => chooseScope(`shelf:${sh.id}`))"
               >
                 <div class="qm-shelf-card-top">
                   <span class="qm-shelf-card-name">{{ sh.name }}</span>
@@ -1084,8 +1147,11 @@ function isHttpUrl(url: string): boolean {
                 v-for="b in items"
                 :key="b.id"
                 class="qm-grid-card"
+                role="button"
+                tabindex="0"
                 :class="{ selected: selectedIds.includes(b.id) }"
                 @click="books.openDrawer(b.id)"
+                @keydown="onSideItemKey($event, () => books.openDrawer(b.id))"
               >
                 <input
                   type="checkbox"
@@ -1199,15 +1265,19 @@ function isHttpUrl(url: string): boolean {
                 </div>
 
                 <div class="qm-rating-stars" role="group" aria-label="个人评分">
-                  <button
+                  <QmTooltip
                     v-for="star in [1, 2, 3, 4, 5]"
                     :key="star"
-                    type="button"
-                    class="qm-star-btn"
-                    :class="{ active: (current.rating ?? 0) >= star }"
-                    :title="current.rating === star ? '再次点击取消评分' : `${star} 星`"
-                    @click="handleRatingClick(star)"
-                  >★</button>
+                    :text="current.rating === star ? '再次点击取消评分' : `${star} 星`"
+                  >
+                    <button
+                      type="button"
+                      class="qm-star-btn"
+                      :class="{ active: (current.rating ?? 0) >= star }"
+                      :aria-label="current.rating === star ? `${star} 星，再次点击取消评分` : `${star} 星`"
+                      @click="handleRatingClick(star)"
+                    >★</button>
+                  </QmTooltip>
                 </div>
               </section>
 
@@ -1257,7 +1327,7 @@ function isHttpUrl(url: string): boolean {
                       </div>
                       <div v-if="!current.deleted_at" class="qm-edition-ops">
                         <QmButton variant="text" size="sm" @click="openEditEdition(ed)">编辑</QmButton>
-                        <QmButton variant="text" size="sm" @click="handleDeleteEdition(ed)">删除</QmButton>
+                        <QmButton variant="danger" size="sm" @click="handleDeleteEdition(ed)">删除</QmButton>
                       </div>
                     </div>
                     <div class="qm-edition-meta">
@@ -1302,7 +1372,7 @@ function isHttpUrl(url: string): boolean {
       @submit-create="handleCreateBook"
       @submit-update="handleUpdateBook"
       @submit-import="handleImportBooks"
-      @close="bookDialogOpen = false"
+      @close="closeBookDialog"
     />
 
     <BookEditionDialog
@@ -1472,11 +1542,15 @@ function isHttpUrl(url: string): boolean {
   opacity: 0;
 }
 
-.qm-side-edit {
+/* 提示组件宿主承担绝对定位：按钮悬浮在计数尾部，悬停或聚焦时由宿主内气泡给出说明 */
+.qm-side-edit-tip {
   position: absolute;
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
+}
+
+.qm-side-edit {
   width: 22px;
   height: 22px;
   display: grid;
@@ -1655,6 +1729,8 @@ function isHttpUrl(url: string): boolean {
   font-weight: 600;
 }
 
+/* 行内文字链接按钮：嵌在卡片标题或概览区的文案流里，尺寸随行高、不带 28px 档位与热区填充；
+   与 QmButton variant="text"（独立动作按钮）分工，属审查判据 A 记录的并行文本按钮边界，不再新增同类样式 */
 .qm-link-btn {
   border: 0;
   background: transparent;
@@ -1829,6 +1905,8 @@ function isHttpUrl(url: string): boolean {
   width: 34px;
 }
 
+/* 表格首列书名按钮：整行可点时的主入口，承担标题排版（加粗、左对齐、无内边距），不能换成 QmButton；
+   与 .qm-link-btn 同属行内文本按钮边界（审查判据 A 记录） */
 .qm-table-title-btn {
   border: 0;
   background: transparent;
@@ -2230,7 +2308,7 @@ function isHttpUrl(url: string): boolean {
   position: fixed;
   inset: 56px 0 0 0;
   z-index: 55;
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--scrim);
 }
 
 /* —— 书籍页视觉：标题层级、筛选行、表格与封面网格 —— */
@@ -2242,7 +2320,7 @@ function isHttpUrl(url: string): boolean {
 .qm-books-search { width: 260px; }
 .qm-sort-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--chip); margin-left: 4px; }
 .qm-sort-seg .qm-seg-item { border: 0; background: none; padding: 3px 10px; border-radius: 6px; color: var(--text-2); font-size: 11.5px; }
-.qm-sort-seg .qm-seg-item.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
+.qm-sort-seg .qm-seg-item.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); /* 阴影叠层字面量，按审查观察9豁免，不随主题变化 */ }
 .qm-books-count { margin-left: auto; color: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .qm-books-scroll { padding: 0 24px 40px; }
 
@@ -2277,6 +2355,7 @@ function isHttpUrl(url: string): boolean {
 .qm-books-grid { gap: 20px 18px; }
 .qm-grid-card { background: none; border: 0; padding: 0; gap: 8px; }
 .qm-grid-card:hover { border: 0; }
+/* 卡片悬停阴影沿用中性黑叠层字面量（审查观察9豁免，明暗共用同一阴影强度） */
 .qm-grid-card:hover .qm-cover-md { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1); }
 .qm-grid-check { top: 10px; right: 10px; z-index: 2; }
 .qm-cover-md {
@@ -2286,10 +2365,11 @@ function isHttpUrl(url: string): boolean {
   color: var(--text); transition: transform 150ms ease, box-shadow 150ms ease;
 }
 .qm-cover-md img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* 封面图底部渐变遮罩与叠字：针对任意封面图片的可读性叠层，与主题无关，直接使用中性黑梯度（审查观察9豁免） */
 .qm-cover-md.has-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(0,0,0,0.45)); }
 .qm-cover-fallback { position: absolute; inset: 0; display: grid; place-items: center; font-size: 32px; color: var(--text-3); }
 .qm-cover-title { position: relative; z-index: 1; font-size: 14px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
-.qm-cover-md.has-cover .qm-cover-title { color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.qm-cover-md.has-cover .qm-cover-title { color: var(--on-accent); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
 .qm-grid-title { display: none; }
 .qm-grid-author { font-size: 12px; color: var(--text-2); }
 

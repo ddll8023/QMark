@@ -17,6 +17,7 @@ import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import katex from 'katex'
 import { createMarkdown, renderCodeCard, renderMarkdown } from '../utils/markdown'
 import type { Heading } from '../api/types'
+import QmTooltip from './QmTooltip.vue'
 
 export type EditorMode = 'live' | 'source' | 'read'
 
@@ -1127,16 +1128,16 @@ onBeforeUnmount(() => {
 <template>
   <div class="qm-doc-editor" :class="{ 'no-lines': !props.showLineNumbers }">
     <div v-if="isEditing" class="qm-format-bar" role="toolbar" aria-label="Markdown 格式工具">
-      <button type="button" class="qm-fmt-btn" title="二级标题" @click="insertSnippet('h2')">H2</button>
-      <button type="button" class="qm-fmt-btn" title="三级标题" @click="insertSnippet('h3')">H3</button>
-      <button type="button" class="qm-fmt-btn" title="加粗" @click="insertSnippet('bold')">B</button>
-      <button type="button" class="qm-fmt-btn" title="斜体" @click="insertSnippet('italic')">I</button>
-      <button type="button" class="qm-fmt-btn" title="行内代码" @click="insertSnippet('code')">`</button>
-      <button type="button" class="qm-fmt-btn" title="代码块" @click="insertSnippet('codeblock')">{ }</button>
+      <QmTooltip text="二级标题"><button type="button" class="qm-fmt-btn" aria-label="二级标题" @click="insertSnippet('h2')">H2</button></QmTooltip>
+      <QmTooltip text="三级标题"><button type="button" class="qm-fmt-btn" aria-label="三级标题" @click="insertSnippet('h3')">H3</button></QmTooltip>
+      <QmTooltip text="加粗"><button type="button" class="qm-fmt-btn" aria-label="加粗" @click="insertSnippet('bold')">B</button></QmTooltip>
+      <QmTooltip text="斜体"><button type="button" class="qm-fmt-btn" aria-label="斜体" @click="insertSnippet('italic')">I</button></QmTooltip>
+      <QmTooltip text="行内代码"><button type="button" class="qm-fmt-btn" aria-label="行内代码" @click="insertSnippet('code')">`</button></QmTooltip>
+      <QmTooltip text="代码块"><button type="button" class="qm-fmt-btn" aria-label="代码块" @click="insertSnippet('codeblock')">{ }</button></QmTooltip>
       <span class="qm-fmt-sep" aria-hidden="true"></span>
-      <button type="button" class="qm-fmt-btn" title="引用块" @click="insertSnippet('quote')">&gt;</button>
-      <button type="button" class="qm-fmt-btn" title="任务项" @click="insertSnippet('task')">[ ]</button>
-      <button type="button" class="qm-fmt-btn" title="公式块" @click="insertSnippet('math')">∑</button>
+      <QmTooltip text="引用块"><button type="button" class="qm-fmt-btn" aria-label="引用块" @click="insertSnippet('quote')">&gt;</button></QmTooltip>
+      <QmTooltip text="任务项"><button type="button" class="qm-fmt-btn" aria-label="任务项" @click="insertSnippet('task')">[ ]</button></QmTooltip>
+      <QmTooltip text="公式块"><button type="button" class="qm-fmt-btn" aria-label="公式块" @click="insertSnippet('math')">∑</button></QmTooltip>
       <span class="qm-fmt-tip">⌘E 切模式 · ⌘\ 专注 · ⌘S 保存</span>
     </div>
 

@@ -13,7 +13,7 @@
 | `backend/src/qmark/core/middleware.py` | 请求链路：生成并回写 `X-Request-Id`，请求结束记一条访问日志（方法、路径、状态、耗时、用户）；异常继续上抛给异常映射 | 调整请求号传递或访问日志字段时 |
 | `backend/src/qmark/api/router.py` | 聚合归属各模块的路由并暴露免登录的 `/api/health` | 新增或调整模块路由挂载时 |
 | `frontend/src/main.ts` | 挂载 Vue 应用，引入全局令牌与 KaTeX 样式，注册渲染异常日志 | 前端入口或全局样式装配变更时 |
-| `frontend/src/App.vue` | 装配顶部栏、知识库视图（常驻）、题库及书库视图（按需挂载）、文档回收站抽屉与设置弹窗；负责模块切换与离开书库时清理定位参数、跨模块跳转信号（`qbFocus` / `kbTarget`）与刷新信号 | 模块切换方式、视图常驻策略、跨模块跳转或顶层浮层挂载变更时 |
+| `frontend/src/App.vue` | 装配顶部栏、知识库视图（常驻）、题库及书库视图（按需挂载）、文档回收站抽屉与设置弹窗，并挂载全局模态焦点陷阱（`useFocusTrap`）；负责模块切换与离开书库时清理定位参数、跨模块跳转信号（`qbFocus` / `kbTarget`）与刷新信号 | 模块切换方式、视图常驻策略、跨模块跳转或顶层浮层挂载变更时 |
 
 ## config-and-db：配置与数据库会话（共享）
 
@@ -56,8 +56,9 @@
 | `frontend/src/components/QmTreeSelect.vue` | 层级数据下拉：居中面板承载搜索与路径底栏，触发器按路径分段显示（祖先次级色、末段主色）；`modelValue` 为锚点，`null` 表示未选、空串表示整篇 | 需要层级选项（如文档小标题）时 |
 | `frontend/src/composables/useAnchoredLayer.ts` | 锚定浮层的定位与关闭：触发器测量、上下可用空间夹取、fixed 定位、外部 pointerdown 与 Esc 关闭、滚动与 resize 跟随、关闭后焦点归还；Esc 只关闭浮层栈顶层，`occupyLayer()` 供居中面板等非锚定浮层登记占位 | 新增或改造锚定浮层时；不要再各写一套定位 |
 | `frontend/src/composables/useMediaQuery.ts` | 响应式媒体查询：返回 `window.matchMedia` 命中状态并在跨断点时更新；书库窄屏侧栏/章节抽屉、默认网格与大纲可用性共用 | 需要按视口断点切换布局或行为时 |
+| `frontend/src/composables/useFocusTrap.ts` | 全局模态焦点陷阱：监听 `[aria-modal="true"]` 弹窗/抽屉的增删并维护模态栈，Tab / Shift+Tab 在栈顶模态内循环、焦点逃逸时拉回、关闭后归还触发元素焦点；Teleport 锚定的下拉/筛选浮层/右键菜单/轻提示/toast 不拦截；由 `App.vue` 挂载一次 | 新增或调整弹窗、抽屉与焦点归还行为时 |
 | `frontend/src/components/QmButton.vue` | 统一按钮：`primary` / `secondary` / `text` / `danger` 四种语义 × `sm` 28 / `md` 34 / `lg` 44 三档，圆角与字号随档；`loading` 保留宽度并在原位显示 spinner，`iconOnly` 为方形热区且必须给 `ariaLabel`；`defineExpose({ focus })` 供父级取焦点 | 任何按钮场景；禁止再裸写原生 `<button>` 并自定义样式 |
-| `frontend/src/components/QmTooltip.vue` | 轻提示：替代原生 `title`，hover 延时出现、键盘聚焦立即出现；`position: fixed` 定位，避开目录栏等 overflow 容器裁剪，视口滚动或缩放时自动收起；`disabled` 期间不展示 | 图标按钮或禁用控件的补充说明；禁止再用原生 `title` |
+| `frontend/src/components/QmTooltip.vue` | 轻提示：替代原生 `title`，hover 延时出现、键盘聚焦立即出现；气泡 Teleport 到 body 并以 fixed 相对视口定位，避开 overflow 容器裁剪且不受 `backdrop-filter` / `filter` 祖先影响，视口滚动或缩放时自动收起；触发器自动挂 `aria-describedby` 指向气泡 id；`disabled` 期间不展示 | 图标按钮或禁用控件的补充说明；禁止再用原生 `title` |
 | `frontend/src/components/QmPagination.vue` | 分页条：上/下页 + 「第 x / y 页」读数，`nav aria-label="分页"`、读数 `aria-live="polite"`、端点禁用态置灰；只带降级形态（无折叠页码组与跳页） | 窄容器列表分页（如题库左栏 288px）；需要页码定位的宽容器另补完整形态 |
 | `frontend/src/composables/useConfirm.ts`、`useToast.ts` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
 | `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |

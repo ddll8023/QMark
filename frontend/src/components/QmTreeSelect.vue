@@ -3,7 +3,7 @@
      这是对 form/tree-select.md「浮层选型为 Popover」的例外，已获用户同意。
      锚点可指向任意层级，所以非叶子节点本身也可选；点箭头只展折、点行文本才选中。 -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import type { Heading } from '../api/types'
 import { occupyLayer } from '../composables/useAnchoredLayer'
 import QmButton from './QmButton.vue'
@@ -52,6 +52,11 @@ const INDENT = 18
 
 const open = ref(false)
 const activeIndex = ref(0)
+/** 行 id 基名：配合 aria-activedescendant，容器聚焦时读屏能播报当前活动行。 */
+const baseId = useId()
+function rowDomId(index: number): string {
+  return `${baseId}-row-${index}`
+}
 const query = ref('')
 const expanded = ref<Set<string>>(new Set())
 const triggerRef = ref<HTMLButtonElement | null>(null)
@@ -319,7 +324,7 @@ defineExpose({ focus: () => triggerRef.value?.focus() })
         </template>
         <span class="qm-tree-path-leaf">{{ selectedPath.leaf }}</span>
       </span>
-      <svg class="qm-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg class="qm-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="m6 9 6 6 6-6" />
       </svg>
     </button>
@@ -348,10 +353,19 @@ defineExpose({ focus: () => triggerRef.value?.focus() })
             />
             <span v-if="query.trim()" class="qm-picker-count">{{ matchedCount }} 项匹配</span>
           </div>
-          <div ref="listRef" class="qm-picker-body" role="tree" :aria-label="ariaLabel || '小标题'" tabindex="-1" @keydown="onListKey">
+          <div
+            ref="listRef"
+            class="qm-picker-body"
+            role="tree"
+            :aria-label="ariaLabel || '小标题'"
+            :aria-activedescendant="rows.length ? rowDomId(activeIndex) : undefined"
+            tabindex="-1"
+            @keydown="onListKey"
+          >
             <div
               v-for="(row, index) in rows"
               :key="row.whole ? '__whole' : row.anchor"
+              :id="rowDomId(index)"
               class="qm-tree-row"
               :class="{ active: index === activeIndex }"
               :data-i="index"
@@ -372,7 +386,7 @@ defineExpose({ focus: () => triggerRef.value?.focus() })
                 tabindex="-1"
                 @click.stop="toggleNode(row.anchor)"
               >
-                <svg class="qm-tree-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg class="qm-tree-glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m9 5 7 7-7 7" />
                 </svg>
               </button>
@@ -384,7 +398,7 @@ defineExpose({ focus: () => triggerRef.value?.focus() })
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="2.2"
+                stroke-width="1.75"
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 aria-hidden="true"

@@ -123,14 +123,14 @@
 - 章节定位与切换：`read` 态通过 `scrollIntoView()` 定位标题 `id`，`live` / `source` 态通过 CodeMirror `EditorView.scrollIntoView()` 按源码标题行号定位。
 - 分类栏表头左侧是「全部文档」范围入口（`aria-pressed` 表示当前范围），点击回到不按分类筛选的视图；它与分类列表之间用分隔线隔开，不参与分类列表，因此不带「⋯」。真实分类才出现在分隔线下方并带「⋯」。参考语雀：目录即全集，入口常驻目录顶部，节点才承载操作。
 - 分隔线上方另有系统「暂存箱」范围项：对应 `is_system = true` 的分类，与「全部文档」同组，不参与重命名与删除；该范围项与分类行同构（圆点 + 名称 + 选中底色）但不带「⋯」。所有文档必属一个分类：删分类时其下未删除文档移入暂存箱，回收中文档恢复时若原分类已删也移入暂存箱，新建或导入未指定分类时落入暂存箱。范围由 `useLibrary.currentCategoryId` 单独表达，`null` 表示「全部文档」，暂存箱按其真实分类 id 筛选；列表空态文案随范围切换（全部 / 暂存箱 / 某分类）。
-- 分类与文档的编辑统一为「行尾「⋯」/ 右键 → 菜单 → 弹窗」：分类行与文档项悬停时在行尾显示「⋯」，点击与右键都打开同一个菜单；分类菜单只有「编辑… / 删除」，文档菜单为「编辑… / 导出 Markdown… / 新建子分组 / 新建子文档 / 移动到同级… / 移动到子级… / 上移 / 下移 / 删除」，分组无「导出 Markdown…」。菜单只分发动作，不承载表单；`ContextMenu.vue` 负责定位与关闭（点击外部、Esc、滚动、缩放），溢出视口时翻转。分类的新建入口仍直接打开同一分类弹窗的新建态（新建时隐藏删除按钮）。文档项因此拆为「行容器 + 主按钮 + 更多按钮」，避免在 `<button>` 内嵌套按钮。
+- 分类与文档的编辑统一为「行尾「⋯」/ 右键 → 菜单 → 弹窗」：分类行与文档项悬停时在行尾显示「⋯」，点击与右键都打开同一个菜单；分类菜单只有「编辑… / 删除」，文档菜单为「编辑… / 导出 Markdown… / 新建子分组 / 新建子文档 / 移动到同级… / 移动到子级… / 上移 / 下移 / 删除」，分组无「导出 Markdown…」。菜单只分发动作，不承载表单；`ContextMenu.vue` 负责定位与关闭（点击外部、Esc、外部滚动、缩放），溢出视口时翻转。分类的新建入口仍直接打开同一分类弹窗的新建态（新建时隐藏删除按钮）。文档项因此拆为「行容器 + 主按钮 + 更多按钮」，避免在 `<button>` 内嵌套按钮。
 - 文档弹窗有属性与移动两态：属性态编辑标题、分类与上级文档，一次 `/documents/update` 提交三项；移动态选目标文档与同级/子级位置，经同一接口写入层级字段；分类弹窗只改名称。三处都是 Enter 提交、Esc 关闭、点遮罩取消。
 - 删除语义：文档与分组的删除**一律先经确认框**，确认后仍是软删（写 `deleted_at`）并在轻提示里提供「撤销」调 `/documents/restore`。带子项的删除文案必须写明「子节点上提到上一级、撤销只恢复该节点本身」，因为 `/restore` 不会回填层级。分类（知识库）删除不可逆，弹窗内点删除后再经确认框确认，其下文档移入暂存箱。文档移动出当前分类时若正文有未保存改动，先确认放弃。
 - 失效状态由 `useLibrary` 承担：`updateDocumentMeta` / `deleteDocument` / `restoreDocument` / `createChildDocument` / `moveDocument` / `shiftDocument` / `createCategory` / `renameCategory` / `deleteCategory`，失败信息统一显示在工具条与弹窗内。
 - 既有数据库的缺列不由启动流程补齐；启动时依次执行 `categories/service.py:ensure_inbox`（建暂存箱）、`documents/service.py:backfill_inbox`（空分类回填）与 `backfill_derived`（派生值补齐），三者均幂等。
 - 相对时间与字数格式化集中在 `frontend/src/utils/format.ts`，列表与文档头共用。
 - 导出 Markdown（2026-12-10）：入口是目录行尾「⋯」菜单的「导出 Markdown…」（分组无此项，因分组无正文；点非当前打开的文档会先切过去再弹窗），打开弹窗内开关「保留章节锚点」默认关；正文取编辑区 `draft`（未保存的改动一并导出，不读落库版本），关闭时由 `utils/markdownExport.ts:stripAnchors` 剥离锚点行（跟踪 ``` / ~~~ 围栏，与 `outline.py` 的 `FENCE_RE` 同口径，围栏内不动），再以 `text/markdown` Blob 走 `a[download]` 下载；文件名由标题清洗 `/ \ : * ? " < > |` 与控制符为 `-`，空标题回退「未命名文档」。默认剔除锚点，是因为 `<!-- qmark-anchor: <uuid> -->` 只是 QMark 的章节身份（题目关联挂在 `question_links.section_anchor` 上），给外部工具读是噪音；勾选保留才能在导回 QMark 时恢复章节身份与关联，重新生成锚点会让旧关联失效。单篇导出纯前端完成，不新增接口；整库打包与题库导出不做。
-- 滚动条统一为原生轻档（`tokens.css` 基础区）：用 `*::-webkit-scrollbar` 全局覆盖，新增的滚动容器无需登记——12px 热区、8px 视觉宽（`border: 2px solid transparent` + `background-clip: padding-box`）、圆角 4px、轨道 `transparent`，滑块**常显低对比**、滑块自身 hover 时加深（全局通配下不写「容器 hover」，否则祖先链上的 `body` 会让滑块常亮）。颜色只走 `--sb-thumb` / `--sb-thumb-hover` 两个变量，浅色 `rgba(0,0,0,.16)` / hover `.32`，深色 `rgba(255,255,255,.18)` / `.34`，深色只需覆写变量不另写伪元素。此处**不采用 skill 契约的「默认透明、容器 hover 才显色」**：Windows 非 overlay 滚动条槽位常驻，默认透明等于滚动进度不可见；契约的 6px 视觉宽在 1x 屏上也偏细，故取 8px。`scrollbar-gutter: stable` 给列表与浮层正文（`.qm-docs` / `.qm-pane` / `.qm-dialog-body` / `.qm-qdialog-body` / `.qm-trash-list` / `.qm-qb-items`），正文画布不设——编辑态文本域自带内条，外层再加 gutter 会让编辑态正文比预览态再窄 12px。标准属性 `scrollbar-width` / `scrollbar-color` 关进 `@supports not selector(::-webkit-scrollbar)`，避免 Chrome 121+ 覆盖伪元素规则。编辑态滚动条已与预览态对齐：`.qm-canvas.is-edit` 把左右内边距交给文本域承担并 `overflow: hidden`，编辑态只剩文本域一条滚动条，且贴在画布右缘同一条线上，切换模式不再横向跳动。
+- 滚动条统一为原生轻档（`tokens.css` 基础区）：用 `*::-webkit-scrollbar` 全局覆盖，新增的滚动容器无需登记——12px 热区、8px 视觉宽（`border: 2px solid transparent` + `background-clip: padding-box`）、圆角 4px、轨道 `transparent`，滑块**常显低对比**、滑块自身 hover 时加深（全局通配下不写「容器 hover」，否则祖先链上的 `body` 会让滑块常亮）。颜色只走 `--sb-thumb` / `--sb-thumb-hover` 两个变量，浅色 `rgba(0,0,0,.16)` / hover `.32`，深色 `rgba(255,255,255,.18)` / `.34`，深色只需覆写变量不另写伪元素。此处**不采用 skill 契约的「默认透明、容器 hover 才显色」**：Windows 非 overlay 滚动条槽位常驻，默认透明等于滚动进度不可见；契约的 6px 视觉宽在 1x 屏上也偏细，故取 8px。`scrollbar-gutter: stable` 给列表、选择/筛选浮层与弹窗正文（各滚动容器的规则见 `tokens.css` 定义处），正文画布不设——编辑态文本域自带内条，外层再加 gutter 会让编辑态正文比预览态再窄 12px。标准属性 `scrollbar-width` / `scrollbar-color` 关进 `@supports not selector(::-webkit-scrollbar)`，避免 Chrome 121+ 覆盖伪元素规则。编辑态滚动条已与预览态对齐：`.qm-canvas.is-edit` 把左右内边距交给文本域承担并 `overflow: hidden`，编辑态只剩文本域一条滚动条，且贴在画布右缘同一条线上，切换模式不再横向跳动。
 
 ## 13. 拖拽文件导入（当前）
 
@@ -161,7 +161,7 @@
 
 - **形态**：56px，控制层半透明 + `backdrop-filter: blur(20px) saturate(180%)`，底部 1px 发丝线。左侧品牌（22px 方块字标 + `QMark`，点击回知识库列表），紧邻 `知识库 / 题库 / 书库` 三个下划线 Tab（`aria-current="page"`，当前态由字重与下划线共同表达，不只靠颜色），右侧「个人」胶囊（头像 + 文案 + 箭头）。
 - **装配与状态**：`App.vue` 持 `active: 'kb' | 'qb' | 'books'`。`LibraryView` 用 `v-show` 常驻——切换模块不卸载组件，因此草稿、滚动位置与已打开的知识库都不丢；题库由 `views/QuestionBankView.vue` 渲染工具条 + 双栏视图（题目列表 / 作答区）；书库由 `views/BooksView.vue` 按需挂载，作品和作者是书库内部目录。品牌点击自增 `homeToken` 让 `LibraryView` 退回列表页，未保存改动仍走它原有的确认框。
-- **个人菜单**：Popover 绝对定位在按钮下方，`role="menu"` + `menuitem`；Tab 顺序、↑/↓ 循环、Esc 关闭并把焦点还给触发按钮、点击外部关闭。菜单含「回收站」（带计数）、「设置」（打开设置弹窗）与「退出登录」；账户区显示当前用户名与「已登录」。
+- **个人菜单**：Popover 绝对定位在按钮下方，`role="menu"` + `menuitem`；↑/↓ 循环、Esc 关闭并把焦点还给触发按钮、Tab 关闭菜单并放行原生焦点顺序、点击外部关闭。菜单含「回收站」（带计数）、「设置」（打开设置弹窗）与「退出登录」；账户区显示当前用户名与「已登录」。
 - **回收站**：右侧 352px 抽屉，`role="dialog" aria-modal`，Esc 关闭、Tab 焦点闭环、关闭后焦点回到打开前的元素。数据来自 `composables/useTrash.ts` 的模块级单例（`items / count / loading / error`），顶栏计数与抽屉列表共用一份，避免两处数字漂移；菜单每次展开调 `load(true)` 强制刷新，因为其他视图里的软删除不会回写该单例。
 - **变更传播**：抽屉内「恢复」调 `/documents/restore`；「彻底删除」先经确认框再调 `/documents/purge`（不可逆，文案写明与「恢复」的区别）。两者成功后自增 `App.refreshToken`，`LibraryView` 据此重拉分类与当前目录；当前文档有未保存改动时跳过重拉——否则草稿对应的列表项会被服务端旧版本覆盖。恢复使父级失效的文档落根目录，因此重拉而不是本地插入。
 - **快捷键边界**：`⌘/Ctrl+S` 只在 `active` 为真时生效，避免在题库页保存一个隐藏的文档。
@@ -194,7 +194,7 @@
 
 ## 17. 通用控件层（当前，2026-12-02）
 
-- **下拉与分段**：原生 `<select>` 全部清零，统一改用 `components/QmSelect.vue`——触发器与 `.qm-input` 同高，选项列表是 `role="listbox"` 浮层并 Teleport 到 body，用 fixed 定位避开弹窗滚动容器裁剪，键盘按 WAI-ARIA APG 走（`↑↓ / Home / End / Enter / Space / Esc / Tab`，关闭归还焦点）。组件为泛型 `T extends string | number | null`，空值与「不限」共用 null，避免调用方再做一次类型转换。选项 ≤4 的枚举一律平铺（`.qm-seg`），现有七处：移动位置（2 项）、编辑与阅读模式（3 项）、编辑弹窗题型（3 项）、题库工具条题型筛选（4 项，含「全部」）、主题（3 项）、阅读字号（4 项）、默认打开方式（2 项），同一语义不再混用 chip 与下拉。
+- **下拉与分段**：原生 `<select>` 全部清零，统一改用 `components/QmSelect.vue`——触发器与 `.qm-input` 同高，选项列表是 `role="listbox"` 浮层并 Teleport 到 body，用 fixed 定位避开弹窗滚动容器裁剪，键盘按 WAI-ARIA APG 走（`↑↓ / Home / End / Enter / Space / Esc / Tab`，关闭归还焦点）。组件为泛型 `T extends string | number | null`，空值与「不限」共用 null，避免调用方再做一次类型转换。选项 ≤4 的枚举一律平铺（`.qm-seg`），如移动位置、编辑与阅读模式、编辑弹窗题型与正确答案、拆章规则、题库工具条题型筛选、出题题型、主题、阅读字号、默认打开方式、书库目录与视图切换等（平铺点随视图增减，不在此逐处穷举），同一语义不再混用 chip 与下拉。
 
 ## 18. 单账号登录（当前，2026-12-02）
 

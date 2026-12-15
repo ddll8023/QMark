@@ -1,5 +1,12 @@
 <!-- 轻提示：替代原生 title，hover 与键盘聚焦双触发，延时出现避免扫过时连闪。
-     用 fixed 定位，避免被目录栏、抽屉等 overflow 容器裁剪。 -->
+     气泡 Teleport 到 body 并用 fixed 定位：既避免被 overflow 容器裁剪，也不受祖先 backdrop-filter / filter
+     创建的 containing block 影响（滤镜容器内的 fixed 会相对该元素定位，而不是视口）。
+     触发器自动挂 aria-describedby 指向气泡 id，读屏能读出提示文案。 -->
+<script lang="ts">
+/** 组件实例间递增的提示 id 计数，保证 aria-describedby 引用唯一。 */
+let uid = 0
+</script>
+
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 
@@ -21,6 +28,10 @@ const hostEl = ref<HTMLElement | null>(null)
 const tipEl = ref<HTMLElement | null>(null)
 const visible = ref(false)
 const position = ref({ left: 0, top: 0 })
+const tipId = `qm-tip-${++uid}`
+/** 宿主内第一个可聚焦元素：把 aria-describedby 挂到它身上，读屏聚焦时才能播报。 */
+let triggerEl: HTMLElement | null = null
+let previousDescribedBy: string | null = null
 let timer: ReturnType<typeof setTimeout> | null = null
 
 function clearTimer(): void {
@@ -73,13 +84,33 @@ function onViewportChange(): void {
   if (visible.value) hide()
 }
 
+/** 把 aria-describedby 关联到宿主内首个可聚焦元素，卸载时恢复原值。 */
+function bindTrigger(): void {
+  const host = hostEl.value
+  if (!host) return
+  triggerEl = host.querySelector<HTMLElement>('button, a[href], input, select, textarea, [tabindex]')
+  if (!triggerEl) return
+  previousDescribedBy = triggerEl.getAttribute('aria-describedby')
+  triggerEl.setAttribute('aria-describedby', previousDescribedBy ? `${previousDescribedBy} ${tipId}` : tipId)
+}
+
+function unbindTrigger(): void {
+  if (!triggerEl) return
+  if (previousDescribedBy === null) triggerEl.removeAttribute('aria-describedby')
+  else triggerEl.setAttribute('aria-describedby', previousDescribedBy)
+  triggerEl = null
+  previousDescribedBy = null
+}
+
 onMounted(() => {
+  bindTrigger()
   window.addEventListener('scroll', onViewportChange, true)
   window.addEventListener('resize', onViewportChange)
 })
 
 onBeforeUnmount(() => {
   clearTimer()
+  unbindTrigger()
   window.removeEventListener('scroll', onViewportChange, true)
   window.removeEventListener('resize', onViewportChange)
 })
@@ -95,13 +126,16 @@ onBeforeUnmount(() => {
     @focusout="hide"
   >
     <slot />
-    <span
-      v-if="visible"
-      ref="tipEl"
-      class="qm-tip"
-      :class="placement"
-      role="tooltip"
-      :style="{ left: `${position.left}px`, top: `${position.top}px` }"
-    >{{ text }}</span>
+    <Teleport to="body">
+      <span
+        v-if="visible"
+        :id="tipId"
+        ref="tipEl"
+        class="qm-tip"
+        :class="placement"
+        role="tooltip"
+        :style="{ left: `${position.left}px`, top: `${position.top}px` }"
+      >{{ text }}</span>
+    </Teleport>
   </span>
 </template>

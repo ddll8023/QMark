@@ -270,7 +270,7 @@ defineExpose({ openCreate, openImport, openTrash })
       <QmButton variant="danger" size="sm" :loading="saving" @click="apply('delete', changed)">
         移入回收站
       </QmButton>
-      <QmButton variant="text" size="sm" @click="selected = []">取消</QmButton>
+      <QmButton variant="secondary" size="sm" @click="selected = []">取消</QmButton>
     </div>
   </div>
 
@@ -572,7 +572,7 @@ defineExpose({ openCreate, openImport, openTrash })
   border-radius: 4px;
   border: 1.5px solid var(--line-strong);
   background: var(--surface);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 10px;
   line-height: 1;
   cursor: pointer;

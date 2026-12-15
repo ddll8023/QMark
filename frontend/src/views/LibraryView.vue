@@ -1042,7 +1042,7 @@ onBeforeUnmount(() => {
       <!-- 拖拽遮罩只做视觉提示，不接收指针事件，避免抢走窗口级拖放。 -->
       <div v-if="dropActive" class="qm-drop-layer" aria-hidden="true">
         <div class="qm-drop-card">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3v11" />
             <path d="m7.5 9.5 4.5 4.5 4.5-4.5" />
             <path d="M4 20h16" />

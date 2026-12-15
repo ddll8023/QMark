@@ -1,4 +1,4 @@
-<!-- 全局确认对话框：仅用于不可逆操作，默认焦点落在取消，Esc 与遮罩点击等同取消。 -->
+<!-- 全局确认对话框：仅用于不可逆操作，默认焦点落在取消，Esc 等同取消；遮罩点击不关闭，避免误触。 -->
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import { confirmState, resolveConfirm } from '../composables/useConfirm'
@@ -34,7 +34,7 @@ watch(
 
 <template>
   <Teleport to="body">
-    <div v-if="confirmState.open" class="qm-scrim qm-scrim-confirm" @click.self="cancel">
+    <div v-if="confirmState.open" class="qm-scrim qm-scrim-confirm">
       <div class="qm-dialog" role="dialog" aria-modal="true" aria-labelledby="qm-dialog-title">
         <div class="qm-dialog-head">
           <h2 id="qm-dialog-title">{{ confirmState.title }}</h2>

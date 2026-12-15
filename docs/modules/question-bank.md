@@ -24,7 +24,7 @@
 | `frontend/src/components/QmFilterPopover.vue` | 筛选浮层容器：锚定在工具条触发器旁的 Popover（Teleport 到 body + fixed，层级 104，介于弹窗遮罩与内部下拉之间），slot 承载三级筛选；定位与关闭复用 `useAnchoredLayer`，内部下拉菜单与选节面板同样 Teleport 到 body，按选择器判为浮层内部，点它们不会误关本层 |
 | `frontend/src/components/QmTreeSelect.vue` | 小标题选择器：居中面板（560px，带搜索与路径底栏）承载层级大纲；触发器显示完整路径，祖先次级色、末段主色。层级数据量大，未用 185px 触发器下的 Popover |
 | `frontend/src/components/QmRelationPicker.vue` | 关联位置选择面板：桌面端知识库 / 文档（可搜索）/ 小节三栏并排，`< 768px` 转为单栏三步切换，点小节即回填；支持带入阅读侧初始值 |
-| `frontend/src/components/QuestionDialog.vue` | 新建 / 编辑弹窗：JSON 粘贴区置顶（新建态默认展开、编辑态默认收起；头部常驻填充式「粘贴并解析」按钮：输入框有内容直接解析，为空时读剪贴板，HTTP 等不可读环境下展开并聚焦、手动粘贴后再点一次；解析成功后自动收起并在头部回执结果）、表单、关联用 chips 展示并由面板添加；题型为 `.qm-seg` 平铺 |
+| `frontend/src/components/QuestionDialog.vue` | 新建 / 编辑弹窗：JSON 粘贴区置顶（新建态默认展开、编辑态默认收起；头部常驻填充式「粘贴并解析」按钮：输入框有内容直接解析，为空时读剪贴板，HTTP 等不可读环境下展开并聚焦、手动粘贴后再点一次；解析成功后自动收起并在头部回执结果）、表单、关联用 chips 展示并由面板添加；题型与正确答案为 `.qm-seg` 平铺 |
 | `frontend/src/components/QuestionPanel.vue` | 阅读侧题目面板：按当前文档取题，可切「本篇 / 本小节」；条目为 `surface-2` 卡片（6px 间距），时间并入顶部行右端，小节名用次级色；点条目就地打开预览弹窗（不切模块），条目右上角「↗」另开标签页到题库作答；底部「＋ 新建题目」带当前文档与小节 |
 | `frontend/src/components/QuestionPreviewDialog.vue`、`QuestionPreview.vue` | 阅读侧题目预览：620 宽三段弹窗、固定 `min(680px, calc(100dvh - 72px))`，打开即定尺寸，Esc 与遮罩关闭并把焦点还给触发条目；默认收起答案，点「先自己想一遍」才标出正确选项并展开解析（不判对、不记作答），「在题库打开」交接给题库页 |
 | `frontend/src/components/QmPagination.vue` | 分页条：上/下页 + 「第 x / y 页」读数，`nav aria-label="分页"`、读数 `aria-live="polite"`、禁用态置灰；只带降级形态（无折叠页码组），供 288px 左栏使用 |
