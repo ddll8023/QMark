@@ -117,6 +117,16 @@ function selectShelf(id: number | null): void {
   if (id !== null) chooseScope(`shelf:${id}`)
 }
 
+/** 章节作品软链接在新标签页打开作品详情，保留当前阅读位置不被覆盖。 */
+function openWorkInNewTab(workId: number): void {
+  const params = new URLSearchParams({
+    module: 'books',
+    catalog: 'works',
+    entry: String(workId),
+  })
+  window.open(`${window.location.pathname}?${params.toString()}`, '_blank', 'noopener,noreferrer')
+}
+
 const bookDialogOpen = ref(false)
 const editingBook = ref<typeof current.value>(null)
 const bookSaving = ref(false)
@@ -582,8 +592,7 @@ function isHttpUrl(url: string): boolean {
   <BookReaderView
     v-if="readingBookId !== null"
     :book-id="readingBookId"
-    @back="books.closeReader"
-    @work="books.navigate('works', $event)"
+    @work="openWorkInNewTab"
   />
 
   <main v-else class="qm-books-shell">

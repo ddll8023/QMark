@@ -347,13 +347,6 @@ export function useBooks() {
     writeScopeToUrl(scope.value, bookId)
   }
 
-  function closeReader(): void {
-    readingBookId.value = null
-    writeScopeToUrl(scope.value, null)
-    void loadFacets()
-    void loadList()
-  }
-
   function setScope(nextScope: BookScope): void {
     catalog.value = 'books'
     entry.value = null
@@ -448,7 +441,6 @@ export function useBooks() {
     openDrawer,
     closeDrawer,
     openReader,
-    closeReader,
     toggleSelect,
     toggleSelectAll,
     clearSelection,

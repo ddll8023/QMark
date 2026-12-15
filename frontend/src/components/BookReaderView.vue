@@ -1,9 +1,9 @@
 <!-- 共享阅读器：独立作品只读展示；书内普通章可编辑，收录项按版本读取，仅允许解除引用；章节与小节可单向软链接作品。 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BookChapterImportDialog from './BookChapterImportDialog.vue'
+import ContextMenu, { type ContextMenuItem } from './ContextMenu.vue'
 import WorkLinkPicker from './WorkLinkPicker.vue'
-import WorkPicker from './WorkPicker.vue'
 import QmButton from './QmButton.vue'
 import {
   createBookChapter,
@@ -37,13 +37,7 @@ interface PageHeading {
 }
 
 const props = withDefaults(defineProps<{ bookId?: number; standalone?: string }>(), { bookId: 0 })
-const picking = ref(false)
-/** 收录成功后刷新目录，按新目录项编号定位，不以文本编号代替章节编号。 */
-function included(id: number) {
-  picking.value = false
-  void loadBookAndSelect(id)
-}
-const emit = defineEmits<{ back: []; work: [id: number] }>()
+const emit = defineEmits<{ work: [id: number] }>()
 
 const book = ref<BookDetail | null>(null)
 const chapters = ref<BookChapterSummary[]>([])
@@ -65,9 +59,24 @@ watch(isNarrow, (narrow) => {
 
 const editTitle = ref('')
 const editContent = ref('')
-/** 章节作品软链接（只作单向跳转）：章级链接显示在章头，小节链接附着在正文标题旁。 */
+/** 章节作品软链接（只作单向跳转）：章级链接显示在章首「另见」行，小节链接附着在正文标题旁。 */
 const linking = ref(false)
+/** 由右键菜单带入的挂接位置：空串为章级，非空为小节锚点。 */
+const linkAnchor = ref('')
 const chapterLinks = ref<BookChapterLink[]>([])
+const linkMenu = ref<{ open: boolean; x: number; y: number; chapterId: number; anchor: string }>({
+  open: false,
+  x: 0,
+  y: 0,
+  chapterId: 0,
+  anchor: '',
+})
+const linkMenuItems: ContextMenuItem[] = [{ key: 'link', label: '链接作品' }]
+const createOpen = ref(false)
+const createTitle = ref('')
+const creating = ref(false)
+const createError = ref<string | null>(null)
+const createInputRef = ref<HTMLInputElement | null>(null)
 const importOpen = ref(false)
 const importSaving = ref(false)
 const importError = ref<string | null>(null)
@@ -94,6 +103,21 @@ const dirty = computed(
 
 /** 章头展示章级链接，以及小节锚点已找不到的失效链接；正常小节链接附着在正文标题旁。 */
 const headLinks = computed(() => chapterLinks.value.filter((link) => !link.anchor || link.section_missing))
+
+/** 章首「另见」文案：正常只显示作品名，失效时保留原小节或作品状态，便于决定是否移除。 */
+function headLinkText(link: BookChapterLink): string {
+  if (link.section_missing) {
+    return `《${link.work_title || '已失效作品'}》（原小节「${link.title}」已不存在）`
+  }
+  if (link.work_deleted) return `《${link.title}》（作品已移除）`
+  return `《${link.work_title || link.title}》`
+}
+
+/** 小节标题旁的内联链接文案：正常箭头加书名号，作品失效时降级为状态说明。 */
+function inlineLinkText(link: BookChapterLink): string {
+  if (link.valid) return `→《${link.work_title || link.title}》`
+  return link.work_title ? `→《${link.work_title}》（作品已失效）` : '→ 作品已失效'
+}
 
 /** 复用 Markdown 渲染独立文本或章节；作品保留诗行，小节标题以稳定锚点为 id 并附着链接标记。 */
 const renderedChapter = computed<{ html: string; headings: PageHeading[] }>(() => {
@@ -128,15 +152,15 @@ const renderedChapter = computed<{ html: string; headings: PageHeading[] }>(() =
     for (const link of attached) {
       const main = doc.createElement('button')
       main.type = 'button'
-      main.className = `qm-reader-wlink-main${link.valid ? '' : ' is-invalid'}`
+      main.className = `qm-reader-hlink-main${link.valid ? '' : ' is-invalid'}`
       main.dataset.linkWork = String(link.work_id)
       main.dataset.valid = link.valid ? '1' : '0'
-      main.textContent = link.work_title || '作品已失效'
-      main.title = link.valid ? `打开作品：${link.work_title}` : '作品或原小节已不存在'
+      if (!link.valid) main.setAttribute('aria-disabled', 'true')
+      main.textContent = inlineLinkText(link)
       wrap.appendChild(main)
       const remove = doc.createElement('button')
       remove.type = 'button'
-      remove.className = 'qm-reader-wlink-x'
+      remove.className = 'qm-reader-hlink-x'
       remove.dataset.unlink = String(link.id)
       remove.setAttribute('aria-label', `移除链接 ${link.title}`)
       remove.textContent = '×'
@@ -248,7 +272,9 @@ async function saveChapter(): Promise<void> {
   }
 }
 
-async function addNewChapter(): Promise<void> {
+/** 新建章节先弹窗收集标题，确认后创建空章并进入编辑态；未保存改动仍走既有确认。 */
+async function openCreateChapter(): Promise<void> {
+  if (creating.value) return
   if (dirty.value) {
     const ok = await requestConfirm({
       title: '放弃未保存改动',
@@ -258,10 +284,31 @@ async function addNewChapter(): Promise<void> {
     })
     if (!ok) return
   }
+  createTitle.value = ''
+  createError.value = null
+  createOpen.value = true
+  await nextTick()
+  createInputRef.value?.focus()
+}
+
+function closeCreateChapter(): void {
+  if (!creating.value) createOpen.value = false
+}
+
+async function submitCreateChapter(): Promise<void> {
+  if (creating.value) return
+  const title = createTitle.value.trim()
+  if (!title) {
+    createError.value = '请输入章节标题'
+    createInputRef.value?.focus()
+    return
+  }
+  creating.value = true
+  createError.value = null
   try {
     const created = await createBookChapter({
       book_id: props.bookId,
-      title: `第 ${chapters.value.length + 1} 章`,
+      title,
       content: '',
     })
     chapters.value.push({
@@ -279,8 +326,11 @@ async function addNewChapter(): Promise<void> {
     editContent.value = created.content
     mode.value = 'edit'
     if (isNarrow.value) tocOpen.value = false
+    createOpen.value = false
   } catch (error) {
-    pushToast({ message: messageOf(error, '新建章节失败') })
+    createError.value = messageOf(error, '新建章节失败')
+  } finally {
+    creating.value = false
   }
 }
 
@@ -354,7 +404,10 @@ async function linkAdded(): Promise<void> {
 }
 
 function openLink(link: BookChapterLink): void {
-  if (!link.valid || link.work_deleted) return
+  if (!link.valid || link.work_deleted) {
+    pushToast({ message: '该链接已失效，无法跳转' })
+    return
+  }
   emit('work', link.work_id)
 }
 
@@ -366,6 +419,39 @@ async function removeLink(linkId: number): Promise<void> {
   } catch (error) {
     pushToast({ message: messageOf(error, '移除链接失败') })
   }
+}
+
+/** 章节列表与页内大纲统一以右键菜单进入「链接作品」，不在工具栏单列按钮。 */
+function openChapterLinkMenu(event: MouseEvent, chapter: BookChapterSummary): void {
+  if (linking.value) return
+  linkMenu.value = { open: true, x: event.clientX, y: event.clientY, chapterId: chapter.id, anchor: '' }
+}
+
+/** 页内大纲项只在具备稳定锚点时提供入口，带入锚点即固定该小节挂接位置。 */
+function openHeadingLinkMenu(event: MouseEvent, heading: PageHeading): void {
+  if (linking.value || !heading.anchor) return
+  linkMenu.value = {
+    open: true,
+    x: event.clientX,
+    y: event.clientY,
+    chapterId: activeChapterId.value ?? 0,
+    anchor: heading.anchor,
+  }
+}
+
+/** 右键菜单选定后先切到目标章节（未保存改动仍走既有确认），再打开挂接面板。 */
+async function onLinkMenuSelect(key: string): Promise<void> {
+  if (key !== 'link') return
+  const { chapterId, anchor } = linkMenu.value
+  linkMenu.value.open = false
+  if (!chapterId) return
+  if (chapterId !== activeChapterId.value) {
+    await selectChapter(chapterId)
+    if (chapterId !== activeChapterId.value || !chapterDetail.value) return
+  }
+  if (!chapterDetail.value) return
+  linkAnchor.value = anchor
+  linking.value = true
 }
 
 /** 正文内的小节链接标记由渲染 DOM 生成，点击走事件委托区分跳转与移除。 */
@@ -381,20 +467,11 @@ function handlePreviewClick(event: MouseEvent): void {
   const main = target.closest<HTMLElement>('[data-link-work]')
   if (!main) return
   event.preventDefault()
-  if (main.dataset.valid === '1') emit('work', Number(main.dataset.linkWork))
-}
-
-async function handleBack(): Promise<void> {
-  if (dirty.value) {
-    const ok = await requestConfirm({
-      title: '放弃未保存改动',
-      description: '当前章节存在未保存的编辑内容，返回书库将丢失改动。',
-      confirmLabel: '放弃并返回',
-      danger: true,
-    })
-    if (!ok) return
+  if (main.dataset.valid !== '1') {
+    pushToast({ message: '该链接已失效，无法跳转' })
+    return
   }
-  emit('back')
+  emit('work', Number(main.dataset.linkWork))
 }
 
 onMounted(() => {
@@ -418,15 +495,6 @@ watch(
     <div v-if="renderedChapter.html" class="qm-preview" v-html="renderedChapter.html"></div>
     <p v-else>暂无正文</p>
   </div>
-  <WorkPicker v-else-if="picking" :book-id="bookId" @added="included" @close="picking = false" />
-  <WorkLinkPicker
-    v-else-if="linking && chapterDetail"
-    :chapter-id="chapterDetail.id"
-    :chapter-title="chapterDetail.title"
-    :headings="chapterDetail.headings"
-    @added="linkAdded"
-    @close="linking = false"
-  />
   <div v-else class="qm-reader-shell">
     <div
       v-if="isNarrow && tocOpen"
@@ -439,9 +507,16 @@ watch(
       <div class="qm-reader-toc-head">
         <strong class="qm-reader-book-name">{{ book?.title || '加载中…' }}</strong>
         <div class="qm-reader-toc-ops">
-          <QmButton variant="text" size="sm" :disabled="dirty || saving || loadingBook" @click="picking = true">收录</QmButton>
-          <QmButton variant="text" size="sm" @click="importOpen = true">导入</QmButton>
-          <QmButton variant="text" size="sm" @click="addNewChapter">＋ 章</QmButton>
+          <QmButton icon-only size="sm" aria-label="导入章节" title="导入章节" @click="importOpen = true">
+            <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 2.6v7.2M5.3 7.2 8 9.9l2.7-2.7M3 12.6h10" />
+            </svg>
+          </QmButton>
+          <QmButton icon-only size="sm" aria-label="新建章节" title="新建章节" @click="openCreateChapter">
+            <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3.2v9.6M3.2 8h9.6" />
+            </svg>
+          </QmButton>
         </div>
       </div>
 
@@ -449,7 +524,7 @@ watch(
       <div v-else-if="!chapters.length" class="qm-reader-toc-empty">
         <p>暂无章节正文</p>
         <QmButton variant="primary" size="sm" @click="importOpen = true">导入文本拆章</QmButton>
-        <QmButton variant="secondary" size="sm" @click="addNewChapter">手动新建章节</QmButton>
+        <QmButton variant="secondary" size="sm" @click="openCreateChapter">手动新建章节</QmButton>
       </div>
       <ul v-else class="qm-reader-toc-list">
         <li
@@ -458,6 +533,7 @@ watch(
           class="qm-reader-toc-item"
           :class="{ active: ch.id === activeChapterId }"
           @click="selectChapter(ch.id)"
+          @contextmenu.prevent="openChapterLinkMenu($event, ch)"
         >
           <span class="qm-reader-toc-title">{{ idx + 1 }}. {{ ch.text_id ? '↗ ' : '' }}{{ ch.title }}</span>
           <span class="qm-reader-toc-wc">{{ ch.word_count }}</span>
@@ -468,9 +544,6 @@ watch(
     <!-- 中间：工具条 + 纸面阅读/编辑区 -->
     <section class="qm-reader-center">
       <header class="qm-toolbar qm-reader-toolbar">
-        <QmButton variant="secondary" size="sm" class="qm-reader-back" @click="handleBack">
-          <span class="qm-back-wide">← 返回书库</span><span class="qm-back-narrow">← 返回</span>
-        </QmButton>
         <QmButton
           icon-only
           size="sm"
@@ -507,19 +580,18 @@ watch(
           <QmButton variant="primary" size="sm" :loading="saving" @click="saveChapter">保存章节</QmButton>
         </template>
         <QmButton
-          v-if="chapterDetail && mode === 'read'"
-          variant="text"
-          size="sm"
-          @click="linking = true"
-        >链接作品</QmButton>
-        <QmButton
           v-if="chapterDetail && mode === 'read' && outlineAvailable"
-          variant="secondary"
+          icon-only
           size="sm"
           class="qm-reader-outline-toggle"
+          :aria-label="outlineOpen ? '收起大纲' : '展开大纲'"
+          :title="outlineOpen ? '收起大纲' : '展开大纲'"
           @click="outlineOpen = !outlineOpen"
         >
-          {{ outlineOpen ? '收起大纲' : '页内大纲' }}
+          <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8" />
+            <path d="M10 2.8v10.4" />
+          </svg>
         </QmButton>
       </header>
 
@@ -538,6 +610,7 @@ watch(
             </div>
             <h1 class="qm-reader-ch-title">{{ chapterDetail.title }}</h1>
             <div v-if="headLinks.length" class="qm-reader-wlinks" aria-label="本章链接的作品">
+              <span class="qm-reader-wlinks-label">另见</span>
               <span
                 v-for="link in headLinks"
                 :key="link.id"
@@ -547,10 +620,9 @@ watch(
                 <button
                   type="button"
                   class="qm-reader-wlink-main"
-                  :disabled="!link.valid"
-                  :title="link.valid ? `打开作品：${link.work_title}` : '作品或原小节已不存在'"
+                  :aria-disabled="!link.valid || undefined"
                   @click="openLink(link)"
-                >{{ link.section_missing ? `${link.title}（小节已不存在）` : link.title }} → {{ link.work_title || '作品已失效' }}</button>
+                >{{ headLinkText(link) }}</button>
                 <button
                   type="button"
                   class="qm-reader-wlink-x"
@@ -622,6 +694,7 @@ watch(
           class="qm-reader-outline-item"
           :style="{ paddingLeft: `${8 + (h.level - 1) * 12}px` }"
           @click="scrollToHeading(h.id)"
+          @contextmenu.prevent="openHeadingLinkMenu($event, h)"
         >
           {{ h.text }}
         </li>
@@ -638,6 +711,60 @@ watch(
       @close="importOpen = false"
     />
   </div>
+  <WorkLinkPicker
+    v-if="linking && chapterDetail"
+    :chapter-id="chapterDetail.id"
+    :chapter-title="chapterDetail.title"
+    :headings="chapterDetail.headings"
+    :initial-anchor="linkAnchor"
+    @added="linkAdded"
+    @close="linking = false"
+  />
+  <ContextMenu
+    :open="linkMenu.open"
+    :x="linkMenu.x"
+    :y="linkMenu.y"
+    :items="linkMenuItems"
+    @select="onLinkMenuSelect"
+    @close="linkMenu.open = false"
+  />
+  <Teleport to="body">
+    <div v-if="createOpen" class="qm-scrim" @click.self="closeCreateChapter">
+      <form
+        class="qm-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="qm-create-chapter-title"
+        @submit.prevent="submitCreateChapter"
+        @keydown.esc="closeCreateChapter"
+      >
+        <div class="qm-dialog-head">
+          <h2 id="qm-create-chapter-title">新建章节</h2>
+        </div>
+        <div class="qm-dialog-body">
+          <label class="qm-field">
+            <span class="qm-field-label">章节标题</span>
+            <input
+              ref="createInputRef"
+              v-model="createTitle"
+              class="qm-input"
+              type="text"
+              maxlength="255"
+              placeholder="输入章节标题"
+              aria-label="章节标题"
+              :disabled="creating"
+              @input="createError = null"
+            />
+          </label>
+          <p class="qm-dialog-msg" role="alert">{{ createError || '' }}</p>
+        </div>
+        <div class="qm-dialog-actions">
+          <QmButton variant="secondary" size="md" :disabled="creating" @click="closeCreateChapter">取消</QmButton>
+          <QmButton variant="primary" size="md" type="submit" :loading="creating">新建</QmButton>
+        </div>
+      </form>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -775,7 +902,29 @@ watch(
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
+  /* 章节名过长时在按钮内省略，避免两个按钮被挤成上下两行、失去左右对位 */
+  flex-wrap: nowrap;
+}
+
+.qm-reader-pager .qm-btn {
+  min-width: 0;
+  max-width: calc(50% - 6px);
+}
+
+.qm-reader-pager :deep(.qm-btn-label) {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.qm-reader-pager :deep(.qm-btn-label > span:first-child) {
+  flex: none;
+}
+
+.qm-pager-wide {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .qm-reader-editor {
@@ -836,75 +985,118 @@ watch(
   color: var(--text);
 }
 
-/* 章节作品软链接：章头 chip 与正文小节标题旁的跳转标记 */
+/* 章节作品软链接（文本链）：章首「另见」行与正文标题后的内联链接。
+   正文内链接由 v-html 注入、不带 scoped 属性，须用 :deep 命中。 */
 .qm-reader-wlinks {
   margin-top: 10px;
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 4px 14px;
+  font-size: 12.5px;
 }
 
-.qm-reader-wlink,
-.qm-reader-hlinks {
+.qm-reader-wlinks-label {
+  flex: none;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+
+.qm-reader-wlink {
   display: inline-flex;
-  align-items: center;
-  gap: 0;
-  vertical-align: middle;
-}
-
-.qm-reader-hlinks {
-  margin-left: 8px;
-  font-size: 11.5px;
-  font-weight: 400;
-  line-height: 1.4;
-}
-
-.qm-reader-wlink-main {
-  border: 1px solid var(--line);
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-  padding: 2px 8px;
-  font-size: 11.5px;
-  line-height: 1.5;
-  cursor: pointer;
+  align-items: baseline;
   max-width: 100%;
+}
+
+.qm-reader-wlink-main,
+:deep(.qm-reader-hlink-main) {
+  display: inline-block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.qm-reader-wlink-main:hover {
-  border-color: var(--accent);
-}
-
-.qm-reader-wlink-main:disabled,
-.qm-reader-wlink-main.is-invalid {
-  background: transparent;
-  color: var(--text-3);
-  cursor: not-allowed;
-}
-
-.qm-reader-hlinks .qm-reader-wlink-main {
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-}
-
-.qm-reader-wlink-x {
-  border: 1px solid var(--line);
-  border-left: 0;
-  background: var(--surface);
-  color: var(--text-3);
-  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  padding: 2px 6px;
-  font-size: 11.5px;
-  line-height: 1.5;
   cursor: pointer;
 }
 
-.qm-reader-wlink-x:hover {
+.qm-reader-wlink:hover .qm-reader-wlink-main,
+:deep(.qm-reader-hlink-main:hover) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.qm-reader-wlink.is-invalid .qm-reader-wlink-main,
+:deep(.qm-reader-hlink-main.is-invalid) {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.qm-reader-wlink.is-invalid:hover .qm-reader-wlink-main,
+:deep(.qm-reader-hlink-main.is-invalid:hover) {
+  text-decoration: none;
+}
+
+.qm-reader-wlink-x,
+:deep(.qm-reader-hlink-x) {
+  flex: none;
+  border: 0;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.qm-reader-wlink:hover .qm-reader-wlink-x,
+.qm-reader-wlink:focus-within .qm-reader-wlink-x,
+.qm-reader-wlink.is-invalid .qm-reader-wlink-x,
+:deep(.qm-reader-hlinks:hover .qm-reader-hlink-x),
+:deep(.qm-reader-hlinks:focus-within .qm-reader-hlink-x),
+:deep(.qm-reader-hlink-main.is-invalid + .qm-reader-hlink-x) {
+  opacity: 1;
+}
+
+.qm-reader-wlink-x:hover,
+:deep(.qm-reader-hlink-x:hover) {
+  background: var(--chip);
   color: var(--text);
-  background: var(--line);
+}
+
+/* 标题旁槽位：h2/h3 内联跟随，字号降为 12px，不参与标题层级 */
+:deep(.qm-reader-hlinks) {
+  display: inline-flex;
+  align-items: baseline;
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1;
+  vertical-align: 0.06em;
+}
+
+:deep(.qm-reader-hlink-main) {
+  padding: 0 1px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+@media (hover: none) {
+  .qm-reader-wlink-x,
+  :deep(.qm-reader-hlink-x) {
+    opacity: 0.7;
+  }
 }
 
 .qm-reader-empty,
@@ -914,9 +1106,6 @@ watch(
   color: var(--text-3);
 }
 
-/* 窄屏文案切换：桌面保留完整文案，窄屏压缩为短文案 */
-.qm-back-narrow { display: none; }
-
 @media (max-width: 960px) {
   .qm-reader-outline {
     display: none;
@@ -924,7 +1113,7 @@ watch(
 }
 
 @media (max-width: 767px) {
-  /* 工具栏单行：去胶囊外壳、压紧按钮，返回文案收短，极窄屏允许内部横滚 */
+  /* 工具栏单行：去胶囊外壳、压紧按钮，极窄屏允许内部横滚 */
   .qm-reader-toolbar {
     flex: none;
     flex-wrap: nowrap;
@@ -945,8 +1134,6 @@ watch(
   .qm-reader-toolbar .qm-btn.is-icon { width: 32px; min-width: 32px; padding: 0; }
   .qm-reader-toolbar .qm-seg { flex: none; }
   .qm-reader-toolbar .qm-seg-item { flex: none; min-height: 28px; padding: 0 8px; font-size: 11.5px; }
-  .qm-back-wide { display: none; }
-  .qm-back-narrow { display: inline; }
 
   /* 目录改为左侧抽屉：贴顶栏下缘，选中章节或点遮罩即收起 */
   .qm-reader-toc {
