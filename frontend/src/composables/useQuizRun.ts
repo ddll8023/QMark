@@ -6,11 +6,15 @@
  * composable 里会让「当前题」出现两个来源（列表选中 vs 本轮第 n 题）。
  *
  * 本轮不落库、不写 localStorage：刷新或退出即丢，符合「答完即弃」的练习语义。
+ *
+ * 出题范围（知识库 / 文档）由设置弹窗独立选择：打开时默认带入题库当前的知识库 / 文档筛选，
+ * 可改选且不改动列表筛选；关键词与小标题不参与出题。文档候选随所选知识库加载，与列表筛选各管各的。
  */
-import { computed, reactive, ref } from 'vue'
-import { buildQuiz } from '../api/questions'
+import { computed, reactive, ref, watch } from 'vue'
+import { buildQuiz, fetchQuestions } from '../api/questions'
 import type { QuizQuery } from '../api/questions'
-import type { QuestionDetail, QuestionType } from '../api/types'
+import type { DocumentSummary, QuestionDetail, QuestionType } from '../api/types'
+import { fetchDocuments } from '../api/workspace'
 import { messageOf } from '../api/client'
 
 /** 设置里的题型口径：「全部」映射为空数组，「仅主观」映射简答 + 概念/推导。 */
@@ -22,12 +26,16 @@ export interface QuizSetup {
   weighted: boolean
 }
 
-/** 出题筛选：与题库当前的筛选状态同源，由视图在开始本轮时传入。 */
+/** 出题范围：弹窗内独立选择的知识库 / 文档（null 表示该级不限）；
+ *  打开弹窗时默认带入题库当前的知识库 / 文档筛选，可在弹窗内改选，不改动列表筛选。 */
 export interface QuizScope {
   categoryId: number | null
   documentId: number | null
-  sectionAnchor: string | null
-  keyword: string
+}
+
+/** 本轮实际范围快照：额外记住文档标题，避免结算卡依赖可能被清空的候选列表。 */
+export interface QuizRoundScope extends QuizScope {
+  documentTitle: string | null
 }
 
 export const DEFAULT_QUIZ_SETUP: QuizSetup = { count: 10, types: 'all', weighted: true }
@@ -54,10 +62,23 @@ export function useQuizRun() {
   const answers = reactive<Record<number, string>>({})
   const revealed = reactive<Record<number, boolean>>({})
 
-  /** 服务端返回的命中可抽总数与本次请求题量；界面上的不足提示在设置弹窗按题库命中数预估，不依赖这两个值。 */
+  /** 服务端返回的命中可抽总数与本次请求题量；界面上的不足提示在设置弹窗按范围与题型预估，不依赖这两个值。 */
   const total = ref(0)
   const requested = ref(0)
   const setup = reactive<QuizSetup>({ ...DEFAULT_QUIZ_SETUP })
+
+  /** 弹窗内当前选择的出题范围（知识库 / 文档），打开弹窗时由调用方带入初始值。 */
+  const scope = reactive<QuizScope>({ categoryId: null, documentId: null })
+  /** 开始出题时固化的范围快照：结算卡按它显示，不受请求期间弹窗改选影响。 */
+  const roundScope = reactive<QuizRoundScope>({ categoryId: null, documentId: null, documentTitle: null })
+  /** 弹窗文档下拉候选：随所选知识库重拉，与题库列表筛选的文档列表各管各的。 */
+  const scopeDocuments = ref<DocumentSummary[]>([])
+  /** 所选范围与题型的可抽总数：用于弹窗不足提示（与 start / drawRound 的过滤口径一致）；未知为 null。 */
+  const scopeAvailable = ref<number | null>(null)
+  let scopeDocumentsSeq = 0
+  let scopeAvailableSeq = 0
+  /** 出题请求序号：reset / exit 递增，用来丢弃在途响应，避免退出后晚到响应复活本轮。 */
+  let startSeq = 0
 
   /** 用时：从开始抽题计时，交卷时定格；结算页展示用。 */
   let startedAt = 0
@@ -107,6 +128,18 @@ export function useQuizRun() {
     total.value = 0
     requested.value = 0
     elapsedMs.value = 0
+    // 失效在途出题请求与范围候选请求，退出后不再有晚到响应写回状态
+    startSeq += 1
+    loading.value = false
+    scopeAvailableSeq += 1
+    scopeAvailable.value = null
+    scopeDocumentsSeq += 1
+    scopeDocuments.value = []
+    scope.categoryId = null
+    scope.documentId = null
+    roundScope.categoryId = null
+    roundScope.documentId = null
+    roundScope.documentTitle = null
   }
 
   /** 退出本轮：清空作答，题库回到浏览态；未交卷也直接丢弃，不留半轮状态。 */
@@ -115,38 +148,123 @@ export function useQuizRun() {
     error.value = null
   }
 
-  function openSetup(): void {
+  /** 打开设置弹窗：范围回到题库当前的知识库 / 文档筛选，并加载对应的文档候选与可抽总数。 */
+  function openSetup(initial: QuizScope): void {
+    scope.categoryId = initial.categoryId
+    scope.documentId = initial.documentId
+    error.value = null
+    scopeAvailable.value = null
+    scopeDocuments.value = []
     setupOpen.value = true
+    void loadScopeDocuments()
+    void loadScopeAvailable()
   }
 
   function closeSetup(): void {
     setupOpen.value = false
   }
 
+  /** 文档下拉依赖知识库：未选知识库时清空，避免跨库全量拉取（与题库筛选口径一致）；
+   *  请求失败静默降级为空候选，不影响用户重选知识库重试。 */
+  async function loadScopeDocuments(): Promise<void> {
+    const categoryId = scope.categoryId
+    const seq = ++scopeDocumentsSeq
+    if (categoryId === null) {
+      scopeDocuments.value = []
+      return
+    }
+    try {
+      const list = await fetchDocuments({ categoryId })
+      if (seq === scopeDocumentsSeq) scopeDocuments.value = list
+    } catch {
+      if (seq === scopeDocumentsSeq) scopeDocuments.value = []
+    }
+  }
+
+  /** 按所选范围与题型统计可抽总数：与 start / drawRound 的过滤口径一致，过期响应丢弃；
+   *  接口按单题型过滤，多题型（主观 = 简答 + 概念推导）逐个请求后求和，失败置 null 不显示上限提示。 */
+  async function loadScopeAvailable(): Promise<void> {
+    const seq = ++scopeAvailableSeq
+    const categoryId = scope.categoryId
+    const documentId = scope.documentId
+    const types = TYPE_MAP[setup.types]
+    const buckets: (QuestionType | null)[] = types.length ? types : [null]
+    try {
+      const counts = await Promise.all(
+        buckets.map(async (type) => {
+          const page = await fetchQuestions({ categoryId, documentId, type, page: 1, pageSize: 1 })
+          return page.total
+        }),
+      )
+      if (seq === scopeAvailableSeq) scopeAvailable.value = counts.reduce((sum, count) => sum + count, 0)
+    } catch {
+      if (seq === scopeAvailableSeq) scopeAvailable.value = null
+    }
+  }
+
+  /** 改选知识库：清空已选文档并重拉候选与可抽总数；同值重选只刷新，顺便覆盖上次加载失败后的重试。 */
+  function setScopeCategory(categoryId: number | null): void {
+    if (scope.categoryId !== categoryId) {
+      scope.categoryId = categoryId
+      scope.documentId = null
+      scopeDocuments.value = []
+    }
+    void loadScopeDocuments()
+    void loadScopeAvailable()
+  }
+
+  /** 改选文档：只刷新可抽总数；同值重选用于失败后重试。 */
+  function setScopeDocument(documentId: number | null): void {
+    scope.documentId = documentId
+    void loadScopeAvailable()
+  }
+
+  /** 题型变更影响可抽总数与不足提示：弹窗打开时随之刷新。 */
+  watch(
+    () => setup.types,
+    () => {
+      if (setupOpen.value) void loadScopeAvailable()
+    },
+  )
+
   /**
-   * 开始一轮：沿用题库当前筛选，按设置抽题。
+   * 开始一轮：按弹窗内选定的知识库 / 文档范围与设置抽题。
+   * 请求前快照范围与设置，请求期间弹窗改选不影响本次抽题；正在加载时忽略重复触发。
    * seed 每轮重抽——同一 seed 下结果固定，便于重试同一轮；换一轮就是新种子。
    */
-  async function start(scope: QuizScope, signal?: AbortSignal): Promise<void> {
+  async function start(signal?: AbortSignal): Promise<void> {
+    if (loading.value) return
+    const seq = ++startSeq
     loading.value = true
     error.value = null
+    const snapshotScope: QuizScope = { categoryId: scope.categoryId, documentId: scope.documentId }
+    const documentTitle =
+      snapshotScope.documentId === null
+        ? null
+        : (scopeDocuments.value.find((item) => item.id === snapshotScope.documentId)?.title ?? null)
+    const config = {
+      types: TYPE_MAP[setup.types],
+      count: setup.count,
+      weighted: setup.weighted,
+      seed: Math.floor(Math.random() * 2 ** 31),
+    }
     try {
       const query: QuizQuery = {
-        categoryId: scope.categoryId,
-        documentId: scope.documentId,
-        sectionAnchor: scope.sectionAnchor,
-        keyword: scope.keyword,
-        types: TYPE_MAP[setup.types],
-        count: setup.count,
-        weighted: setup.weighted,
-        seed: Math.floor(Math.random() * 2 ** 31),
+        categoryId: snapshotScope.categoryId,
+        documentId: snapshotScope.documentId,
+        ...config,
       }
       const res = await buildQuiz(query, signal)
+      // 退出或重置后晚到的响应直接丢弃，不能复活本轮
+      if (seq !== startSeq) return
       // 空结果不进入本轮：留在设置弹窗里报错，避免出现「本轮 1 / 0」这种零题界面。
       if (!res.items.length) {
-        error.value = '当前筛选下没有可出的题目'
+        error.value = '所选范围下没有可出的题目'
         return
       }
+      roundScope.categoryId = snapshotScope.categoryId
+      roundScope.documentId = snapshotScope.documentId
+      roundScope.documentTitle = documentTitle
       items.value = res.items
       total.value = res.total
       requested.value = res.requested
@@ -160,15 +278,28 @@ export function useQuizRun() {
       startedAt = Date.now()
       elapsedMs.value = 0
     } catch (cause) {
-      error.value = messageOf(cause, '出题失败')
+      if (seq === startSeq) error.value = messageOf(cause, '出题失败')
     } finally {
-      loading.value = false
+      if (seq === startSeq) loading.value = false
     }
   }
 
-  /** 同一条件重抽一轮：设置不动，题与顺序换一批。 */
-  async function reroll(scope: QuizScope): Promise<void> {
-    await start(scope)
+  /** 同一条件重抽一轮：设置与范围不动，题与顺序换一批。 */
+  async function reroll(): Promise<void> {
+    await start()
+  }
+
+  /** 导出用抽题：按弹窗当前的范围与设置抽一套题返回，不进入本轮、不改动本轮状态；seed 每次随机。 */
+  async function drawRound(): Promise<QuestionDetail[]> {
+    const res = await buildQuiz({
+      categoryId: scope.categoryId,
+      documentId: scope.documentId,
+      types: TYPE_MAP[setup.types],
+      count: setup.count,
+      weighted: setup.weighted,
+      seed: Math.floor(Math.random() * 2 ** 31),
+    })
+    return res.items
   }
 
   /** 单选点选即判；判过不再改判，避免来回点刷正确率。 */
@@ -228,6 +359,10 @@ export function useQuizRun() {
     total,
     requested,
     setup,
+    scope,
+    roundScope,
+    scopeDocuments,
+    scopeAvailable,
     elapsedMs,
     current,
     currentNumber,
@@ -239,8 +374,11 @@ export function useQuizRun() {
     result,
     openSetup,
     closeSetup,
+    setScopeCategory,
+    setScopeDocument,
     start,
     reroll,
+    drawRound,
     exit,
     choose,
     toggleReveal,

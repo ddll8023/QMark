@@ -1,4 +1,4 @@
-<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；排序入口在列表表头的菜单里（升 / 降直接选定）；出题是本页功能而非独立模块——工具条右端「出题」按当前筛选抽一轮，工具条换成进度条、左栏换成本轮清单、右栏直接作答，交卷后在作答区内联结算；≤ 760px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头并入正文只留序号与题型，分类、关联、重要性 ±1、编辑与删除收进右上悬浮簇。 -->
+<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；排序入口在列表表头点击直接翻转升 / 降；出题是本页功能而非独立模块——工具条右端「出题」按弹窗内选定的知识库 / 文档范围抽一轮，工具条换成进度条、左栏换成本轮清单、右栏直接作答，交卷后在作答区内联结算；≤ 768px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头并入正文只留序号与题型，分类、关联、重要性 ±1、复制、编辑与删除收进右上悬浮簇。 -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ContextMenu from '../components/ContextMenu.vue'
@@ -12,13 +12,15 @@ import QmSelect from '../components/QmSelect.vue'
 import QmTreeSelect from '../components/QmTreeSelect.vue'
 import type { QuestionPayload } from '../api/questions'
 import type { QuestionDetail, QuestionType } from '../api/types'
+import { messageOf } from '../api/client'
 import { requestConfirm } from '../composables/useConfirm'
 import { pushToast } from '../composables/useToast'
 import { PAGE_SIZE, useQuestionBank } from '../composables/useQuestionBank'
-import type { SortMode } from '../composables/useQuestionBank'
 import { useQuizRun } from '../composables/useQuizRun'
 import { renderMarkdown } from '../utils/markdown'
 import { relativeTime } from '../utils/format'
+import { buildQuestionMarkdown, copyQuestionImage } from '../utils/questionCopy'
+import { exportQuizPdf, exportQuizWord } from '../utils/quizExport'
 
 /**
  * focus 由根组件按深链（?module=bank&question=<id>）传入：挂载时直接打开该题。
@@ -47,6 +49,10 @@ const {
   items: quizItems,
   index: quizIndex,
   setup: quizSetup,
+  scope: quizScope,
+  roundScope: quizRoundScope,
+  scopeDocuments: quizScopeDocuments,
+  scopeAvailable: quizScopeAvailable,
   result: quizResult,
   reviewing: quizReviewing,
 } = quiz
@@ -92,6 +98,10 @@ const keyword = ref('')
 const searchOpen = ref(false)
 /** 批量清理进行中：按钮置灰，避免重复提交。 */
 const cleaning = ref(false)
+/** 出题导出进行中的格式：两种导出共用一套抽题参数，导出期间两个按钮都禁用避免重复生成。 */
+const exporting = ref<'pdf' | 'word' | null>(null)
+/** 导出附带答案与解析：受控状态放在父级，关闭再打开弹窗不丢（默认仅题目）。 */
+const exportWithAnswer = ref(false)
 
 /** 三级筛选的空值用 null / 空串统一表示「不限」，与 store 的过滤条件保持同源。 */
 const categoryFilterOptions = computed<{ value: number | null; label: string }[]>(() => [
@@ -122,43 +132,18 @@ const currentNumber = computed<number>(() => {
 /** 总页数：题量为 0 时仍按 1 页展示，与分页条读数一致。 */
 const pageCount = computed<number>(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 
-/** 排序可选项：菜单直接指定目标态，short 供表头入口显示，label 供菜单与读屏使用。
- *  乱序已由出题承接（任务表 2026-12-10「乱序功能改成单独的出题模块」），列表只留升 / 降。 */
-const SORT_OPTIONS: { value: SortMode; label: string; short: string }[] = [
-  { value: 'desc', label: '序号降序', short: '降序' },
-  { value: 'asc', label: '序号升序', short: '升序' },
-]
+/** 排序方向只留升 / 降：乱序已由出题承接（任务表 2026-12-10「乱序功能改成单独的出题模块」）。
+ *  表头入口的当前态文案只区分方向，窄屏时与图标一起显示。 */
+const sortLabel = computed<string>(() => (filter.order === 'asc' ? '升序' : '降序'))
 
-/** 表头入口的当前态文案：只区分方向。 */
-const sortLabel = computed<string>(
-  () => SORT_OPTIONS.find((item) => item.value === filter.order)?.short ?? '降序',
+/** 排序入口的读屏说明：说清当前态与点击后的目标态，不只依赖图标方向。 */
+const sortHint = computed<string>(
+  () => `当前${sortLabel.value}，点击切换为${filter.order === 'asc' ? '降序' : '升序'}`,
 )
 
-/** 排序入口的读屏说明：说清当前态与可切到哪些态，不只依赖图标方向。 */
-const sortHint = computed<string>(() => `当前${sortLabel.value}，可选择其他排序方式`)
-
-/** 排序入口的菜单：以入口左下角为锚点，定位与关闭复用 ContextMenu。 */
-const sortMenu = reactive({ open: false, x: 0, y: 0 })
-
-const sortMenuItems = computed<ContextMenuItem[]>(() =>
-  SORT_OPTIONS.map((item) => ({
-    key: item.value,
-    label: item.label,
-    checked: item.value === filter.order,
-  })),
-)
-
-function openSortMenu(event: MouseEvent): void {
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
-  sortMenu.x = rect.left
-  sortMenu.y = rect.bottom + 6
-  sortMenu.open = true
-}
-
-/** 选态即生效：setOrder 收目标态，升 / 降直接切换并回第 1 页。 */
-function chooseOrder(key: string): void {
-  sortMenu.open = false
-  if (key === 'asc' || key === 'desc') void bank.setOrder(key)
+/** 点击即切换方向：不弹菜单，直接让 setOrder 翻转并回第 1 页。 */
+function toggleOrder(): void {
+  void bank.setOrder(filter.order === 'asc' ? 'desc' : 'asc')
 }
 
 /** 绝对首页 / 末页：跨页翻题到端点即止，按钮置灰给出行边界，不绕回另一端。 */
@@ -209,19 +194,22 @@ const activeTotal = computed<number>(() =>
   quiz.active.value ? quiz.items.value.length : total.value,
 )
 
-/** 出题范围摘要：让「沿用题库筛选」在设置弹窗里可见，不必靠记忆判断会抽到哪些题。 */
+/** 本轮出题范围摘要：取开始出题时固化的 roundScope（含文档标题快照），结算卡按它显示。 */
 const quizScopeLabel = computed<string>(() => {
   const parts: string[] = []
-  if (filter.categoryId === null) parts.push('全部知识库')
-  else parts.push(categories.value.find((item) => item.id === filter.categoryId)?.name ?? '所选知识库')
-  if (filter.documentId !== null) {
-    parts.push(documents.value.find((item) => item.id === filter.documentId)?.title ?? '所选文档')
+  if (quizRoundScope.categoryId === null) parts.push('全部知识库')
+  else parts.push(categories.value.find((item) => item.id === quizRoundScope.categoryId)?.name ?? '所选知识库')
+  if (quizRoundScope.documentId !== null) {
+    parts.push(quizRoundScope.documentTitle ?? '所选文档')
   }
-  if (filter.sectionAnchor) parts.push('所选小节')
-  if (filter.type !== null) parts.push(TYPE_LABEL[filter.type])
-  if (keyword.value.trim()) parts.push(`关键词 ${keyword.value.trim()}`)
   return parts.join(' · ')
 })
+
+/** 出题弹窗的文档下拉候选：取弹窗范围自己加载的文档列表，与列表筛选的文档互不影响。 */
+const quizDocumentOptions = computed<{ value: number | null; label: string }[]>(() => [
+  { value: null, label: '全部文档' },
+  ...quizScopeDocuments.value.map((item) => ({ value: item.id as number | null, label: item.title })),
+])
 
 /** 本轮清单的状态点：单选按对 / 错，主观题按是否已展开参考答案。 */
 function quizStateOf(item: QuestionDetail): { cls: string; mark: string } {
@@ -293,6 +281,49 @@ function chooseLink(key: string): void {
   if (link && !link.document_deleted) openLink(link)
 }
 
+/** 复制菜单：两种输出共用「题干 + 选项」口径，不含答案与解析。 */
+const copyMenu = reactive({ open: false, x: 0, y: 0 })
+/** 图片生成是异步的：生成期间禁用复制入口，避免连点叠加多次截图。 */
+const copyingImage = ref(false)
+
+const COPY_MENU_ITEMS: ContextMenuItem[] = [
+  { key: 'markdown', label: '复制 Markdown' },
+  { key: 'image', label: '复制为图片' },
+]
+
+function openCopyMenu(event: MouseEvent): void {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  copyMenu.x = Math.max(8, rect.right - 160)
+  copyMenu.y = rect.bottom + 6
+  copyMenu.open = true
+}
+
+async function chooseCopy(key: string): Promise<void> {
+  copyMenu.open = false
+  const question = activeQuestion.value
+  if (!question) return
+  if (key === 'markdown') {
+    try {
+      await navigator.clipboard.writeText(buildQuestionMarkdown(question))
+      pushToast({ message: '已复制题目 Markdown', duration: 1800 })
+    } catch {
+      pushToast({ message: '复制失败，请检查浏览器剪贴板权限', duration: 2600 })
+    }
+    return
+  }
+  if (key === 'image' && !copyingImage.value) {
+    copyingImage.value = true
+    try {
+      await copyQuestionImage(question)
+      pushToast({ message: '已复制题目图片', duration: 1800 })
+    } catch (cause) {
+      pushToast({ message: messageOf(cause, '复制图片失败，请重试'), duration: 2600 })
+    } finally {
+      copyingImage.value = false
+    }
+  }
+}
+
 function filterLabel(): string {
   if (filter.categoryId === null) return '全部题目'
   return categories.value.find((item) => item.id === filter.categoryId)?.name ?? '全部题目'
@@ -338,21 +369,39 @@ async function move(step: -1 | 1): Promise<void> {
   await bank.step(step)
 }
 
-/** 打开出题设置：范围沿用当前筛选，弹窗只收题量、题型与加权。 */
+/** 打开出题设置：范围默认带入题库当前的知识库 / 文档筛选，可在弹窗里改选。 */
 function openQuiz(): void {
-  quiz.openSetup()
+  quiz.openSetup({ categoryId: filter.categoryId, documentId: filter.documentId })
 }
 
 /** 开始一轮：抽题成功后窄屏切到作答视图，桌面直接替换右栏。 */
 async function startQuiz(): Promise<void> {
-  await quiz.start({
-    categoryId: filter.categoryId,
-    documentId: filter.documentId,
-    sectionAnchor: filter.sectionAnchor,
-    keyword: keyword.value.trim(),
-  })
+  await quiz.start()
   if (quiz.active.value) mobilePane.value = 'reader'
   if (quiz.error.value) pushToast({ message: quiz.error.value, duration: 2600 })
+}
+
+/**
+ * 出题导出：按弹窗当前的范围 / 题量 / 题型 / 加权另抽一套题生成文件下载，不进入本轮。
+ * 空结果不生成文件，用轻提示说明；Word 与 PDF 生成均为异步。
+ */
+async function exportQuestions(format: 'pdf' | 'word', withAnswer: boolean): Promise<void> {
+  if (exporting.value) return
+  exporting.value = format
+  try {
+    const items = await quiz.drawRound()
+    if (!items.length) {
+      pushToast({ message: '所选范围下没有可出的题目', duration: 2600 })
+      return
+    }
+    if (format === 'word') await exportQuizWord(items, withAnswer)
+    else await exportQuizPdf(items, withAnswer)
+    pushToast({ message: `已导出${format === 'pdf' ? ' PDF' : ' Word'}，共 ${items.length} 题`, duration: 1800 })
+  } catch (cause) {
+    pushToast({ message: messageOf(cause, '导出失败'), duration: 2800 })
+  } finally {
+    exporting.value = null
+  }
 }
 
 /** 退出本轮：清空作答回浏览态；未交卷也直接丢弃，不留半轮状态。 */
@@ -366,7 +415,7 @@ function submitQuiz(): void {
   quiz.finish()
 }
 
-/** 结算页「再出一轮」：设置与筛选不动，只换种子重抽。 */
+/** 结算页「再出一轮」：设置与范围不动，只换种子重抽；加载中禁用避免并发。 */
 async function rerollQuiz(): Promise<void> {
   quiz.reviewing.value = false
   await startQuiz()
@@ -538,7 +587,7 @@ onMounted(async () => {
         />
         <span class="qm-qb-spacer"></span>
         <span class="qm-qb-count">{{ total }} 题</span>
-        <!-- 出题是题库内的动作，不另开 Tab：按当前筛选抽一轮，交卷后退回同一屏 -->
+        <!-- 出题是题库内的动作，不另开 Tab：按弹窗选定的知识库 / 文档范围抽一轮，交卷后退回同一屏 -->
         <QmButton v-if="!filter.archived" @click="openQuiz">
           <svg class="qm-btn-icon-svg" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M3 5h2.2l6.6 6H15M3 11h2.2l6.6-6H15" />
@@ -590,15 +639,13 @@ onMounted(async () => {
       <template v-else>
         <div class="qm-qb-head">
           <h1>{{ filter.archived ? '归档待删除' : filterLabel() }}</h1>
-          <!-- 排序入口：只在升 / 降之间直选；乱序已由「出题」承接 -->
+          <!-- 排序入口：点击直接翻转升 / 降；乱序已由「出题」承接 -->
           <button
             type="button"
             class="qm-qb-sort"
             :data-order="filter.order"
             :aria-label="sortHint"
-            aria-haspopup="menu"
-            :aria-expanded="sortMenu.open"
-            @click="openSortMenu"
+            @click="toggleOrder"
           >
             <svg class="qm-qb-sort-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path :d="filter.order === 'asc' ? 'M8 12.5V3.5M4.5 7 8 3.5 11.5 7' : 'M8 3.5v9M4.5 9 8 12.5 11.5 9'" />
@@ -678,7 +725,7 @@ onMounted(async () => {
           </dl>
           <p class="qm-qb-summary-note">主观题不自动判分；本轮答案与得分不写入数据库。</p>
           <div class="qm-qb-summary-actions">
-            <QmButton variant="primary" size="md" @click="rerollQuiz">再出一轮</QmButton>
+            <QmButton variant="primary" size="md" :loading="quizLoading" @click="rerollQuiz">再出一轮</QmButton>
             <QmButton size="md" @click="exitQuiz">回到题库</QmButton>
             <QmButton size="md" variant="text" @click="quiz.review()">回看本轮题目</QmButton>
           </div>
@@ -686,7 +733,7 @@ onMounted(async () => {
       </div>
 
       <template v-else-if="activeQuestion">
-        <!-- 题头并入正文：常驻只留序号与题型，分类、关联、重要性、编辑、删除收进右上悬浮簇 -->
+        <!-- 题头并入正文：常驻只留序号与题型，分类、关联、重要性、复制、编辑、删除收进右上悬浮簇 -->
         <div v-if="!quizActive" class="qm-qb-fab" role="group" aria-label="题目信息与操作">
           <button
             v-if="activeQuestion.links.length"
@@ -705,6 +752,15 @@ onMounted(async () => {
             <span class="qm-qb-importance-value">{{ activeQuestion.importance }}</span>
             <button type="button" class="qm-qb-step" aria-label="提高重要性" @click="bump(1)">＋</button>
           </div>
+          <button
+            type="button"
+            class="qm-mini"
+            :aria-label="copyingImage ? '正在生成题目图片' : '复制题目'"
+            aria-haspopup="menu"
+            :aria-expanded="copyMenu.open"
+            :disabled="copyingImage"
+            @click="openCopyMenu"
+          >{{ copyingImage ? '生成中' : '复制' }}</button>
           <button type="button" class="qm-mini" @click="openEdit">编辑</button>
           <button type="button" class="qm-mini danger" @click="removeCurrent">删除</button>
         </div>
@@ -712,6 +768,15 @@ onMounted(async () => {
           重要性 <b>{{ activeQuestion.importance }}</b>
           <span class="qm-qb-weight-sep">·</span>
           权重 <b>{{ quizWeight(activeQuestion.importance) }}</b>
+          <button
+            type="button"
+            class="qm-mini"
+            :aria-label="copyingImage ? '正在生成题目图片' : '复制题目'"
+            aria-haspopup="menu"
+            :aria-expanded="copyMenu.open"
+            :disabled="copyingImage"
+            @click="openCopyMenu"
+          >{{ copyingImage ? '生成中' : '复制' }}</button>
         </div>
 
         <div class="qm-qb-reader-body">
@@ -794,13 +859,14 @@ onMounted(async () => {
       <p v-else class="qm-qb-empty">左侧选择一道题开始</p>
     </article>
 
+    <!-- 复制菜单：题干与选项两种格式二选一 -->
     <ContextMenu
-      :open="sortMenu.open"
-      :x="sortMenu.x"
-      :y="sortMenu.y"
-      :items="sortMenuItems"
-      @select="chooseOrder"
-      @close="sortMenu.open = false"
+      :open="copyMenu.open"
+      :x="copyMenu.x"
+      :y="copyMenu.y"
+      :items="COPY_MENU_ITEMS"
+      @select="chooseCopy"
+      @close="copyMenu.open = false"
     />
 
     <!-- 多处关联时才出现：悬浮簇里只有一个「↗」的位置 -->
@@ -828,13 +894,22 @@ onMounted(async () => {
       :count="quizSetup.count"
       :types="quizSetup.types"
       :weighted="quizSetup.weighted"
-      :scope-label="quizScopeLabel"
-      :available="total"
+      :category-id="quizScope.categoryId"
+      :document-id="quizScope.documentId"
+      :category-options="categoryFilterOptions"
+      :document-options="quizDocumentOptions"
+      :available="quizScopeAvailable"
+      :with-answer="exportWithAnswer"
+      :exporting="exporting"
       :loading="quizLoading"
       :error="quizError"
       @update:count="quizSetup.count = $event"
       @update:types="quizSetup.types = $event"
       @update:weighted="quizSetup.weighted = $event"
+      @update:category-id="quiz.setScopeCategory"
+      @update:document-id="quiz.setScopeDocument"
+      @update:with-answer="exportWithAnswer = $event"
+      @export="exportQuestions"
       @start="startQuiz"
       @close="quiz.closeSetup()"
     />

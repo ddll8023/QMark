@@ -1,4 +1,5 @@
 /** 单篇文档导出：剥离章节锚点标记、按标题生成安全文件名并触发浏览器下载。 */
+import { downloadBlob } from './exportShared'
 
 /** 与后端 outline.py 同口径：围栏只认 ``` / ~~~ 起首三字符，进出成对才切换状态。 */
 const FENCE_RE = /^\s*(```+|~~~+)/
@@ -47,14 +48,6 @@ export function markdownFileName(title: string): string {
 /** 以 Markdown 类型下载一份正文，返回实际使用的文件名供提示。 */
 export function downloadMarkdown(title: string, body: string): string {
   const name = markdownFileName(title)
-  const url = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  // 立即 revoke 会让部分浏览器的下载落空，留到下一轮事件循环之后再释放
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  downloadBlob(new Blob([body], { type: 'text/markdown;charset=utf-8' }), name)
   return name
 }

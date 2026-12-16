@@ -1359,6 +1359,78 @@ select.qm-input { cursor: pointer; }
 .qm-qb-archived-note .qm-mini:first-of-type { margin-left: auto; }
 /* 删除是危险动作，常驻危险色；恢复原文字段仍是普通次级动作 */
 .qm-qb-archived-note .qm-mini.danger { color: var(--danger); }
+/* 复制为图片用的离屏卡片与 PDF 导出的分块共用浅色令牌：固定浅色外观，不继承深色主题与阅读字号设置。
+   取值同 :root 浅色，其中 --table-fade / --shadow-btn 不随主题切换，避免卡片内表格渐隐与代码阴影在深色下发黑。 */
+.qm-copy-card,
+.qm-pdf-block {
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #fafafa;
+  --text: #1d1d1f;
+  --text-2: #6e6e73;
+  --text-3: #9a9a9f;
+  --line: rgba(0, 0, 0, 0.08);
+  --line-strong: rgba(0, 0, 0, 0.13);
+  --accent: #0071e3;
+  --accent-soft: rgba(0, 113, 227, 0.1);
+  --on-accent: #ffffff;
+  --code-bg: #f4f5f8;
+  --tk-key: #9b2393;
+  --tk-str: #c41a16;
+  --tk-com: #8a8a8f;
+  --tk-num: #1c00cf;
+  --tk-fn: #3e8087;
+  --tk-attr: #0f68a0;
+  --chip: #ececee;
+  --danger: #d70015;
+  --danger-soft: rgba(215, 0, 21, 0.08);
+  --ok: #1d8a4e;
+  --ok-soft: rgba(29, 138, 78, 0.1);
+  --table-fade: rgba(0, 0, 0, 0.16);
+  --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --reading-size: 13.5px;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13.5px;
+  line-height: 1.55;
+  text-align: left;
+}
+/* 复制为图片的卡片：截图时把整张卡片转成 PNG，外留白与描边由卡片自身承担。 */
+.qm-copy-card {
+  width: 640px;
+  padding: 28px 32px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.qm-copy-card .qm-qb-stem,
+.qm-pdf-block .qm-qb-stem { margin-bottom: 0; }
+.qm-copy-card .qm-qb-options,
+.qm-pdf-block .qm-qb-options { margin-top: var(--space-4); margin-bottom: 0; }
+/* 卡片里的代码块只保留内容，不显示交互性的「复制」按钮 */
+.qm-copy-card .qm-code-copy,
+.qm-pdf-block .qm-code-copy { display: none; }
+/* 截图 / PDF 没有交互滚动：块内的横向滚动区改为可见、代码行与表格在块内换行，避免只截到可视区而被裁切 */
+.qm-copy-card .qm-table-wrap,
+.qm-pdf-block .qm-table-wrap { overflow: visible; }
+.qm-copy-card .qm-table-wrap table,
+.qm-pdf-block .qm-table-wrap table { min-width: 0; }
+.qm-copy-card .qm-code-card pre,
+.qm-pdf-block .qm-code-card pre { overflow: visible; }
+.qm-copy-card .qm-line,
+.qm-pdf-block .qm-line { white-space: pre-wrap; overflow-wrap: anywhere; }
+.qm-copy-card :is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) .katex-display,
+.qm-pdf-block :is(.qm-qb-stem, .qm-qb-prose, .qm-qb-analysis, .qm-qb-option-body) .katex-display { overflow: visible; }
+.qm-copy-card .qm-svg-wrap,
+.qm-pdf-block .qm-svg-wrap { overflow: visible; }
+/* PDF 导出分块：宽 673px 对应 A4 内容宽 178mm（96dpi），白底无边框，分页由 quizExport 负责；
+   flow-root 建立 BFC 隔离首尾子元素外边距，避免 margin 折叠到块外导致 html-to-image 测高偏小 */
+.qm-pdf-block { width: 673px; background: var(--surface); display: flow-root; }
+.qm-pdf-block .qm-qb-answer { border-top: 0; padding-top: 0; }
+.qm-pdf-title h1 { margin: 0 0 4px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.qm-pdf-title p { margin: 0; font-size: 11.5px; color: var(--text-3); }
+.qm-pdf-no { font-weight: 700; }
+
 .qm-qb-stem { font-size: calc(var(--reading-size) * 1.111); line-height: 1.72; letter-spacing: -0.005em; margin-bottom: var(--space-4); }
 .qm-qb-stem p { margin: 0 0 10px; }
 .qm-qb-stem p:last-child { margin-bottom: 0; }
@@ -1466,17 +1538,19 @@ select.qm-input { cursor: pointer; }
 .qm-qb-summary-note { margin: var(--space-3) 0 0; font-size: 11.5px; color: var(--text-3); }
 .qm-qb-summary-actions { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-5); }
 
-/* 出题设置弹窗：比确认框略宽以容纳三档题型与题量步进器；范围只读展示，不在弹窗里重选 */
+/* 出题设置弹窗：比确认框略宽，容纳两级范围下拉、三档题型、题量步进与导出区 */
 .qm-quiz-dialog { width: 420px; margin-block: auto; }
 .qm-quiz-lede { margin: 4px 0 0; }
-.qm-quiz-scope { display: flex; flex-direction: column; gap: 3px; margin-top: var(--space-4); }
-.qm-quiz-scope .qm-field-label { margin: 0; }
-.qm-quiz-scope-value { font-size: 12.5px; color: var(--text); word-break: break-word; }
+.qm-quiz-scope { display: flex; flex-direction: column; gap: var(--space-2); }
+.qm-quiz-export { display: flex; flex-direction: column; gap: var(--space-2); }
+.qm-quiz-export-actions { display: flex; gap: var(--space-2); }
+.qm-quiz-export-actions .qm-btn { flex: 1; }
+.qm-quiz-export-hint { margin: 0; font-size: 11px; color: var(--text-3); line-height: 1.5; }
 .qm-quiz-count { display: flex; align-items: center; gap: var(--space-2); }
 .qm-quiz-count-input { width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
 .qm-quiz-quick { display: flex; gap: 4px; margin-left: var(--space-1); }
 .qm-quiz-quick-item {
-  height: 24px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--chip);
+  height: 24px; padding: 0 9px; border: 0; border-radius: var(--radius-pill); background: var(--chip);
   font-size: 11.5px; color: var(--text-2);
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
