@@ -564,7 +564,6 @@ const { dragging } = useFileDrop({
                 />
               </label>
             </div>
-            />
             <div class="qm-book-switch-row">
               <span class="qm-field-hint">跳过书库中已存在的同名书籍</span>
               <button

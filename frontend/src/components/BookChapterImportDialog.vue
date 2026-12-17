@@ -1,4 +1,4 @@
-<!-- 书籍正文拆章导入弹窗：支持选择或拖入 .txt / .md 文件、直接粘贴文本，按 Markdown 标题或中文章节正则切分预览后批量入库。 -->
+<!-- 书籍正文导入弹窗：支持一次选择或拖入多个 .txt / .md 文件（每文件一章）或粘贴文本按标题/章节正则拆章，预览后批量入库。 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useFileDrop } from '../composables/useFileDrop'
@@ -16,6 +16,8 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024
 const MAX_CHAPTER_BYTES = 16_000_000
 /** 线上反代 50m 上限，留出 JSON 转义余量。 */
 const MAX_PAYLOAD_BYTES = 45 * 1024 * 1024
+/** 与后端 BookChapterImportRequest.chapters 的 max_length=2000 对齐。 */
+const MAX_CHAPTERS = 2000
 
 const props = withDefaults(
   defineProps<{
@@ -35,32 +37,46 @@ const emit = defineEmits<{
 
 const dialogRef = ref<HTMLElement | null>(null)
 const rawText = ref('')
-/** 文件内容与输入框解耦：整本书只存字符串，不绑到 textarea 触发 DOM 排版。 */
-const fileText = ref('')
-const fileName = ref('')
-const fileSize = ref(0)
+
+interface LoadedFile {
+  name: string
+  size: number
+  text: string
+}
+
+/** 文件内容与输入框解耦：整本书只存字符串数组，不绑到 textarea 触发 DOM 排版。 */
+const loadedFiles = ref<LoadedFile[]>([])
+const isMultiFile = computed(() => loadedFiles.value.length > 1)
 const reading = ref(false)
 const splitMode = ref<SplitMode>('auto')
 const replaceExisting = ref(false)
 const localError = ref<string | null>(null)
-const sourceText = computed(() => fileText.value || rawText.value)
+/** 单文件或粘贴的切分输入；多文件模式每文件直接成章，不走这里。 */
+const singleText = computed(() =>
+  loadedFiles.value.length === 1 ? loadedFiles.value[0].text : loadedFiles.value.length === 0 ? rawText.value : '',
+)
+const previewChars = computed(() =>
+  isMultiFile.value
+    ? loadedFiles.value.reduce((sum, f) => sum + f.text.length, 0)
+    : singleText.value.length,
+)
 
 function extensionOf(name: string): string {
   const idx = name.lastIndexOf('.')
   return idx < 0 ? '' : name.slice(idx + 1).toLowerCase()
 }
 
+/** 多文件模式下用文件名（去扩展名）作章标题。 */
+function titleFromFile(name: string): string {
+  const idx = name.lastIndexOf('.')
+  const base = idx > 0 ? name.slice(0, idx) : name
+  return (base.trim() || name).slice(0, 255)
+}
+
 const { dragging } = useFileDrop({
   target: dialogRef,
   isBusy: () => props.saving || reading.value,
-  onFiles: (files) => {
-    const file = files.find((f) => ALLOWED_EXT.has(extensionOf(f.name)))
-    if (!file) {
-      localError.value = '仅支持导入 .txt 或 .md 文件'
-      return
-    }
-    return loadFile(file)
-  },
+  onFiles: (files) => loadFiles(files),
 })
 
 const SPLIT_OPTIONS: { value: SplitMode; label: string; hint: string }[] = [
@@ -81,9 +97,7 @@ watch(
   (open) => {
     if (!open) return
     rawText.value = ''
-    fileText.value = ''
-    fileName.value = ''
-    fileSize.value = 0
+    loadedFiles.value = []
     reading.value = false
     splitMode.value = 'auto'
     replaceExisting.value = false
@@ -134,38 +148,59 @@ function splitChapters(text: string, mode: SplitMode): { title: string; content:
   return chapters
 }
 
-const previewChapters = computed(() => splitChapters(sourceText.value, splitMode.value))
+const previewChapters = computed(() => {
+  if (isMultiFile.value) {
+    return loadedFiles.value.map((f) => ({ title: titleFromFile(f.name), content: f.text.trim() }))
+  }
+  return splitChapters(singleText.value, splitMode.value)
+})
 
 function clearFile(): void {
-  fileText.value = ''
-  fileName.value = ''
-  fileSize.value = 0
+  loadedFiles.value = []
   localError.value = null
 }
 
-async function loadFile(file: File): Promise<void> {
+/** 一次读取全部合法文件；按文件名排序后作为章节顺序，逐文件容错并记录跳过名单。 */
+async function loadFiles(files: File[]): Promise<void> {
+  if (reading.value) return
   localError.value = null
-  if (!ALLOWED_EXT.has(extensionOf(file.name))) {
-    localError.value = '仅支持导入 .txt 或 .md 文件'
+  const candidates = files.filter((f) => ALLOWED_EXT.has(extensionOf(f.name)))
+  const invalidNames = files.filter((f) => !ALLOWED_EXT.has(extensionOf(f.name))).map((f) => f.name)
+  if (!candidates.length) {
+    localError.value = invalidNames.length
+      ? `仅支持导入 .txt 或 .md 文件，已跳过：${invalidNames.join('、')}`
+      : '仅支持导入 .txt 或 .md 文件'
     return
   }
-  if (file.size > MAX_FILE_BYTES) {
-    localError.value = `文件过大（${(file.size / 1024 / 1024).toFixed(1)} MB），上限 ${MAX_FILE_BYTES / 1024 / 1024} MB`
+  const oversized = candidates.find((f) => f.size > MAX_FILE_BYTES)
+  if (oversized) {
+    localError.value = `文件「${oversized.name}」过大（${(oversized.size / 1024 / 1024).toFixed(1)} MB），单文件上限 ${MAX_FILE_BYTES / 1024 / 1024} MB`
     return
   }
   reading.value = true
   try {
-    const text = await file.text()
-    if (!text.trim()) {
-      localError.value = '文件内容为空'
+    const loaded: LoadedFile[] = []
+    const skipped = [...invalidNames]
+    for (const file of candidates) {
+      try {
+        const text = await file.text()
+        if (!text.trim()) {
+          skipped.push(`${file.name}（内容为空）`)
+          continue
+        }
+        loaded.push({ name: file.name, size: file.size, text })
+      } catch {
+        skipped.push(`${file.name}（读取失败）`)
+      }
+    }
+    if (!loaded.length) {
+      localError.value = `所选文件均无法导入（${skipped.join('、')}），请确认文件为 UTF-8 文本`
       return
     }
+    loaded.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
     rawText.value = ''
-    fileText.value = text
-    fileName.value = file.name
-    fileSize.value = file.size
-  } catch {
-    localError.value = '读取文件失败，请确认文件为 UTF-8 文本格式'
+    loadedFiles.value = loaded
+    if (skipped.length) localError.value = `已跳过：${skipped.join('、')}`
   } finally {
     reading.value = false
   }
@@ -177,17 +212,15 @@ function onPaste(event: ClipboardEvent): void {
   event.preventDefault()
   localError.value = null
   rawText.value = ''
-  fileText.value = text
-  fileName.value = '粘贴的文本'
-  fileSize.value = new Blob([text]).size
+  loadedFiles.value = [{ name: '粘贴的文本.txt', size: new Blob([text]).size, text }]
 }
 
 async function onFileSelected(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
+  const files = Array.from(input.files ?? [])
+  if (!files.length) return
   try {
-    await loadFile(file)
+    await loadFiles(files)
   } finally {
     input.value = ''
   }
@@ -200,13 +233,19 @@ function submit(): void {
     localError.value = '请先选择文本文件或粘贴书籍正文'
     return
   }
+  if (previewChapters.value.length > MAX_CHAPTERS) {
+    localError.value = `章节数 ${previewChapters.value.length} 超过单次上限 ${MAX_CHAPTERS} 章，请分批导入`
+    return
+  }
   const chapters = previewChapters.value
   const encoder = new TextEncoder()
   let payloadBytes = 0
   for (const ch of chapters) {
     const bytes = encoder.encode(ch.content).byteLength
     if (bytes > MAX_CHAPTER_BYTES) {
-      localError.value = `章节「${ch.title.slice(0, 24)}」正文超过 16 MB 上限，请改用按标题或中文章节切分`
+      localError.value = isMultiFile.value
+        ? `文件「${ch.title}」正文超过 16 MB 上限，请拆成多个文件后分批导入`
+        : `章节「${ch.title.slice(0, 24)}」正文超过 16 MB 上限，请改用按标题或中文章节切分`
       return
     }
     payloadBytes += bytes
@@ -238,29 +277,42 @@ function submit(): void {
         <div class="qm-dialog-body qm-import-ch-body">
           <div class="qm-import-ch-controls">
             <label class="qm-file-pick">
-              <span class="qm-btn qm-btn-secondary qm-btn-sm">选择 .txt / .md 文件</span>
-              <input type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden @change="onFileSelected" />
+              <span class="qm-btn qm-btn-secondary qm-btn-sm">选择 .txt / .md 文件（可多选）</span>
+              <input type="file" multiple accept=".txt,.md,.markdown,text/plain,text/markdown" hidden @change="onFileSelected" />
             </label>
             <div class="qm-import-mode-select">
-              <QmRadioGroup
-                v-model="splitMode"
-                :options="SPLIT_RADIO_OPTIONS"
-                label="拆章规则"
-                orientation="horizontal"
-              />
-              <p class="qm-field-hint qm-import-mode-hint">{{ splitHint }}</p>
+              <template v-if="!isMultiFile">
+                <QmRadioGroup
+                  v-model="splitMode"
+                  :options="SPLIT_RADIO_OPTIONS"
+                  label="拆章规则"
+                  orientation="horizontal"
+                />
+                <p class="qm-field-hint qm-import-mode-hint">{{ splitHint }}</p>
+              </template>
+              <p v-else class="qm-field-hint qm-import-mode-hint">
+                多文件模式：每个文件作为独立一章，标题取文件名（去扩展名），不再拆章。
+              </p>
             </div>
           </div>
           <p class="qm-field-hint qm-import-ch-drop-hint">
-            {{ reading ? '正在读取文件…' : '也可将 .txt / .md 文件直接拖入本窗口' }}
+            {{ reading ? '正在读取文件…' : '可一次选择或拖入多个 .txt / .md 文件' }}
           </p>
 
-          <div v-if="fileText" class="qm-import-ch-file">
-            <div class="qm-import-ch-file-main">
-              <strong class="qm-import-ch-file-name">{{ fileName }}</strong>
-              <span class="qm-muted">{{ (fileSize / 1024 / 1024).toFixed(1) }} MB · {{ fileText.length }} 字符</span>
+          <div v-if="loadedFiles.length" class="qm-import-ch-files">
+            <div class="qm-import-ch-files-head">
+              <strong>{{ isMultiFile ? `已选择 ${loadedFiles.length} 个文件` : '已选择文件' }}</strong>
+              <button type="button" class="qm-btn qm-btn-secondary qm-btn-sm" @click="clearFile">清除内容</button>
             </div>
-            <button type="button" class="qm-btn qm-btn-secondary qm-btn-sm" @click="clearFile">清除内容</button>
+            <ul class="qm-import-ch-file-list">
+              <li v-for="(f, idx) in loadedFiles" :key="idx" class="qm-import-ch-file">
+                <span class="qm-import-idx">{{ idx + 1 }}.</span>
+                <div class="qm-import-ch-file-main">
+                  <strong class="qm-import-ch-file-name">{{ f.name }}</strong>
+                  <span class="qm-muted">{{ (f.size / 1024 / 1024).toFixed(1) }} MB · {{ f.text.length }} 字符</span>
+                </div>
+              </li>
+            </ul>
           </div>
           <textarea
             v-else
@@ -274,8 +326,8 @@ function submit(): void {
 
           <div v-if="previewChapters.length" class="qm-import-preview">
             <div class="qm-import-preview-head">
-              <strong>拆章预览：共 {{ previewChapters.length }} 章</strong>
-              <span class="qm-muted">总计约 {{ sourceText.length }} 字符</span>
+              <strong>{{ isMultiFile ? '章节预览' : '拆章预览' }}：共 {{ previewChapters.length }} 章</strong>
+              <span class="qm-muted">总计约 {{ previewChars }} 字符</span>
             </div>
             <ul class="qm-import-preview-list">
               <li v-for="(ch, idx) in previewChapters.slice(0, 60)" :key="idx">
@@ -314,7 +366,7 @@ function submit(): void {
 
         <div v-if="dragging" class="qm-import-ch-drop" aria-hidden="true">
           <strong>松开鼠标导入文件</strong>
-          <span class="qm-muted">支持 .txt / .md</span>
+          <span class="qm-muted">支持 .txt / .md，可一次拖入多个</span>
         </div>
       </form>
     </div>
@@ -334,15 +386,33 @@ function submit(): void {
   margin: 0;
 }
 
-.qm-import-ch-file {
+.qm-import-ch-files-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 6px;
+}
+
+.qm-import-ch-file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 132px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.qm-import-ch-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface-2);
-  padding: 10px 12px;
+  padding: 8px 10px;
 }
 
 .qm-import-ch-file-main {
@@ -476,7 +546,7 @@ function submit(): void {
   .qm-import-ch-dialog { max-height: calc(100dvh - 24px - env(safe-area-inset-bottom)); }
   .qm-import-ch-controls { gap: 8px; }
   .qm-import-mode-select { flex: 1 1 100%; min-width: 0; }
-  .qm-import-ch-file { flex-wrap: wrap; padding: 10px; }
+  .qm-import-ch-file { padding: 10px; }
   .qm-import-preview-head { flex-wrap: wrap; gap: 4px 8px; }
   .qm-import-ch-body { gap: 10px; }
 }
