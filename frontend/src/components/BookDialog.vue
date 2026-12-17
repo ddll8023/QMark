@@ -1,4 +1,4 @@
-<!-- 书目编辑及 JSON 批量导入；复用人物署名选择器。 -->
+<!-- 书目编辑及 JSON 批量导入；复用人物署名选择器；JSON 导入支持粘贴或选择、拖入 .json 文件。 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { findAuthors, roles, saveAuthor, type Person } from '../api/authors'
@@ -14,6 +14,7 @@ import type {
 } from '../api/books'
 import { messageOf } from '../api/client'
 import type { ShelfTreeNode } from '../composables/useBooks'
+import { useFileDrop } from '../composables/useFileDrop'
 import QmButton from './QmButton.vue'
 import QmSegmented from './QmSegmented.vue'
 import QmRadioGroup from './QmRadioGroup.vue'
@@ -75,6 +76,11 @@ const editionDownloadNote = ref('')
 const jsonRaw = ref('')
 const skipExisting = ref(true)
 const localError = ref<string | null>(null)
+const dialogRef = ref<HTMLElement | null>(null)
+/** JSON 文件只读取到编辑区，解析与作者匹配仍走现有「解析并预览」。 */
+const reading = ref(false)
+const jsonFileName = ref('')
+const JSON_MAX_BYTES = 5 * 1024 * 1024
 const previewItems = ref<ParsedBook[]>([])
 const matches = ref(new Map<string, Person[]>())
 const chosen = ref(new Map<string, number>())
@@ -136,6 +142,8 @@ function resetForm(book: BookDetail | null): void {
   localError.value = null
   mode.value = 'form'
   jsonRaw.value = ''
+  jsonFileName.value = ''
+  reading.value = false
   previewItems.value = []
   matches.value.clear()
   chosen.value.clear()
@@ -441,12 +449,66 @@ function fillTemplate(): void {
   backToRaw()
   jsonRaw.value = JSON_TEMPLATE
 }
+
+/** 读取 .json 文件文本到编辑区；清空已解析预览，避免新旧数据叠在一起。 */
+async function loadJsonFile(file: File): Promise<void> {
+  localError.value = null
+  if (!file.name.toLowerCase().endsWith('.json')) {
+    localError.value = '仅支持导入 .json 文件'
+    return
+  }
+  if (file.size > JSON_MAX_BYTES) {
+    localError.value = `文件过大（${(file.size / 1024 / 1024).toFixed(1)} MB），上限 5 MB`
+    return
+  }
+  reading.value = true
+  try {
+    const text = await file.text()
+    if (!text.trim()) {
+      localError.value = '文件内容为空'
+      return
+    }
+    backToRaw()
+    jsonRaw.value = text
+    jsonFileName.value = file.name
+  } catch {
+    localError.value = '读取文件失败，请确认文件为 UTF-8 编码的 JSON'
+  } finally {
+    reading.value = false
+  }
+}
+
+async function onJsonFileSelected(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    await loadJsonFile(file)
+  } finally {
+    input.value = ''
+  }
+}
+
+/** 拖入窗口的 JSON 文件：只在新建书籍的 JSON 导入态接收。 */
+const { dragging } = useFileDrop({
+  target: dialogRef,
+  isBusy: () => props.saving || reading.value || mode.value !== 'json' || isEdit.value,
+  onFiles: (files) => {
+    const file = files.find((f) => f.name.toLowerCase().endsWith('.json'))
+    if (!file) {
+      localError.value = '仅支持导入 .json 文件'
+      return
+    }
+    return loadJsonFile(file)
+  },
+})
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="props.open" class="qm-scrim" @mousedown.self="emit('close')">
       <form
+        ref="dialogRef"
         class="qm-dialog qm-book-dialog"
         role="dialog"
         aria-modal="true"
@@ -486,6 +548,22 @@ function fillTemplate(): void {
               rows="12"
               placeholder="粘贴书目 JSON 数组或对象，已有作者可只写 name，预览时匹配人物或新建"
               aria-label="书目 JSON"
+            />
+            <div class="qm-book-json-foot">
+              <span class="qm-field-hint">
+                {{ jsonFileName ? `已载入 ${jsonFileName}，点击「解析并预览」继续` : '也可将 .json 文件直接拖入本窗口' }}
+              </span>
+              <label class="qm-file-pick">
+                <span class="qm-btn text qm-btn-sm">{{ reading ? '读取中…' : '选择文件' }}</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                  :disabled="props.saving || reading"
+                  @change="onJsonFileSelected"
+                />
+              </label>
+            </div>
             />
             <div class="qm-book-switch-row">
               <span class="qm-field-hint">跳过书库中已存在的同名书籍</span>
@@ -730,6 +808,10 @@ function fillTemplate(): void {
             {{ mode === 'json' ? '开始导入' : isEdit ? '保存修改' : '创建书籍' }}
           </QmButton>
         </div>
+        <div v-if="dragging" class="qm-book-drop" aria-hidden="true">
+          <strong>松开鼠标导入 JSON</strong>
+          <span class="qm-field-hint">支持 .json</span>
+        </div>
       </form>
     </div>
   </Teleport>
@@ -737,10 +819,38 @@ function fillTemplate(): void {
 
 <style scoped>
 .qm-book-dialog {
+  position: relative;
   width: min(720px, calc(100vw - 24px));
   max-height: min(90vh, 840px);
   display: flex;
   flex-direction: column;
+}
+
+.qm-book-json-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+
+.qm-file-pick {
+  cursor: pointer;
+}
+
+.qm-book-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  pointer-events: none;
 }
 
 .qm-book-dialog-head {

@@ -10,6 +10,9 @@ frontend/dist/
 # 本地数据库文件：含个人文档正文与账号，不入库
 backend/data/
 
+# 古籍与文史数据源采集文件
+/data/
+
 # 本地记忆与系统文件
 .workbuddy/
 # .audit/

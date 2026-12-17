@@ -1,4 +1,4 @@
-<!-- 作品新建、编辑及 JSON 批量导入：居中弹窗，新建时在表单录入与 JSON 导入间切换。 -->
+<!-- 作品新建、编辑及 JSON 批量导入：居中弹窗，新建时在表单录入与 JSON 导入间切换；JSON 导入支持粘贴或选择、拖入 .json 文件。 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { findAuthors, roles, saveAuthor, type Person } from '../api/authors'
@@ -6,6 +6,7 @@ import type { AuthorRole, BookAuthorInput, BookShelf } from '../api/books'
 import { messageOf } from '../api/client'
 import { importWorks, saveWork, type Version, type WorkDetail, type WorkDraft } from '../api/works'
 import { requestConfirm } from '../composables/useConfirm'
+import { useFileDrop } from '../composables/useFileDrop'
 import { pushToast } from '../composables/useToast'
 import AuthorPicker from './AuthorPicker.vue'
 import QmButton from './QmButton.vue'
@@ -33,6 +34,11 @@ const WORK_ENTRY_MODE_OPTIONS: { value: 'form' | 'json'; label: string; id: stri
 const busy = ref(false)
 const localError = ref('')
 const titleRef = ref<HTMLInputElement | null>(null)
+const dialogRef = ref<HTMLElement | null>(null)
+/** JSON 文件只读取到编辑区，解析与作者匹配仍走现有「解析并预览」。 */
+const reading = ref(false)
+const jsonFileName = ref('')
+const JSON_MAX_BYTES = 5 * 1024 * 1024
 
 const title = ref('')
 const kind = ref('')
@@ -84,6 +90,8 @@ function resetForm(work: WorkDetail | null): void {
   localError.value = ''
   mode.value = 'form'
   jsonRaw.value = ''
+  jsonFileName.value = ''
+  reading.value = false
   previewItems.value = []
   matches.value.clear()
   chosen.value.clear()
@@ -269,6 +277,59 @@ function fillTemplate(): void {
   jsonRaw.value = JSON_TEMPLATE
 }
 
+/** 读取 .json 文件文本到编辑区；清空已解析预览，避免新旧数据叠在一起。 */
+async function loadJsonFile(file: File): Promise<void> {
+  localError.value = ''
+  if (!file.name.toLowerCase().endsWith('.json')) {
+    localError.value = '仅支持导入 .json 文件'
+    return
+  }
+  if (file.size > JSON_MAX_BYTES) {
+    localError.value = `文件过大（${(file.size / 1024 / 1024).toFixed(1)} MB），上限 5 MB`
+    return
+  }
+  reading.value = true
+  try {
+    const text = await file.text()
+    if (!text.trim()) {
+      localError.value = '文件内容为空'
+      return
+    }
+    backToRaw()
+    jsonRaw.value = text
+    jsonFileName.value = file.name
+  } catch {
+    localError.value = '读取文件失败，请确认文件为 UTF-8 编码的 JSON'
+  } finally {
+    reading.value = false
+  }
+}
+
+async function onJsonFileSelected(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    await loadJsonFile(file)
+  } finally {
+    input.value = ''
+  }
+}
+
+/** 拖入窗口的 JSON 文件：只取第一个，其余忽略。 */
+const { dragging } = useFileDrop({
+  target: dialogRef,
+  isBusy: () => busy.value || reading.value || isEdit.value,
+  onFiles: (files) => {
+    const file = files.find((f) => f.name.toLowerCase().endsWith('.json'))
+    if (!file) {
+      localError.value = '仅支持导入 .json 文件'
+      return
+    }
+    return loadJsonFile(file)
+  },
+})
+
 async function submit(): Promise<void> {
   if (busy.value) return
   localError.value = ''
@@ -352,6 +413,7 @@ async function submit(): Promise<void> {
   <Teleport to="body">
     <div v-if="props.open" class="qm-scrim" @mousedown.self="requestClose">
       <form
+        ref="dialogRef"
         class="qm-dialog qm-work-dialog"
         role="dialog"
         aria-modal="true"
@@ -392,6 +454,21 @@ async function submit(): Promise<void> {
               placeholder="粘贴作品 JSON 数组或对象，已有作者可只写 name，预览时匹配人物或新建"
               aria-label="作品 JSON"
             />
+            <div class="qm-work-json-foot">
+              <span class="qm-field-hint">
+                {{ jsonFileName ? `已载入 ${jsonFileName}，点击「解析并预览」继续` : '也可将 .json 文件直接拖入本窗口' }}
+              </span>
+              <label class="qm-file-pick">
+                <span class="qm-btn text qm-btn-sm">{{ reading ? '读取中…' : '选择文件' }}</span>
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  hidden
+                  :disabled="busy || reading"
+                  @change="onJsonFileSelected"
+                />
+              </label>
+            </div>
           </template>
 
           <template v-else>
@@ -571,17 +648,51 @@ async function submit(): Promise<void> {
             {{ mode === 'json' ? `导入 ${previewItems.length} 篇` : isEdit ? '保存修改' : '创建作品' }}
           </QmButton>
         </div>
+
+        <div v-if="dragging" class="qm-work-drop" aria-hidden="true">
+          <strong>松开鼠标导入 JSON</strong>
+          <span class="qm-muted">支持 .json</span>
+        </div>
       </form>
     </div>
   </Teleport>
 </template>
 
 <style scoped>
+
 .qm-work-dialog {
+  position: relative;
   width: min(720px, calc(100vw - 24px));
   max-height: min(90vh, 840px);
   display: flex;
   flex-direction: column;
+}
+
+.qm-work-json-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+
+.qm-file-pick {
+  cursor: pointer;
+}
+
+.qm-work-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px dashed var(--accent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  pointer-events: none;
 }
 
 .qm-work-dialog-head {
