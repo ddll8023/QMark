@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import QmButton from './QmButton.vue'
+import QmSegmented from './QmSegmented.vue'
 import {
   READING_SIZE_PX,
   setDefaultMode,
@@ -82,36 +83,26 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                 <strong>主题</strong>
                 <span>选择浅色或深色，也可跟随系统外观自动切换</span>
               </div>
-              <div class="qm-seg" role="radiogroup" aria-label="主题">
-                <button
-                  v-for="option in THEME_OPTIONS"
-                  :key="option.value"
-                  type="button"
-                  role="radio"
-                  class="qm-seg-item"
-                  :class="{ active: settings.theme === option.value }"
-                  :aria-checked="settings.theme === option.value"
-                  @click="setTheme(option.value)"
-                >{{ option.label }}</button>
-              </div>
+              <QmSegmented
+                :model-value="settings.theme"
+                :options="THEME_OPTIONS"
+                mode="radio"
+                label="主题"
+                @update:model-value="setTheme"
+              />
             </div>
             <div class="qm-settings-row">
               <div class="qm-settings-label">
                 <strong>阅读字号</strong>
                 <span>调整正文与题目阅读区的显示大小，界面控件不随之缩放</span>
               </div>
-              <div class="qm-seg" role="radiogroup" aria-label="阅读字号">
-                <button
-                  v-for="option in SIZE_OPTIONS"
-                  :key="option.value"
-                  type="button"
-                  role="radio"
-                  class="qm-seg-item"
-                  :class="{ active: settings.readingSize === option.value }"
-                  :aria-checked="settings.readingSize === option.value"
-                  @click="setReadingSize(option.value)"
-                >{{ option.label }}</button>
-              </div>
+              <QmSegmented
+                :model-value="settings.readingSize"
+                :options="SIZE_OPTIONS"
+                mode="radio"
+                label="阅读字号"
+                @update:model-value="setReadingSize"
+              />
             </div>
             <div class="qm-settings-preview" aria-hidden="true">
               <p class="qm-settings-preview-line" :style="{ fontSize: READING_SIZE_PX[settings.readingSize] }">
@@ -128,18 +119,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                 <strong>默认打开方式</strong>
                 <span>打开文档时先进入阅读预览，还是直接编辑源码</span>
               </div>
-              <div class="qm-seg" role="radiogroup" aria-label="默认打开方式">
-                <button
-                  v-for="option in MODE_OPTIONS"
-                  :key="option.value"
-                  type="button"
-                  role="radio"
-                  class="qm-seg-item"
-                  :class="{ active: settings.defaultMode === option.value }"
-                  :aria-checked="settings.defaultMode === option.value"
-                  @click="setDefaultMode(option.value)"
-                >{{ option.label }}</button>
-              </div>
+              <QmSegmented
+                :model-value="settings.defaultMode"
+                :options="MODE_OPTIONS"
+                mode="radio"
+                label="默认打开方式"
+                @update:model-value="setDefaultMode"
+              />
             </div>
           </section>
 

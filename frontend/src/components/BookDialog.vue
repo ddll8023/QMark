@@ -15,6 +15,8 @@ import type {
 import { messageOf } from '../api/client'
 import type { ShelfTreeNode } from '../composables/useBooks'
 import QmButton from './QmButton.vue'
+import QmSegmented from './QmSegmented.vue'
+import QmRadioGroup from './QmRadioGroup.vue'
 import QmSelect from './QmSelect.vue'
 import AuthorPicker from './AuthorPicker.vue'
 
@@ -39,6 +41,10 @@ const emit = defineEmits<{
 
 const isEdit = computed(() => props.book !== null)
 const mode = ref<'form' | 'json'>('form')
+const BOOK_ENTRY_MODE_OPTIONS: { value: 'form' | 'json'; label: string; id: string; controls: string }[] = [
+  { value: 'form', label: '表单录入', id: 'qm-book-mode-form', controls: 'qm-book-dialog-mode-panel' },
+  { value: 'json', label: 'JSON 导入', id: 'qm-book-mode-json', controls: 'qm-book-dialog-mode-panel' },
+]
 
 const title = ref('')
 const subtitle = ref('')
@@ -450,23 +456,25 @@ function fillTemplate(): void {
       >
         <div class="qm-dialog-head qm-book-dialog-head">
           <h2 id="qm-book-dialog-title">{{ isEdit ? '编辑书籍' : '录入新书' }}</h2>
-          <div v-if="!isEdit" class="qm-seg" role="tablist" aria-label="录入方式">
-            <button
-              type="button"
-              class="qm-seg-item"
-              :class="{ active: mode === 'form' }"
-              @click="mode = 'form'"
-            >表单录入</button>
-            <button
-              type="button"
-              class="qm-seg-item"
-              :class="{ active: mode === 'json' }"
-              @click="mode = 'json'"
-            >JSON 导入</button>
-          </div>
+          <QmSegmented
+            v-if="!isEdit"
+            v-model="mode"
+            :options="BOOK_ENTRY_MODE_OPTIONS"
+            mode="tabs"
+            label="录入方式"
+            id="qm-book-mode-tabs"
+            density="compact"
+            fit="content"
+          />
         </div>
 
-        <div v-if="mode === 'json'" class="qm-dialog-body qm-book-dialog-body">
+        <div
+          v-if="mode === 'json'"
+          id="qm-book-dialog-mode-panel"
+          class="qm-dialog-body qm-book-dialog-body"
+          :role="!isEdit ? 'tabpanel' : undefined"
+          :aria-labelledby="!isEdit ? 'qm-book-mode-json' : undefined"
+        >
           <template v-if="!previewItems.length">
             <div class="qm-book-json-bar">
               <span class="qm-field-hint">支持单个书目对象或书目对象数组，仅 title 必填</span>
@@ -535,7 +543,13 @@ function fillTemplate(): void {
           </template>
         </div>
 
-        <div v-else class="qm-dialog-body qm-book-dialog-body">
+        <div
+          v-else
+          id="qm-book-dialog-mode-panel"
+          class="qm-dialog-body qm-book-dialog-body"
+          :role="!isEdit ? 'tabpanel' : undefined"
+          :aria-labelledby="!isEdit ? 'qm-book-mode-form' : undefined"
+        >
           <label class="qm-field">
             <span class="qm-field-label">书名 *</span>
             <input
@@ -568,17 +582,12 @@ function fillTemplate(): void {
 
           <div class="qm-book-grid-2">
             <div class="qm-field">
-              <span class="qm-field-label">阅读状态</span>
-              <div class="qm-seg">
-                <button
-                  v-for="opt in STATUS_OPTIONS"
-                  :key="opt.value"
-                  type="button"
-                  class="qm-seg-item"
-                  :class="{ active: readingStatus === opt.value }"
-                  @click="readingStatus = opt.value"
-                >{{ opt.label }}</button>
-              </div>
+              <QmRadioGroup
+                v-model="readingStatus"
+                :options="STATUS_OPTIONS"
+                label="阅读状态"
+                orientation="horizontal"
+              />
             </div>
             <div class="qm-field">
               <span class="qm-field-label">评分</span>

@@ -5,6 +5,8 @@ import { roles } from '../api/authors'
 import type { WorkDetail } from '../api/works'
 import BookReaderView from './BookReaderView.vue'
 import QmButton from './QmButton.vue'
+import QmSegmented from './QmSegmented.vue'
+import QmSelect from './QmSelect.vue'
 
 const props = defineProps<{ work: WorkDetail }>()
 const emit = defineEmits<{ author: [id: number]; book: [id: number] }>()
@@ -14,7 +16,19 @@ watch(() => props.work.texts.length, (len) => {
   if (index.value >= len) index.value = 0
 })
 const version = computed(() => props.work.texts[index.value])
+const versionOptions = computed(() => props.work.texts.map((text, textIndex) => ({
+  value: text.id,
+  label: text.label || `正文 ${textIndex + 1}`,
+  id: `qm-work-text-tab-${text.id}`,
+  controls: 'qm-work-text-panel',
+})))
 const sources = computed(() => props.work.sources.filter((s) => s.text_id === version.value?.id))
+
+function selectVersion(id: number | null): void {
+  if (id === null) return
+  const nextIndex = props.work.texts.findIndex((text) => text.id === id)
+  if (nextIndex >= 0) index.value = nextIndex
+}
 </script>
 
 <template>
@@ -38,19 +52,23 @@ const sources = computed(() => props.work.sources.filter((s) => s.text_id === ve
     <section v-if="version" class="qm-work-sec">
       <div class="qm-work-sec-label">文本版本</div>
       <div class="qm-work-ver-row">
-        <div class="qm-seg" role="tablist" aria-label="文本版本">
-          <button
-            v-for="(t, i) in work.texts"
-            :key="t.id"
-            type="button"
-            class="qm-seg-item"
-            :class="{ active: i === index }"
-            :aria-selected="i === index"
-            @click="index = i"
-          >
-            {{ t.label || `正文 ${i + 1}` }}
-          </button>
-        </div>
+        <span v-if="work.texts.length === 1" class="qm-badge">{{ version.label || '正文 1' }}</span>
+        <QmSegmented
+          v-else-if="work.texts.length <= 4"
+          :model-value="version.id"
+          :options="versionOptions"
+          mode="tabs"
+          label="文本版本"
+          id="qm-work-text-tabs"
+          fit="content"
+        />
+        <QmSelect
+          v-else
+          :model-value="version.id"
+          :options="versionOptions"
+          aria-label="文本版本"
+          @update:model-value="selectVersion"
+        />
         <span v-if="version.source" class="qm-work-source">出处：{{ version.source }}</span>
       </div>
     </section>
@@ -71,7 +89,14 @@ const sources = computed(() => props.work.sources.filter((s) => s.text_id === ve
       </div>
     </section>
 
-    <div v-if="version" class="qm-work-reader">
+    <div
+      v-if="version"
+      id="qm-work-text-panel"
+      class="qm-work-reader"
+      :role="work.texts.length > 1 && work.texts.length <= 4 ? 'tabpanel' : 'region'"
+      :aria-labelledby="work.texts.length > 1 && work.texts.length <= 4 ? `qm-work-text-tab-${version.id}` : undefined"
+      :aria-label="work.texts.length === 1 || work.texts.length > 4 ? '作品文本' : undefined"
+    >
       <BookReaderView :standalone="version.content" />
     </div>
   </article>
@@ -154,6 +179,5 @@ const sources = computed(() => props.work.sources.filter((s) => s.text_id === ve
   /* 多版本并存时版本分段在窄屏内部横滚，不撑破抽屉宽度 */
   .qm-work-ver-row .qm-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .qm-work-ver-row .qm-seg::-webkit-scrollbar { display: none; }
-  .qm-work-ver-row .qm-seg-item { flex: none; min-height: 36px; padding: 0 10px; }
 }
 </style>

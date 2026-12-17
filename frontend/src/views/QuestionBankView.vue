@@ -9,6 +9,7 @@ import QmButton from '../components/QmButton.vue'
 import QmFilterPopover from '../components/QmFilterPopover.vue'
 import QmPagination from '../components/QmPagination.vue'
 import QmSelect from '../components/QmSelect.vue'
+import QmSegmented from '../components/QmSegmented.vue'
 import QmTreeSelect from '../components/QmTreeSelect.vue'
 import type { QuestionPayload } from '../api/questions'
 import type { QuestionDetail, QuestionType } from '../api/types'
@@ -21,6 +22,13 @@ import { renderMarkdown } from '../utils/markdown'
 import { relativeTime } from '../utils/format'
 import { buildQuestionMarkdown, copyQuestionImage } from '../utils/questionCopy'
 import { exportQuizPdf, exportQuizWord } from '../utils/quizExport'
+
+const QUESTION_TYPE_SEG_OPTIONS: { value: 'all' | QuestionType; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'single_choice', label: '单选' },
+  { value: 'short_answer', label: '简答' },
+  { value: 'concept_derivation', label: '概念/推导' },
+]
 
 /**
  * focus 由根组件按深链（?module=bank&question=<id>）传入：挂载时直接打开该题。
@@ -558,12 +566,17 @@ onMounted(async () => {
             />
           </div>
         </QmFilterPopover>
-        <div v-if="!filter.archived" class="qm-seg qm-qb-types" role="group" aria-label="按题型筛选">
-          <button type="button" class="qm-seg-item" :class="{ active: filter.type === null }" @click="bank.setType(null)">全部</button>
-          <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'single_choice' }" @click="bank.setType('single_choice')">单选</button>
-          <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'short_answer' }" @click="bank.setType('short_answer')">简答</button>
-          <button type="button" class="qm-seg-item" :class="{ active: filter.type === 'concept_derivation' }" @click="bank.setType('concept_derivation')">概念/推导</button>
-        </div>
+        <QmSegmented
+          v-if="!filter.archived"
+          :model-value="filter.type ?? 'all'"
+          :options="QUESTION_TYPE_SEG_OPTIONS"
+          mode="radio"
+          label="按题型筛选"
+          class="qm-qb-types"
+          density="compact"
+          fit="content"
+          @update:model-value="(value) => bank.setType(value === 'all' ? null : value)"
+        />
         <button
           v-if="!filter.archived"
           type="button"

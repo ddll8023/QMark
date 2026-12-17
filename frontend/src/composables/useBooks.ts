@@ -135,6 +135,8 @@ export function useBooks() {
 
   const items = ref<BookSummary[]>([])
   const readingHighlights = ref<BookSummary[]>([])
+  /** 概览专题卡书名预览：专题 id → 首页书名（、连接），加载失败留空由模板回退。 */
+  const shelfPreviews = ref<Record<number, string>>({})
   const total = ref(0)
   const page = ref(1)
   const pageSize = ref(DEFAULT_PAGE_SIZE)
@@ -224,6 +226,8 @@ export function useBooks() {
         download_count: data?.download_count ?? 0,
         deleted_count: data?.deleted_count ?? 0,
       }
+      // facets 是预览目标的来源：若概览加载先于 facets 完成，在此补拉一次避免漏填
+      if (isOverview.value) void loadOverviewShelfPreviews()
     } catch {
       // 统计刷新失败不阻断当前页面
     }
@@ -242,6 +246,28 @@ export function useBooks() {
     } catch {
       readingHighlights.value = []
     }
+  }
+
+  /** 概览专题卡的书名预览：按概览展示的专题（level<=1）各取首页书名，走既有列表接口的 shelfId（含子专题）口径，与卡片计数同源；失败静默留空，不阻断概览。 */
+  async function loadOverviewShelfPreviews(): Promise<void> {
+    const targets = shelfTree.value.filter((s) => s.level <= 1)
+    if (!targets.length) {
+      shelfPreviews.value = {}
+      return
+    }
+    const entries = await Promise.all(
+      targets.map(async (s) => {
+        try {
+          const res = await fetchBooks({ shelfId: s.id, page: 1, pageSize: 4 })
+          return [s.id, res.items.map((b) => b.title).join('、')] as const
+        } catch {
+          return [s.id, ''] as const
+        }
+      }),
+    )
+    const next: Record<number, string> = {}
+    for (const [id, titles] of entries) next[id] = titles
+    shelfPreviews.value = next
   }
 
   async function openDrawer(id: number): Promise<void> {
@@ -283,7 +309,7 @@ export function useBooks() {
 
     if (isOverview.value) {
       selectedIds.value = []
-      await loadOverviewHighlights()
+      await Promise.all([loadOverviewHighlights(), loadOverviewShelfPreviews()])
       return
     }
 
@@ -416,6 +442,7 @@ export function useBooks() {
     filters,
     items,
     readingHighlights,
+    shelfPreviews,
     total,
     page,
     pageSize,

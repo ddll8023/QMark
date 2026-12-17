@@ -3,6 +3,7 @@
 import { computed, ref, watch } from 'vue'
 import { useFileDrop } from '../composables/useFileDrop'
 import QmButton from './QmButton.vue'
+import QmRadioGroup from './QmRadioGroup.vue'
 
 type SplitMode = 'auto' | 'markdown' | 'zh_chapter' | 'single'
 
@@ -68,6 +69,7 @@ const SPLIT_OPTIONS: { value: SplitMode; label: string; hint: string }[] = [
   { value: 'zh_chapter', label: '按章节', hint: '按中文章节（第X章/回/节/卷）切分' },
   { value: 'single', label: '不切分', hint: '不切分，整份文本作为单章导入' },
 ]
+const SPLIT_RADIO_OPTIONS = SPLIT_OPTIONS.map(({ value, label }) => ({ value, label }))
 /** 当前拆章规则的完整说明：四项枚举平铺后，长解释放到下方一行，避免按钮标签过长。 */
 const splitHint = computed(() => SPLIT_OPTIONS.find((item) => item.value === splitMode.value)?.hint ?? '')
 
@@ -240,18 +242,12 @@ function submit(): void {
               <input type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" hidden @change="onFileSelected" />
             </label>
             <div class="qm-import-mode-select">
-              <div class="qm-seg" role="radiogroup" aria-label="拆章规则">
-                <button
-                  v-for="opt in SPLIT_OPTIONS"
-                  :key="opt.value"
-                  type="button"
-                  role="radio"
-                  class="qm-seg-item"
-                  :class="{ active: splitMode === opt.value }"
-                  :aria-checked="splitMode === opt.value"
-                  @click="splitMode = opt.value"
-                >{{ opt.label }}</button>
-              </div>
+              <QmRadioGroup
+                v-model="splitMode"
+                :options="SPLIT_RADIO_OPTIONS"
+                label="拆章规则"
+                orientation="horizontal"
+              />
               <p class="qm-field-hint qm-import-mode-hint">{{ splitHint }}</p>
             </div>
           </div>

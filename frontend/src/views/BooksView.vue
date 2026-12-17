@@ -1,6 +1,6 @@
 <!-- 书库主视图：侧栏提供书籍/作品/作者三目录分段切换与专题树；书籍含概览与表格/网格，作品与作者使用精简表格与右侧详情抽屉。 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import BookDialog from '../components/BookDialog.vue'
 import BookEditionDialog from '../components/BookEditionDialog.vue'
 import BookReaderView from '../components/BookReaderView.vue'
@@ -12,6 +12,7 @@ import QmButton from '../components/QmButton.vue'
 import QmFilterPopover from '../components/QmFilterPopover.vue'
 import QmPagination from '../components/QmPagination.vue'
 import QmSelect from '../components/QmSelect.vue'
+import QmSegmented from '../components/QmSegmented.vue'
 import QmTooltip from '../components/QmTooltip.vue'
 import {
   batchBooks,
@@ -56,6 +57,7 @@ const {
   filters,
   items,
   readingHighlights,
+  shelfPreviews,
   total,
   page,
   pageSize,
@@ -177,6 +179,22 @@ const STATUS_SEG_OPTIONS: { value: ReadingStatus; label: string }[] = [
   { value: 'on_hold', label: '搁置' },
 ]
 
+const CATALOG_SEG_OPTIONS: { value: Catalog; label: string; id: string; controls: string }[] = [
+  { value: 'books', label: '书籍', id: 'qm-books-tab-books', controls: 'qm-books-main-panel' },
+  { value: 'works', label: '作品', id: 'qm-books-tab-works', controls: 'qm-books-main-panel' },
+  { value: 'authors', label: '作者', id: 'qm-books-tab-authors', controls: 'qm-books-main-panel' },
+]
+const BOOK_VIEW_SEG_OPTIONS: { value: 'table' | 'grid'; label: string; id: string; controls: string }[] = [
+  { value: 'table', label: '表格盘点', id: 'qm-books-view-table', controls: 'qm-books-list-panel' },
+  { value: 'grid', label: '书架网格', id: 'qm-books-view-grid', controls: 'qm-books-list-panel' },
+]
+const BOOK_SORT_SEG_OPTIONS: { value: BookSortBy; label: string }[] = [
+  { value: 'updated_at', label: '最近' },
+  { value: 'title_sort', label: '书名' },
+  { value: 'author_sort', label: '署名' },
+  { value: 'rating', label: '评分' },
+]
+
 const shelfBatchOptions = computed<{ value: number | null; label: string }[]>(() => [
   { value: null, label: '归入专题…' },
   ...shelfTree.value.map((s) => ({
@@ -196,6 +214,27 @@ const tagFilterOptions = computed<{ value: number | null; label: string }[]>(() 
 ])
 
 const topOverviewShelves = computed(() => shelfTree.value.filter((s) => s.level <= 1))
+
+/** 专题卡预览行文案：接口书名优先，其次专题描述，再按计数兜底；计数为零才显示「暂无收录书目」，避免把未加载误报为空。 */
+function shelfPreviewText(sh: BookShelf): string {
+  return (
+    shelfPreviews.value[sh.id] ||
+    sh.description ||
+    (sh.book_count > 0 ? `${sh.book_count} 本已收录书目` : '暂无收录书目')
+  )
+}
+
+function shelfPreviewEmpty(sh: BookShelf): boolean {
+  return !shelfPreviews.value[sh.id] && !sh.description && sh.book_count === 0
+}
+
+/** Hero「专题书架」格无对应筛选视图：滚动定位到下方专题区（尊重 reduced-motion）。 */
+function scrollToOverviewShelves(): void {
+  const el = document.getElementById('qm-overview-shelves')
+  if (!el) return
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+}
 const allCurrentChecked = computed(
   () => items.value.length > 0 && items.value.every((b) => selectedIds.value.includes(b.id)),
 )
@@ -204,10 +243,12 @@ onMounted(() => {
   if (catalog.value === 'books' && entry.value && !readingBookId.value) void books.openDrawer(entry.value)
   void books.loadFacets()
   void books.loadList()
+  window.addEventListener('resize', onDrawerResize)
 })
 
 onBeforeUnmount(() => {
   if (keywordTimer !== null) window.clearTimeout(keywordTimer)
+  window.removeEventListener('resize', onDrawerResize)
   books.dispose()
 })
 
@@ -246,6 +287,51 @@ function toggleReadingStatusFilter(value: ReadingStatus): void {
 function formatWords(value: number): string {
   return value >= 10000 ? `${(value / 10000).toFixed(1)} 万` : String(value)
 }
+
+/** 紧凑字数：去掉「万」前空格，供章节头与底栏摘要（253.5万 字） */
+function formatWordCount(value: number): string {
+  return formatWords(value).replace(/\s/g, '')
+}
+
+/* —— 详情抽屉顶栏标题联动与简介折叠 —— */
+const drawerBodyRef = ref<HTMLElement | null>(null)
+const drawerHeadRef = ref<HTMLElement | null>(null)
+const drawerHeroRef = ref<HTMLElement | null>(null)
+const headScrolled = ref(false)
+const descRef = ref<HTMLElement | null>(null)
+const descExpanded = ref(false)
+const descOverflow = ref(false)
+
+/** Hero 滚出顶栏下沿后顶栏标题切为书名；用矩形判定避免固定像素阈值在窄屏书名换行时失准 */
+function onDrawerScroll(): void {
+  const hero = drawerHeroRef.value
+  const head = drawerHeadRef.value
+  if (!hero || !head) return
+  headScrolled.value = hero.getBoundingClientRect().bottom <= head.getBoundingClientRect().bottom
+}
+
+/** 简介是否溢出 4 行：钳制态下 scrollHeight 为全文高、clientHeight 为钳制高 */
+async function measureDesc(): Promise<void> {
+  await nextTick()
+  const el = descRef.value
+  descOverflow.value = !!el && el.scrollHeight > el.clientHeight + 1
+}
+
+function onDrawerResize(): void {
+  if (!descExpanded.value) void measureDesc()
+}
+
+/** 换书或新开抽屉：标题回到「书籍详情」、简介回到折叠态并重测溢出，滚动位置归零 */
+watch(
+  () => current.value?.id,
+  () => {
+    headScrolled.value = false
+    descExpanded.value = false
+    descOverflow.value = false
+    if (drawerBodyRef.value) drawerBodyRef.value.scrollTop = 0
+    void measureDesc()
+  },
+)
 
 function setSort(col: BookSortBy): void {
   filters.sortBy = col
@@ -649,33 +735,21 @@ function isHttpUrl(url: string): boolean {
     ></div>
     <aside class="qm-books-sidebar" :class="{ collapsed: !sidebarOpen }" aria-label="馆藏专题与分面">
       <div class="qm-side-seg-wrap">
-        <div class="qm-seg qm-side-seg" role="tablist" aria-label="书库目录">
-          <button
-            type="button"
-            class="qm-seg-item"
-            :class="{ active: catalog === 'books' }"
-            :aria-selected="catalog === 'books'"
-            @click="chooseCatalog('books')"
-          >书籍</button>
-          <button
-            type="button"
-            class="qm-seg-item"
-            :class="{ active: catalog === 'works' }"
-            :aria-selected="catalog === 'works'"
-            @click="chooseCatalog('works')"
-          >作品</button>
-          <button
-            type="button"
-            class="qm-seg-item"
-            :class="{ active: catalog === 'authors' }"
-            :aria-selected="catalog === 'authors'"
-            @click="chooseCatalog('authors')"
-          >作者</button>
-        </div>
+        <QmSegmented
+          :model-value="catalog"
+          :options="CATALOG_SEG_OPTIONS"
+          mode="tabs"
+          label="书库目录"
+          id="qm-books-catalog-tabs"
+          class="qm-side-seg"
+          :density="isNarrow ? 'touch' : 'regular'"
+          full-width
+          @update:model-value="chooseCatalog"
+        />
       </div>
 
       <div v-if="catalog === 'books'" class="qm-side-block">
-        <div class="qm-side-head">馆藏视图</div>
+        <div class="qm-side-head qm-side-head-first">馆藏视图</div>
         <ul class="qm-side-list">
           <li
             class="qm-side-item"
@@ -686,6 +760,7 @@ function isHttpUrl(url: string): boolean {
             @click="chooseScope('overview')"
             @keydown="onSideItemKey($event, () => chooseScope('overview'))"
           >
+            <span class="qm-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></svg></span>
             <span class="qm-side-name">馆藏概览</span>
           </li>
           <li
@@ -697,8 +772,9 @@ function isHttpUrl(url: string): boolean {
             @click="chooseScope('reading')"
             @keydown="onSideItemKey($event, () => chooseScope('reading'))"
           >
+            <span class="qm-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" /><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /></svg></span>
             <span class="qm-side-name">最近在读</span>
-            <span class="qm-side-tail"><span class="qm-side-count">{{ facets.reading_count }}</span></span>
+            <span class="qm-side-tail"><span class="qm-side-count" :class="{ 'qm-side-count-zero': facets.reading_count === 0 }">{{ facets.reading_count }}</span></span>
           </li>
           <li
             class="qm-side-item"
@@ -709,8 +785,9 @@ function isHttpUrl(url: string): boolean {
             @click="chooseScope('unfiled')"
             @keydown="onSideItemKey($event, () => chooseScope('unfiled'))"
           >
+            <span class="qm-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12" /><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /></svg></span>
             <span class="qm-side-name">未归入专题</span>
-            <span class="qm-side-tail"><span class="qm-side-count">{{ facets.unfiled_count }}</span></span>
+            <span class="qm-side-tail"><span class="qm-side-count" :class="{ 'qm-side-count-zero': facets.unfiled_count === 0 }">{{ facets.unfiled_count }}</span></span>
           </li>
           <li
             class="qm-side-item"
@@ -721,8 +798,9 @@ function isHttpUrl(url: string): boolean {
             @click="chooseScope('download')"
             @keydown="onSideItemKey($event, () => chooseScope('download'))"
           >
+            <span class="qm-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" /></svg></span>
             <span class="qm-side-name">含下载地址</span>
-            <span class="qm-side-tail"><span class="qm-side-count">{{ facets.download_count }}</span></span>
+            <span class="qm-side-tail"><span class="qm-side-count" :class="{ 'qm-side-count-zero': facets.download_count === 0 }">{{ facets.download_count }}</span></span>
           </li>
           <li
             class="qm-side-item"
@@ -733,9 +811,11 @@ function isHttpUrl(url: string): boolean {
             @click="chooseScope('all')"
             @keydown="onSideItemKey($event, () => chooseScope('all'))"
           >
+            <span class="qm-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg></span>
             <span class="qm-side-name">全部馆藏书目</span>
-            <span class="qm-side-tail"><span class="qm-side-count">{{ facets.total_books }}</span></span>
+            <span class="qm-side-tail"><span class="qm-side-count" :class="{ 'qm-side-count-zero': facets.total_books === 0 }">{{ facets.total_books }}</span></span>
           </li>
+          <li class="qm-side-sep" aria-hidden="true"></li>
           <li
             class="qm-side-item"
             role="button"
@@ -745,8 +825,9 @@ function isHttpUrl(url: string): boolean {
             @click="chooseScope('trash')"
             @keydown="onSideItemKey($event, () => chooseScope('trash'))"
           >
+            <span class="qm-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg></span>
             <span class="qm-side-name">回收站</span>
-            <span class="qm-side-tail"><span class="qm-side-count">{{ facets.deleted_count }}</span></span>
+            <span class="qm-side-tail"><span class="qm-side-count" :class="{ 'qm-side-count-zero': facets.deleted_count === 0 }">{{ facets.deleted_count }}</span></span>
           </li>
         </ul>
       </div>
@@ -772,6 +853,7 @@ function isHttpUrl(url: string): boolean {
             @click="selectShelf(null)"
             @keydown="onSideItemKey($event, () => selectShelf(null))"
           >
+            <span class="qm-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg></span>
             <span class="qm-side-name">全部专题</span>
           </li>
           <li
@@ -786,9 +868,10 @@ function isHttpUrl(url: string): boolean {
             @click="selectShelf(sh.id)"
             @keydown="onSideItemKey($event, () => selectShelf(sh.id))"
           >
+            <span class="qm-side-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg></span>
             <span class="qm-side-name">{{ sh.name }}</span>
             <span class="qm-side-tail">
-              <span class="qm-side-count">
+              <span class="qm-side-count" :class="{ 'qm-side-count-zero': (catalog === 'works' ? (sh.work_count ?? 0) : sh.book_count) === 0 }">
                 {{ catalog === 'works' ? `${sh.work_count ?? 0} 篇` : `${sh.book_count} 本` }}
               </span>
               <QmTooltip class="qm-side-edit-tip" text="编辑专题">
@@ -805,7 +888,12 @@ function isHttpUrl(url: string): boolean {
       </div>
     </aside>
 
-    <section class="qm-books-main">
+    <section
+      id="qm-books-main-panel"
+      class="qm-books-main"
+      role="tabpanel"
+      :aria-labelledby="catalog === 'books' ? 'qm-books-tab-books' : catalog === 'works' ? 'qm-books-tab-works' : 'qm-books-tab-authors'"
+    >
       <header class="qm-books-toolbar">
         <div class="qm-books-tb-left">
           <QmTooltip :text="sidebarOpen ? '收起馆藏栏' : '展开馆藏栏'">
@@ -829,20 +917,29 @@ function isHttpUrl(url: string): boolean {
         </div>
 
         <div class="qm-books-tb-right">
-          <div v-if="catalog === 'books' && !isOverview" class="qm-seg" role="tablist" aria-label="视图模式">
-            <button
-              type="button"
-              class="qm-seg-item"
-              :class="{ active: viewMode === 'table' }"
-              @click="viewMode = 'table'"
-            ><span class="qm-view-wide">表格盘点</span><span class="qm-view-narrow">表格</span></button>
-            <button
-              type="button"
-              class="qm-seg-item"
-              :class="{ active: viewMode === 'grid' }"
-              @click="viewMode = 'grid'"
-            ><span class="qm-view-wide">书架网格</span><span class="qm-view-narrow">网格</span></button>
+          <div v-if="catalog === 'books'" class="qm-books-searchbox">
+            <svg class="qm-books-search-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
+            <input v-model="keywordInput" type="text" class="qm-input qm-books-search" placeholder="搜索书名、作者、丛书、ISBN" aria-label="搜索书库" />
+            <button v-if="keywordInput" type="button" class="qm-books-search-clear" aria-label="清除搜索" @click="keywordInput = ''">
+              <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+            </button>
           </div>
+          <QmSegmented
+            v-if="catalog === 'books' && !isOverview"
+            :model-value="viewMode"
+            :options="BOOK_VIEW_SEG_OPTIONS"
+            mode="tabs"
+            label="视图模式"
+            id="qm-books-view-tabs"
+            density="compact"
+            fit="content"
+            @update:model-value="viewMode = $event"
+          >
+            <template #option="{ option }">
+              <template v-if="option.value === 'table'"><span class="qm-view-wide">表格盘点</span><span class="qm-view-narrow">表格</span></template>
+              <template v-else><span class="qm-view-wide">书架网格</span><span class="qm-view-narrow">网格</span></template>
+            </template>
+          </QmSegmented>
           <QmButton v-if="catalog === 'books'" variant="primary" size="sm" @click="openCreateBookDialog">＋ 录入新书</QmButton>
           <template v-else-if="catalog === 'works'">
             <QmButton size="sm" @click="workListRef?.openTrash()">回收站</QmButton>
@@ -877,27 +974,17 @@ function isHttpUrl(url: string): boolean {
       <template v-else>
 
       <div v-if="catalog === 'books' && !isOverview" class="qm-books-filterbar">
-        <input
-          v-model="keywordInput"
-          type="search"
-          class="qm-input qm-books-search"
-          placeholder="搜索书名、作者、丛书、ISBN…"
-          aria-label="搜索书库"
-        />
         <QmFilterPopover label="筛选" :active-count="bookActiveFilterCount">
           <div class="qm-book-pop">
             <div class="qm-book-pop-field">
               <label>阅读状态</label>
-              <div class="qm-seg" role="group" aria-label="阅读状态">
-                <button
-                  v-for="opt in STATUS_SEG_OPTIONS"
-                  :key="opt.value"
-                  type="button"
-                  class="qm-seg-item"
-                  :class="{ active: filters.readingStatus === opt.value }"
-                  @click="toggleReadingStatusFilter(opt.value)"
-                >{{ opt.label }}</button>
-              </div>
+              <QmSegmented
+                :model-value="filters.readingStatus"
+                :options="STATUS_SEG_OPTIONS"
+                mode="radio"
+                label="阅读状态"
+                @update:model-value="toggleReadingStatusFilter"
+              />
             </div>
             <div v-if="facets.authors.length" class="qm-book-pop-field">
               <label>作者</label>
@@ -924,12 +1011,16 @@ function isHttpUrl(url: string): boolean {
             </div>
           </div>
         </QmFilterPopover>
-        <div class="qm-seg qm-sort-seg" role="group" aria-label="排序">
-          <button type="button" class="qm-seg-item" :class="{ active: filters.sortBy === 'updated_at' }" @click="setSort('updated_at')">最近</button>
-          <button type="button" class="qm-seg-item" :class="{ active: filters.sortBy === 'title_sort' }" @click="setSort('title_sort')">书名</button>
-          <button type="button" class="qm-seg-item" :class="{ active: filters.sortBy === 'author_sort' }" @click="setSort('author_sort')">署名</button>
-          <button type="button" class="qm-seg-item" :class="{ active: filters.sortBy === 'rating' }" @click="setSort('rating')">评分</button>
-        </div>
+        <QmSegmented
+          :model-value="filters.sortBy"
+          :options="BOOK_SORT_SEG_OPTIONS"
+          mode="radio"
+          label="排序"
+          class="qm-sort-seg"
+          density="compact"
+          fit="content"
+          @update:model-value="setSort"
+        />
         <span class="qm-books-count">{{ total }} 本</span>
       </div>
 
@@ -957,7 +1048,12 @@ function isHttpUrl(url: string): boolean {
         </div>
       </div>
 
-      <div class="qm-books-scroll">
+      <div
+        class="qm-books-scroll"
+        :id="catalog === 'books' && !isOverview ? 'qm-books-list-panel' : undefined"
+        :role="catalog === 'books' && !isOverview ? 'tabpanel' : undefined"
+        :aria-labelledby="catalog === 'books' && !isOverview ? viewMode === 'table' ? 'qm-books-view-table' : 'qm-books-view-grid' : undefined"
+      >
         <!-- 态 A：馆藏概览 -->
         <div v-if="isOverview" class="qm-overview">
           <section class="qm-overview-hero">
@@ -965,23 +1061,23 @@ function isHttpUrl(url: string): boolean {
               <h1 class="qm-overview-title">个人书库</h1>
               <p class="qm-overview-sub">按专题浏览书籍与作品，或从作者查找著作。</p>
             </div>
-            <div class="qm-overview-stats">
-              <div class="qm-stat-box">
-                <div class="qm-stat-num">{{ facets.total_books }}</div>
-                <div class="qm-stat-label">馆藏总目</div>
-              </div>
-              <div class="qm-stat-box">
-                <div class="qm-stat-num">{{ facets.shelves.length }}</div>
-                <div class="qm-stat-label">专题书架</div>
-              </div>
-              <div class="qm-stat-box">
-                <div class="qm-stat-num">{{ facets.unfiled_count }}</div>
-                <div class="qm-stat-label">待归档</div>
-              </div>
-              <div class="qm-stat-box">
-                <div class="qm-stat-num">{{ facets.download_count }}</div>
-                <div class="qm-stat-label">含下载</div>
-              </div>
+            <div class="qm-overview-stats" aria-label="馆藏统计">
+              <button type="button" class="qm-stat-box" @click="chooseScope('all')">
+                <span class="qm-stat-num" :class="{ 'is-zero': facets.total_books === 0 }">{{ facets.total_books }}</span>
+                <span class="qm-stat-label">馆藏总目</span>
+              </button>
+              <button type="button" class="qm-stat-box" @click="scrollToOverviewShelves">
+                <span class="qm-stat-num" :class="{ 'is-zero': facets.shelves.length === 0 }">{{ facets.shelves.length }}</span>
+                <span class="qm-stat-label">专题书架</span>
+              </button>
+              <button type="button" class="qm-stat-box" @click="chooseScope('unfiled')">
+                <span class="qm-stat-num" :class="{ 'is-zero': facets.unfiled_count === 0 }">{{ facets.unfiled_count }}</span>
+                <span class="qm-stat-label">待归档</span>
+              </button>
+              <button type="button" class="qm-stat-box" @click="chooseScope('download')">
+                <span class="qm-stat-num" :class="{ 'is-zero': facets.download_count === 0 }">{{ facets.download_count }}</span>
+                <span class="qm-stat-label">含下载</span>
+              </button>
             </div>
           </section>
 
@@ -1005,22 +1101,29 @@ function isHttpUrl(url: string): boolean {
               >
                 <div class="qm-cover-sm">
                   <img v-if="b.cover_url" :src="b.cover_url" :alt="b.title" loading="lazy" />
-                  <span v-else>{{ b.title.slice(0, 1) }}</span>
+                  <span v-else class="qm-cover-char" aria-hidden="true">{{ b.title.slice(0, 1) }}</span>
                 </div>
                 <div class="qm-reading-mini-body">
-                  <div class="qm-reading-mini-title">{{ b.title }}</div>
+                  <div class="qm-reading-mini-titlerow">
+                    <QmTooltip class="qm-reading-mini-title-tip" :text="b.title">
+                      <span class="qm-reading-mini-title">{{ b.title }}</span>
+                    </QmTooltip>
+                    <span class="qm-reading-cta" aria-hidden="true">阅读 →</span>
+                  </div>
                   <div class="qm-reading-mini-author">
                     {{ b.authors.map((a) => `${a.name}[${ROLE_LABELS[a.role]}]`).join('、') || '未署作者' }}
                   </div>
-                  <div v-if="b.tags.length" class="qm-reading-mini-tags">
+                  <div v-if="b.tags.length || b.has_download || b.chapter_count > 0" class="qm-reading-mini-tags">
                     <span v-for="tag in b.tags.slice(0, 3)" :key="tag.id" class="qm-badge"># {{ tag.name }}</span>
+                    <span v-if="b.chapter_count > 0" class="qm-badge">{{ b.chapter_count }} 章</span>
+                    <span v-if="b.has_download" class="qm-badge qm-badge-download">含下载</span>
                   </div>
                 </div>
               </article>
             </div>
           </section>
 
-          <section class="qm-overview-sec">
+          <section class="qm-overview-sec" id="qm-overview-shelves">
             <div class="qm-sec-head">
               <h2>专题书架</h2>
               <button type="button" class="qm-link-btn" @click="openCreateShelfDialog">＋ 新建专题</button>
@@ -1039,10 +1142,18 @@ function isHttpUrl(url: string): boolean {
                 @keydown="onSideItemKey($event, () => chooseScope(`shelf:${sh.id}`))"
               >
                 <div class="qm-shelf-card-top">
-                  <span class="qm-shelf-card-name">{{ sh.name }}</span>
-                  <span class="qm-badge">{{ sh.book_count }} 本 · {{ sh.work_count ?? 0 }} 篇</span>
+                  <span class="qm-shelf-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" /></svg></span>
+                  <QmTooltip class="qm-shelf-name-tip" :text="sh.name">
+                    <span class="qm-shelf-card-name">{{ sh.name }}</span>
+                  </QmTooltip>
+                  <span class="qm-badge qm-shelf-count">{{ sh.book_count }} 本 · {{ sh.work_count ?? 0 }} 篇</span>
                 </div>
-                <p class="qm-shelf-card-desc">{{ sh.description || '点击进入该专题书目盘点列表' }}</p>
+                <div class="qm-shelf-preview" :class="{ 'is-empty': shelfPreviewEmpty(sh) }">
+                  <QmTooltip class="qm-shelf-preview-tip" :text="shelfPreviewText(sh)">
+                    <span class="qm-shelf-preview-text">{{ shelfPreviewText(sh) }}</span>
+                  </QmTooltip>
+                  <svg class="qm-shelf-arrow" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+                </div>
               </article>
             </div>
           </section>
@@ -1195,18 +1306,21 @@ function isHttpUrl(url: string): boolean {
     <Teleport to="body">
       <div v-if="drawerOpen" class="qm-book-drawer-scrim" @mousedown.self="books.closeDrawer()">
         <aside class="qm-book-drawer" role="dialog" aria-modal="true" aria-label="书籍详情">
-          <header class="qm-drawer-head">
-            <strong class="qm-drawer-head-title">{{ current?.title || '书籍详情' }}</strong>
+          <header ref="drawerHeadRef" class="qm-drawer-head">
+            <QmTooltip class="qm-drawer-head-tooltip" :text="headScrolled && current ? current.title : ''" :disabled="!headScrolled || !current">
+              <strong class="qm-drawer-head-title" :class="{ 'is-scrolled': headScrolled && current }">{{ headScrolled && current ? current.title : '书籍详情' }}</strong>
+            </QmTooltip>
             <div class="qm-drawer-head-ops">
               <template v-if="current && !current.deleted_at">
                 <QmButton variant="secondary" size="sm" @click="openEditBookDialog">编辑</QmButton>
-                <QmButton variant="danger" size="sm" @click="handleSoftDelete">删除</QmButton>
+                <QmButton variant="danger" size="sm" class="qm-drawer-danger" @click="handleSoftDelete">删除</QmButton>
+                <span class="qm-head-sep" aria-hidden="true"></span>
               </template>
-              <QmButton variant="text" size="sm" @click="books.closeDrawer()">✕</QmButton>
+              <QmButton variant="text" size="sm" class="qm-drawer-close" aria-label="关闭" @click="books.closeDrawer()">✕</QmButton>
             </div>
           </header>
 
-          <div class="qm-drawer-body">
+          <div ref="drawerBodyRef" class="qm-drawer-body" @scroll.passive="onDrawerScroll">
             <div v-if="detailLoading && !current" class="qm-stage-empty">正在加载详情…</div>
             <div v-else-if="detailError" class="qm-stage-empty qm-stage-error">{{ detailError }}</div>
             <template v-else-if="current">
@@ -1218,10 +1332,10 @@ function isHttpUrl(url: string): boolean {
                 </div>
               </div>
 
-              <section class="qm-drawer-hero">
+              <section ref="drawerHeroRef" class="qm-drawer-hero">
                 <div class="qm-cover-lg">
                   <img v-if="current.cover_url" :src="current.cover_url" :alt="current.title" />
-                  <span v-else>{{ current.title.slice(0, 1) }}</span>
+                  <span v-else class="qm-cover-lg-char" aria-hidden="true">{{ current.title.slice(0, 1) }}</span>
                 </div>
                 <div class="qm-drawer-hero-info">
                   <h2 class="qm-drawer-title">{{ current.title }}</h2>
@@ -1230,18 +1344,18 @@ function isHttpUrl(url: string): boolean {
 
                   <div class="qm-drawer-kvs">
                     <span v-if="current.authors.length">
-                      署名：<QmButton v-for="a in current.authors" :key="a.id + a.role" variant="text"
+                      <span class="qm-meta-k">署名</span><QmButton v-for="a in current.authors" :key="a.id + a.role" variant="text" class="qm-author-link"
                         @click="books.navigate('authors', a.id)">{{ a.name }}（{{ ROLE_LABELS[a.role] }}）</QmButton>
                     </span>
                     <span v-if="current.series">
-                      丛书：{{ current.series }}<template v-if="current.series_index !== null"> #{{ current.series_index }}</template>
+                      <span class="qm-meta-k">丛书</span>{{ current.series }}<template v-if="current.series_index !== null"> #{{ current.series_index }}</template>
                     </span>
-                    <span v-if="current.language">语种：{{ current.language }}</span>
+                    <span v-if="current.language"><span class="qm-meta-k">语种</span>{{ current.language }}</span>
                   </div>
 
                   <div v-if="current.shelves.length || current.tags.length" class="qm-drawer-chips">
-                    <span v-for="sh in current.shelves" :key="`sh-${sh.id}`" class="qm-badge">
-                      专题：{{ sh.name }}
+                    <span v-for="sh in current.shelves" :key="`sh-${sh.id}`" class="qm-badge qm-chip-topic">
+                      专题 · {{ sh.name }}
                     </span>
                     <span v-for="tag in current.tags" :key="`t-${tag.id}`" class="qm-badge">
                       # {{ tag.name }}
@@ -1251,16 +1365,14 @@ function isHttpUrl(url: string): boolean {
               </section>
 
               <section v-if="!current.deleted_at" class="qm-drawer-quick">
-                <div class="qm-seg" role="group" aria-label="阅读状态">
-                  <button
-                    v-for="opt in STATUS_SEG_OPTIONS"
-                    :key="opt.value"
-                    type="button"
-                    class="qm-seg-item"
-                    :class="{ active: current.reading_status === opt.value }"
-                    @click="handleStatusChange(opt.value)"
-                  >{{ opt.label }}</button>
-                </div>
+                <QmSegmented
+                  :model-value="current.reading_status"
+                  :options="STATUS_SEG_OPTIONS"
+                  mode="radio"
+                  label="阅读状态"
+                  :density="isNarrow ? 'touch' : 'regular'"
+                  @update:model-value="handleStatusChange"
+                />
 
                 <div class="qm-rating-stars" role="group" aria-label="个人评分">
                   <QmTooltip
@@ -1281,29 +1393,51 @@ function isHttpUrl(url: string): boolean {
 
               <section v-if="current.description" class="qm-drawer-sec">
                 <h3>简介</h3>
-                <p class="qm-drawer-desc">{{ current.description }}</p>
+                <div class="qm-synopsis-card">
+                  <p ref="descRef" class="qm-drawer-desc" :class="{ 'is-clamped': !descExpanded }">{{ current.description }}</p>
+                  <button v-if="descOverflow" type="button" class="qm-synopsis-toggle" :aria-expanded="descExpanded" @click="descExpanded = !descExpanded">
+                    <span>{{ descExpanded ? '收起简介' : '展开全部' }}</span>
+                    <svg class="qm-synopsis-chev" :class="{ 'is-up': descExpanded }" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                  </button>
+                </div>
               </section>
 
               <section class="qm-drawer-sec">
                 <div class="qm-drawer-sec-head">
-                  <h3>书籍正文（{{ current.chapter_count }} 章 · {{ current.total_words }} 字）</h3>
+                  <h3>书籍正文 <span class="qm-sec-sub">{{ current.chapter_count }} 章 · {{ formatWordCount(current.total_words) }} 字</span></h3>
                   <QmButton
                     v-if="!current.deleted_at"
-                    variant="primary"
+                    variant="secondary"
                     size="sm"
+                    class="qm-chapters-all-btn"
                     @click="books.openReader(current.id)"
                   >
-                    {{ current.chapter_count ? '进入阅读' : '录入 / 导入正文' }}
+                    {{ current.chapter_count ? '查看全部章节' : '录入 / 导入正文' }}
                   </QmButton>
                 </div>
-                <div v-if="current.chapters.length" class="qm-drawer-ch-list">
-                  <div v-for="(ch, idx) in current.chapters.slice(0, 8)" :key="ch.id" class="qm-drawer-ch-item">
-                    <span>{{ idx + 1 }}. {{ ch.title }}</span>
-                    <span class="qm-muted">{{ ch.word_count }} 字</span>
-                  </div>
-                  <div v-if="current.chapters.length > 8" class="qm-muted">
-                    …共 {{ current.chapters.length }} 章，点击「进入阅读」查看全部章节
-                  </div>
+                <div v-if="current.chapters.length" class="qm-chapters-card">
+                  <button
+                    v-for="(ch, idx) in current.chapters.slice(0, 8)"
+                    :key="ch.id"
+                    type="button"
+                    class="qm-ch-row"
+                    :disabled="!!ch.deleted_at"
+                    @click="books.openReader(current.id)"
+                  >
+                    <span class="qm-ch-idx">{{ idx + 1 }}</span>
+                    <QmTooltip class="qm-ch-name-tooltip" :text="ch.title">
+                      <span class="qm-ch-name">{{ ch.title }}</span>
+                    </QmTooltip>
+                    <span class="qm-ch-words">{{ ch.word_count }} 字</span>
+                  </button>
+                  <button
+                    v-if="current.chapters.length > 8"
+                    type="button"
+                    class="qm-ch-more"
+                    @click="books.openReader(current.id)"
+                  >
+                    共 {{ current.chapters.length }} 章，点击进入阅读器查看全部 →
+                  </button>
                 </div>
                 <p v-else class="qm-muted">尚未录入书籍正文，可进入阅读器手动分章录入或导入 .txt / .md 自动拆章。</p>
               </section>
@@ -1320,12 +1454,12 @@ function isHttpUrl(url: string): boolean {
                   <li v-for="ed in current.editions" :key="ed.id" class="qm-edition-card">
                     <div class="qm-edition-head">
                       <div class="qm-edition-title">
-                        <span v-if="ed.format" class="qm-badge">{{ FORMAT_LABELS[ed.format] || ed.format }}</span>
+                        <span v-if="ed.format" class="qm-format-badge">{{ FORMAT_LABELS[ed.format] || ed.format }}</span>
                         <strong>{{ ed.edition_statement || '默认版本' }}</strong>
                       </div>
                       <div v-if="!current.deleted_at" class="qm-edition-ops">
-                        <QmButton variant="text" size="sm" @click="openEditEdition(ed)">编辑</QmButton>
-                        <QmButton variant="danger" size="sm" @click="handleDeleteEdition(ed)">删除</QmButton>
+                        <QmButton variant="text" size="sm" class="qm-edition-op" @click="openEditEdition(ed)">编辑</QmButton>
+                        <QmButton variant="danger" size="sm" class="qm-edition-op qm-drawer-danger" @click="handleDeleteEdition(ed)">删除</QmButton>
                       </div>
                     </div>
                     <div class="qm-edition-meta">
@@ -1336,9 +1470,11 @@ function isHttpUrl(url: string): boolean {
                       <span v-else-if="ed.isbn10">ISBN-10: {{ ed.isbn10 }}</span>
                     </div>
                     <div v-if="ed.download_url" class="qm-edition-dl">
-                      <code class="qm-edition-url">{{ ed.download_url }}</code>
+                      <QmTooltip class="qm-edition-url-tooltip" :text="ed.download_url">
+                        <code class="qm-edition-url">{{ ed.download_url }}</code>
+                      </QmTooltip>
                       <div class="qm-edition-dl-ops">
-                        <QmButton variant="secondary" size="sm" @click="copyDownloadUrl(ed.download_url)">
+                        <QmButton variant="secondary" size="sm" class="qm-url-btn" @click="copyDownloadUrl(ed.download_url)">
                           复制
                         </QmButton>
                         <a
@@ -1346,16 +1482,24 @@ function isHttpUrl(url: string): boolean {
                           :href="ed.download_url"
                           target="_blank"
                           rel="noopener noreferrer"
-                          class="qm-edition-open"
-                        >打开</a>
+                          class="qm-edition-open qm-url-btn"
+                        >打开 ↗</a>
                       </div>
                     </div>
-                    <p v-if="ed.download_note" class="qm-edition-note">说明：{{ ed.download_note }}</p>
+                    <p v-if="ed.download_note" class="qm-edition-note"><span>说明</span><code class="qm-note-code">{{ ed.download_note }}</code></p>
                   </li>
                 </ul>
               </section>
             </template>
           </div>
+
+          <footer v-if="current && !current.deleted_at" class="qm-drawer-foot">
+            <span class="qm-foot-meta">{{ current.chapter_count ? `${current.chapter_count} 章 · ${formatWordCount(current.total_words)} 字` : '尚未录入正文' }}</span>
+            <QmButton variant="primary" size="sm" class="qm-foot-action" @click="books.openReader(current.id)">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" /><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" /></svg>
+              <span>{{ current.chapter_count ? '进入阅读' : '录入 / 导入正文' }}</span>
+            </QmButton>
+          </footer>
         </aside>
       </div>
     </Teleport>
@@ -1418,7 +1562,7 @@ function isHttpUrl(url: string): boolean {
   padding: 12px 10px 24px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
 .qm-books-sidebar.collapsed {
@@ -1432,11 +1576,16 @@ function isHttpUrl(url: string): boolean {
 }
 
 .qm-side-head {
-  padding: 0 8px 2px;
+  padding: 12px 8px 5px;
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 650;
+  letter-spacing: 0.05em;
   color: var(--text-3);
+}
+
+/* 首个分组标题紧跟分段控件，分组容器 gap 已承担上方间距，顶部只留小距（与下方分组的不对称留白成对） */
+.qm-side-head-first {
+  padding-top: 4px;
 }
 
 .qm-side-head-row {
@@ -1484,10 +1633,6 @@ function isHttpUrl(url: string): boolean {
   width: 100%;
 }
 
-.qm-side-seg .qm-seg-item {
-  flex: 1;
-}
-
 .qm-side-item {
   position: relative;
   display: flex;
@@ -1515,7 +1660,30 @@ function isHttpUrl(url: string): boolean {
   font-weight: 600;
 }
 
+.qm-side-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-3);
+  transition: color var(--dur) var(--ease);
+}
+
+.qm-side-item:hover .qm-side-icon {
+  color: var(--text-2);
+}
+
+.qm-side-item.active .qm-side-icon {
+  color: var(--accent);
+}
+
+/* 回收站与常规馆藏视图之间的发丝线分区 */
+.qm-side-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 6px 8px;
+}
+
 .qm-side-name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1534,6 +1702,11 @@ function isHttpUrl(url: string): boolean {
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
   transition: opacity var(--dur) var(--ease);
+}
+
+/* 零计数弱化：不抢视觉焦点，选中态仍靠底色与字重表达 */
+.qm-side-count-zero {
+  opacity: 0.5;
 }
 
 .qm-side-item.has-tail-action:hover .qm-side-count {
@@ -1624,8 +1797,45 @@ function isHttpUrl(url: string): boolean {
   flex-wrap: wrap;
 }
 
+.qm-books-searchbox {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.qm-books-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
 .qm-books-search {
-  width: 260px;
+  width: 210px;
+  height: 28px;
+  padding: 0 26px 0 30px;
+  font-size: 12.5px;
+}
+
+.qm-books-search-clear {
+  position: absolute;
+  right: 6px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.qm-books-search-clear:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .qm-batch-bar {
@@ -1661,26 +1871,32 @@ function isHttpUrl(url: string): boolean {
 
 .qm-overview {
   width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 0 16px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
 }
 
 .qm-overview-hero {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  padding: 18px 22px;
+  border-radius: 14px;
+  box-shadow: var(--paper-shadow);
+  padding: 22px 26px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 24px;
   flex-wrap: wrap;
 }
 
 .qm-overview-title {
   margin: 0 0 4px;
-  font-size: 18px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
 }
 
 .qm-overview-sub {
@@ -1691,28 +1907,60 @@ function isHttpUrl(url: string): boolean {
 
 .qm-overview-stats {
   display: flex;
-  gap: 20px;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-2);
 }
 
 .qm-stat-box {
-  text-align: right;
+  min-width: 84px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.qm-stat-box:hover {
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
 
 .qm-stat-num {
   font-size: 20px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.qm-stat-num.is-zero {
+  color: var(--text-3);
+  font-weight: 600;
 }
 
 .qm-stat-label {
   font-size: 11.5px;
-  color: var(--text-3);
+  color: var(--text-2);
+  white-space: nowrap;
 }
 
 .qm-overview-sec {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  scroll-margin-top: 16px;
 }
 
 .qm-sec-head {
@@ -1748,37 +1996,50 @@ function isHttpUrl(url: string): boolean {
 
 .qm-reading-strip {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 14px;
 }
 
 .qm-reading-mini {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  padding: 16px;
   display: flex;
-  gap: 12px;
+  gap: 15px;
   cursor: pointer;
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
+/* 研读卡悬停只轻抬与加深投影，不再用强调色描边抢边框（投影字面量沿用网格卡悬停的审查豁免口径） */
 .qm-reading-mini:hover {
-  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
 }
 
 .qm-cover-sm {
-  width: 44px;
-  height: 60px;
-  border-radius: 4px;
-  background: var(--surface-2);
+  width: 50px;
+  height: 68px;
+  flex: none;
+  border-radius: 5px 7px 7px 5px;
+  background: linear-gradient(155deg, var(--surface-2), var(--chip));
   border: 1px solid var(--line);
+  /* 左侧书脊压痕：--line-strong 浅色为深色线、深色为浅色线，两主题都可见 */
+  box-shadow: inset 4px 0 0 var(--line-strong), 0 2px 6px rgba(0, 0, 0, 0.05);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  flex-shrink: 0;
-  font-weight: 700;
-  color: var(--text-2);
+}
+
+.qm-cover-char {
+  font-family: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+  opacity: 0.85;
+  padding-left: 3px;
 }
 
 .qm-cover-sm img,
@@ -1794,15 +2055,60 @@ function isHttpUrl(url: string): boolean {
   flex: 1;
 }
 
+.qm-reading-mini-title-tip,
+.qm-shelf-name-tip,
+.qm-shelf-preview-tip,
+.qm-ch-name-tooltip {
+  flex: 1;
+  min-width: 0;
+}
+
+.qm-drawer-head-tooltip {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.qm-edition-url-tooltip {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.qm-reading-mini-titlerow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .qm-reading-mini-title {
-  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.35;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.qm-reading-cta {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.qm-reading-mini:hover .qm-reading-cta,
+.qm-reading-mini:focus-visible .qm-reading-cta {
+  opacity: 1;
+}
+
 .qm-reading-mini-author {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--text-2);
   margin-top: 2px;
   overflow: hidden;
@@ -1817,44 +2123,121 @@ function isHttpUrl(url: string): boolean {
   flex-wrap: wrap;
 }
 
+/* 研读卡标签紧凑档：高度与圆角对齐状态徽标；「含下载」走强调软底区分普通标签 */
+.qm-reading-mini-tags .qm-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-reading-mini-tags .qm-badge-download {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 550;
+}
+
 .qm-shelf-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
 }
 
 .qm-shelf-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+  padding: 16px 18px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
 .qm-shelf-card:hover {
-  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.1);
 }
 
 .qm-shelf-card-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+}
+
+.qm-shelf-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.qm-shelf-card:hover .qm-shelf-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .qm-shelf-card-name {
-  font-weight: 600;
-  font-size: 14px;
+  flex: 1;
+  min-width: 0;
+  font-weight: 650;
+  font-size: 14.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.qm-shelf-card-desc {
-  margin: 0;
+.qm-shelf-card-top .qm-shelf-count {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-shelf-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
   font-size: 12px;
   color: var(--text-2);
-  line-height: 1.45;
+  min-width: 0;
+}
+
+.qm-shelf-preview.is-empty {
+  color: var(--text-3);
+}
+
+.qm-shelf-preview-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qm-shelf-arrow {
+  flex: none;
+  color: var(--text-3);
+  transition: transform var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.qm-shelf-card:hover .qm-shelf-arrow {
+  transform: translateX(2px);
+  color: var(--accent);
 }
 
 .qm-table-wrap {
@@ -2051,7 +2434,58 @@ function isHttpUrl(url: string): boolean {
   color: var(--danger);
 }
 
-/* 右侧详情抽屉共用 tokens.css 的 .qm-book-drawer-scrim 与 .qm-book-drawer */
+/* 右侧详情抽屉共用 tokens.css 的 .qm-book-drawer-scrim 与 .qm-book-drawer；以下为抽屉内 scoped 细化（选择器带 .qm-book-drawer 前缀以稳压 tokens 的同名规则） */
+
+.qm-book-drawer .qm-drawer-head {
+  height: 54px;
+  padding: 0 16px 0 22px;
+  background: var(--bar-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid var(--line);
+}
+
+.qm-book-drawer .qm-drawer-head-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  transition: color var(--dur) var(--ease);
+}
+
+.qm-book-drawer .qm-drawer-head-title.is-scrolled {
+  color: var(--text);
+}
+
+.qm-head-sep {
+  width: 1px;
+  height: 16px;
+  flex: none;
+  background: var(--line);
+  margin: 0 2px;
+}
+
+/* 破坏性操作降噪：删除不再实心红，默认幽灵文字、悬停才显露柔红（抽屉顶栏与版本卡共用） */
+.qm-book-drawer .qm-btn.qm-drawer-danger {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-2);
+  box-shadow: none;
+}
+
+.qm-book-drawer .qm-btn.qm-drawer-danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: transparent;
+  color: var(--danger);
+}
+
+.qm-book-drawer .qm-btn.qm-drawer-close {
+  color: var(--text-2);
+}
+
+.qm-book-drawer .qm-btn.qm-drawer-close:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
 
 .qm-trash-banner {
   display: flex;
@@ -2071,23 +2505,32 @@ function isHttpUrl(url: string): boolean {
 
 .qm-drawer-hero {
   display: flex;
+  align-items: flex-start;
   gap: 14px;
 }
 
 .qm-cover-lg {
-  width: 78px;
-  height: 108px;
-  border-radius: 6px;
-  background: var(--surface-2);
+  width: 68px;
+  height: 92px;
+  flex: none;
+  border-radius: 5px 8px 8px 5px;
+  background: linear-gradient(155deg, var(--surface-2), var(--chip));
   border: 1px solid var(--line);
+  /* 左侧书脊压痕：--line-strong 浅色为深色线、深色为浅色线，两主题都可见（与概览研读卡同口径） */
+  box-shadow: inset 5px 0 0 var(--line-strong), 0 3px 10px rgba(0, 0, 0, 0.06);
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  flex-shrink: 0;
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--text-2);
+}
+
+.qm-cover-lg-char {
+  font-family: "Songti SC", "Noto Serif SC", "STSong", Georgia, serif;
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--text);
+  opacity: 0.86;
+  padding-left: 4px;
 }
 
 .qm-drawer-hero-info {
@@ -2101,6 +2544,9 @@ function isHttpUrl(url: string): boolean {
 .qm-drawer-title {
   margin: 0;
   font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
 }
 
 .qm-drawer-sub {
@@ -2117,10 +2563,37 @@ function isHttpUrl(url: string): boolean {
   color: var(--text-2);
 }
 
+.qm-meta-k {
+  color: var(--text-3);
+  margin-right: 2px;
+}
+
+/* 署名链接收紧：去掉独立按钮的档位高与内边距，回到行内文字链接（悬停软底由 .qm-btn.text 既有规则承担） */
+.qm-author-link {
+  min-height: 20px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-weight: 500;
+}
+
 .qm-drawer-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
+}
+
+.qm-drawer-chips .qm-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.qm-drawer-chips .qm-chip-topic {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .qm-drawer-quick {
@@ -2129,8 +2602,8 @@ function isHttpUrl(url: string): boolean {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  padding: 10px 12px;
-  border-radius: var(--radius);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--line);
   background: var(--surface-2);
 }
@@ -2141,15 +2614,32 @@ function isHttpUrl(url: string): boolean {
 }
 
 .qm-star-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
   border: 0;
+  border-radius: 6px;
   background: transparent;
   font-size: 17px;
   color: var(--text-3);
   cursor: pointer;
+  transition: transform var(--dur) var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 
+.qm-star-btn:hover {
+  transform: scale(1.12);
+  background: var(--surface);
+}
+
+/* 已评星用暖琥珀点亮（预览口径字面量，双主题各一档） */
 .qm-star-btn.active {
-  color: var(--accent);
+  color: #f59e0b;
+}
+
+:global(html[data-theme="dark"]) .qm-star-btn.active {
+  color: #fbbf24;
 }
 
 .qm-drawer-sec {
@@ -2171,30 +2661,152 @@ function isHttpUrl(url: string): boolean {
   justify-content: space-between;
 }
 
-.qm-drawer-desc {
-  margin: 0;
-  font-size: 13.5px;
-  line-height: 1.6;
-  color: var(--text-2);
-  white-space: pre-wrap;
-}
-
-.qm-drawer-ch-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: var(--radius);
+.qm-synopsis-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--line);
   background: var(--surface-2);
 }
 
-.qm-drawer-ch-item {
+.qm-drawer-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.72;
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
+
+.qm-drawer-desc.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.qm-synopsis-toggle {
+  margin-top: 8px;
+  margin-left: -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+
+.qm-synopsis-toggle:hover {
+  background: var(--accent-soft);
+}
+
+.qm-synopsis-chev {
+  transition: transform var(--dur) var(--ease);
+}
+
+.qm-synopsis-chev.is-up {
+  transform: rotate(180deg);
+}
+
+.qm-sec-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-sec-head .qm-chapters-all-btn {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+
+.qm-sec-head .qm-chapters-all-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+  filter: brightness(1.06);
+}
+
+.qm-chapters-card {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.qm-ch-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+
+.qm-ch-row:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.qm-ch-row:disabled {
+  cursor: default;
+  color: var(--text-3);
+}
+
+.qm-ch-idx {
+  min-width: 18px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  flex: none;
+}
+
+.qm-ch-name {
+  flex: 1;
+  min-width: 0;
   font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qm-ch-words {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-ch-more {
+  width: 100%;
+  padding: 9px 14px;
+  border: 0;
+  background: var(--surface-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  text-align: center;
+  cursor: pointer;
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.qm-ch-more:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .qm-edition-list {
@@ -2207,12 +2819,13 @@ function isHttpUrl(url: string): boolean {
 }
 
 .qm-edition-card {
-  padding: 10px 12px;
-  border-radius: var(--radius);
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--line);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
 .qm-edition-head {
@@ -2225,21 +2838,66 @@ function isHttpUrl(url: string): boolean {
 .qm-edition-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  min-width: 0;
   font-size: 13.5px;
+}
+
+.qm-edition-title strong {
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qm-format-badge {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .qm-edition-ops {
   display: flex;
   gap: 4px;
+  flex: none;
+}
+
+.qm-edition-ops .qm-btn {
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 
 .qm-edition-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.qm-edition-meta span {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 元信息细点分隔：仅相邻项之间插入圆点，首项不带 */
+.qm-edition-meta span + span::before {
+  content: "";
+  width: 3px;
+  height: 3px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line-strong);
+  margin-right: 6px;
 }
 
 .qm-edition-dl {
@@ -2247,21 +2905,63 @@ function isHttpUrl(url: string): boolean {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
-  border-radius: 5px;
+  padding: 7px 8px 7px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
   background: var(--surface-2);
   flex-wrap: wrap;
 }
 
 .qm-edition-url {
-  font-size: 11.5px;
-  word-break: break-all;
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .qm-edition-dl-ops {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: none;
+}
+
+.qm-edition-dl-ops .qm-url-btn {
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 550;
+  background: var(--surface);
+}
+
+.qm-edition-dl-ops .qm-btn.qm-url-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+
+/* 「打开」为外链锚点：套用紧凑按钮外观并走强调软底，与「复制」分工 */
+.qm-edition-open.qm-url-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.qm-edition-open.qm-url-btn:hover {
+  text-decoration: none;
+  filter: brightness(1.06);
 }
 
 .qm-edition-open {
@@ -2276,8 +2976,58 @@ function isHttpUrl(url: string): boolean {
 
 .qm-edition-note {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.qm-note-code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text);
+  word-break: break-all;
+}
+
+/* 抽屉吸底主操作栏：与顶栏同毛玻璃层，左侧章节/字数摘要、右侧进入阅读；安全区让位给全面屏手势条 */
+.qm-drawer-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px calc(12px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bar-bg);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+.qm-foot-meta {
+  min-width: 0;
   font-size: 12px;
   color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qm-foot-action {
+  flex: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .qm-book-drawer .qm-drawer-head,
+  .qm-drawer-foot {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--surface);
+  }
 }
 
 @media (max-width: 767px) {
@@ -2293,7 +3043,7 @@ function isHttpUrl(url: string): boolean {
   }
 
   .qm-books-search {
-    width: 100%;
+    width: 132px;
   }
 
   .qm-books-scroll {
@@ -2310,15 +3060,16 @@ function isHttpUrl(url: string): boolean {
 }
 
 /* —— 书籍页视觉：标题层级、筛选行、表格与封面网格 —— */
-.qm-books-toolbar { padding: 20px 36px 10px 24px; background: transparent; border-bottom: 0; }
+.qm-books-toolbar { padding: 8px 36px 8px 24px; background: var(--bar-bg); backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%); border-bottom: 1px solid var(--line); }
+@media (prefers-reduced-transparency: reduce) {
+  .qm-books-toolbar { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface); }
+}
 .qm-books-title { margin: 0 8px 0 2px; font-size: 20px; font-weight: 600; letter-spacing: 0.01em; }
 .qm-books-sub { color: var(--text-2); font-size: 11.5px; }
 .qm-view-narrow { display: none; }
-.qm-books-filterbar { display: flex; align-items: center; gap: 8px; padding: 0 36px 14px 24px; flex-wrap: wrap; }
-.qm-books-search { width: 260px; }
-.qm-sort-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--chip); margin-left: 4px; }
-.qm-sort-seg .qm-seg-item { border: 0; background: none; padding: 3px 10px; border-radius: 6px; color: var(--text-2); font-size: 11.5px; }
-.qm-sort-seg .qm-seg-item.active { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); /* 阴影叠层字面量，按审查观察9豁免，不随主题变化 */ }
+.qm-books-filterbar { display: flex; align-items: center; gap: 8px; padding: 12px 36px 14px 24px; flex-wrap: wrap; }
+.qm-books-search { width: 210px; }
+.qm-sort-seg { margin-left: 4px; }
 .qm-books-count { margin-left: auto; color: var(--text-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .qm-books-scroll { padding: 0 24px 40px; }
 
@@ -2377,7 +3128,7 @@ function isHttpUrl(url: string): boolean {
 
 @media (max-width: 767px) {
   /* 工具条单行：副标题让位，按钮与视图切换压紧字号与内边距，右侧操作在极窄屏内部横滚 */
-  .qm-books-toolbar { padding: 10px 12px; gap: 8px; flex-wrap: nowrap; }
+  .qm-books-toolbar { padding: 8px 12px; gap: 8px; flex-wrap: nowrap; }
   .qm-books-tb-left { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; gap: 6px; overflow: hidden; }
   .qm-books-tb-right { flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
   .qm-books-tb-right::-webkit-scrollbar { display: none; }
@@ -2386,15 +3137,14 @@ function isHttpUrl(url: string): boolean {
   .qm-books-toolbar .qm-btn { flex: none; min-height: 32px; padding: 0 8px; font-size: 11.5px; }
   .qm-books-toolbar .qm-btn.is-icon { width: 32px; min-width: 32px; padding: 0; }
   .qm-books-toolbar .qm-seg { flex: none; }
-  .qm-books-toolbar .qm-seg-item { min-height: 32px; padding: 0 7px; font-size: 11.5px; }
   .qm-view-wide { display: none; }
   .qm-view-narrow { display: inline; }
 
-  .qm-books-filterbar { padding: 0 14px 10px; gap: 6px; }
+  .qm-books-filterbar { padding: 10px 14px; gap: 6px; }
   .qm-sort-seg { margin-left: 0; }
   .qm-books-count { margin-left: auto; }
   .qm-batch-bar { padding: 8px 14px; }
-  .qm-books-search { width: 100%; }
+  .qm-books-search { width: 132px; height: 32px; }
   .qm-books-scroll { padding: 0 14px calc(28px + env(safe-area-inset-bottom)); }
 
   /* 表格视图：进一步压缩行列与触控尺寸 */
@@ -2420,26 +3170,29 @@ function isHttpUrl(url: string): boolean {
   .qm-grid-author { font-size: 11px; line-height: 1.4; }
 
   /* 概览与详情抽屉 */
+  .qm-overview { padding-top: 16px; }
   .qm-overview-hero { padding: 14px; }
-  .qm-overview-stats { gap: 12px; flex-wrap: wrap; }
+  .qm-overview-stats { width: 100%; }
+  .qm-stat-box { flex: 1; min-width: 0; padding: 8px 6px; }
+  .qm-books-search { width: 132px; }
   .qm-reading-strip { grid-template-columns: minmax(0, 1fr); }
   .qm-shelf-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .qm-drawer-hero { gap: 10px; }
-  .qm-cover-lg { width: 64px; height: 90px; }
+  .qm-cover-lg { width: 68px; height: 92px; }
   .qm-drawer-title { font-size: 16px; }
   .qm-drawer-sec-head { flex-wrap: wrap; gap: 6px; }
   .qm-drawer-quick { padding: 10px; gap: 8px; }
   .qm-drawer-quick .qm-seg { flex: 1 1 100%; }
-  .qm-drawer-quick .qm-seg-item { min-height: 36px; }
   .qm-star-btn { width: 36px; height: 36px; padding: 0; font-size: 18px; }
   .qm-trash-banner { flex-wrap: wrap; gap: 8px; }
   .qm-edition-head { flex-wrap: wrap; }
-  .qm-drawer-ch-list { padding: 8px 10px; }
+  .qm-ch-row { padding-left: 10px; padding-right: 10px; }
+  /* 底栏已承担安全区让位，正文底部不再叠加 tokens 的安全区内边距 */
+  .qm-book-drawer .qm-drawer-body { padding-bottom: 24px; }
 
   /* 侧栏抽屉行高与触控热区 */
   .qm-side-item { min-height: 40px; font-size: 13.5px; }
   .qm-side-add { min-width: 32px; min-height: 32px; }
-  .qm-side-seg .qm-seg-item { min-height: 36px; }
 }
 
 /* 无悬停设备：专题编辑入口常显并让出尾部计数位置 */

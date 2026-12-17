@@ -12,7 +12,7 @@ export interface SettingsState {
   skipExisting: boolean
 }
 
-/** 阅读字号四档：标准档 16px 为中文长文正文起始字号（桌面推荐 16px，见 docs/DESIGN.md 第 20 节）；默认取标准档。 */
+/** 阅读字号四档：标准档 16px 为中文长文正文起始字号（桌面推荐 16px，见 docs/项目说明.md 第 7 节）；默认取标准档。 */
 export const READING_SIZE_PX: Record<ReadingSize, string> = {
   small: '13px',
   standard: '16px',

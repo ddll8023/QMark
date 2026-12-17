@@ -9,6 +9,7 @@ import { requestConfirm } from '../composables/useConfirm'
 import { pushToast } from '../composables/useToast'
 import AuthorPicker from './AuthorPicker.vue'
 import QmButton from './QmButton.vue'
+import QmSegmented from './QmSegmented.vue'
 import QmSelect from './QmSelect.vue'
 
 const props = withDefaults(
@@ -25,6 +26,10 @@ const emit = defineEmits<{ close: []; saved: [id: number]; imported: []; changed
 
 const isEdit = computed(() => props.work !== null)
 const mode = ref<'form' | 'json'>('form')
+const WORK_ENTRY_MODE_OPTIONS: { value: 'form' | 'json'; label: string; id: string; controls: string }[] = [
+  { value: 'form', label: '表单录入', id: 'qm-work-mode-form', controls: 'qm-work-dialog-mode-panel' },
+  { value: 'json', label: 'JSON 导入', id: 'qm-work-mode-json', controls: 'qm-work-dialog-mode-panel' },
+]
 const busy = ref(false)
 const localError = ref('')
 const titleRef = ref<HTMLInputElement | null>(null)
@@ -36,6 +41,16 @@ const authors = ref<BookAuthorInput[]>([])
 const selectedShelfIds = ref<number[]>([])
 const texts = ref<Version[]>([blank()])
 const index = ref(0)
+const VERSION_OPTIONS = computed(() => texts.value.map((text, versionIndex) => ({
+  value: versionIndex,
+  label: text.label || `正文 ${versionIndex + 1}`,
+  id: `qm-work-form-version-tab-${versionIndex}`,
+  controls: 'qm-work-form-version-panel',
+})))
+
+function selectVersionIndex(nextIndex: number | null): void {
+  if (nextIndex !== null && nextIndex >= 0 && nextIndex < texts.value.length) index.value = nextIndex
+}
 
 const jsonRaw = ref('')
 const previewItems = ref<WorkDraft[]>([])
@@ -87,7 +102,10 @@ function resetForm(work: WorkDetail | null): void {
   tagsText.value = work.tags.join('，')
   authors.value = work.authors.map(({ id, name, role }) => ({ id, name, role }))
   selectedShelfIds.value = [...work.shelf_ids]
-  texts.value = work.texts.map((t) => ({ id: t.id, label: t.label, source: t.source, content: t.content }))
+  // 作品详情按契约至少有一版本；接口异常返回空数组时回落空草稿，避免模板解引用 texts[index] 崩溃。
+  texts.value = work.texts.length
+    ? work.texts.map((t) => ({ id: t.id, label: t.label, source: t.source, content: t.content }))
+    : [blank()]
   index.value = 0
 }
 
@@ -343,23 +361,25 @@ async function submit(): Promise<void> {
       >
         <div class="qm-dialog-head qm-work-dialog-head">
           <h2 id="qm-work-dialog-title">{{ isEdit ? '编辑作品' : '新建作品' }}</h2>
-          <div v-if="!isEdit" class="qm-seg" role="tablist" aria-label="录入方式">
-            <button
-              type="button"
-              class="qm-seg-item"
-              :class="{ active: mode === 'form' }"
-              @click="mode = 'form'"
-            >表单录入</button>
-            <button
-              type="button"
-              class="qm-seg-item"
-              :class="{ active: mode === 'json' }"
-              @click="mode = 'json'"
-            >JSON 导入</button>
-          </div>
+          <QmSegmented
+            v-if="!isEdit"
+            v-model="mode"
+            :options="WORK_ENTRY_MODE_OPTIONS"
+            mode="tabs"
+            label="录入方式"
+            id="qm-work-mode-tabs"
+            density="compact"
+            fit="content"
+          />
         </div>
 
-        <div v-if="mode === 'json'" class="qm-dialog-body qm-work-dialog-body">
+        <div
+          v-if="mode === 'json'"
+          id="qm-work-dialog-mode-panel"
+          class="qm-dialog-body qm-work-dialog-body"
+          :role="!isEdit ? 'tabpanel' : undefined"
+          :aria-labelledby="!isEdit ? 'qm-work-mode-json' : undefined"
+        >
           <template v-if="!previewItems.length">
             <div class="qm-work-json-bar">
               <span class="qm-field-hint">支持单个作品对象或作品对象数组，title 与 content 必填</span>
@@ -419,7 +439,13 @@ async function submit(): Promise<void> {
           </template>
         </div>
 
-        <div v-else class="qm-dialog-body qm-work-dialog-body">
+        <div
+          v-else
+          id="qm-work-dialog-mode-panel"
+          class="qm-dialog-body qm-work-dialog-body"
+          :role="!isEdit ? 'tabpanel' : undefined"
+          :aria-labelledby="!isEdit ? 'qm-work-mode-form' : undefined"
+        >
           <label class="qm-field">
             <span class="qm-field-label">篇名 *</span>
             <input
@@ -464,18 +490,30 @@ async function submit(): Promise<void> {
               <span class="qm-field-label">文本版本（{{ texts.length }}）</span>
               <QmButton variant="text" size="sm" :disabled="busy" @click="addVersion">＋ 文本版本</QmButton>
             </div>
-            <div class="qm-work-version-tabs" role="group" aria-label="切换文本版本">
-              <button
-                v-for="(v, i) in texts"
-                :key="i"
-                type="button"
-                class="qm-work-version-tab"
-                :class="{ active: index === i }"
-                :aria-pressed="index === i"
-                @click="index = i"
-              >{{ v.label || `正文 ${i + 1}` }}</button>
-            </div>
-            <div class="qm-work-grid-2">
+            <QmSegmented
+              v-if="texts.length > 1 && texts.length <= 4"
+              :model-value="index"
+              :options="VERSION_OPTIONS"
+              mode="tabs"
+              label="切换文本版本"
+              id="qm-work-form-version-tabs"
+              fit="content"
+            />
+            <QmSelect
+              v-else-if="texts.length > 4"
+              :model-value="index"
+              :options="VERSION_OPTIONS"
+              aria-label="切换文本版本"
+              @update:model-value="selectVersionIndex"
+            />
+            <span v-else class="qm-badge qm-work-version-single">{{ texts[0]?.label || '正文 1' }}</span>
+            <div
+              id="qm-work-form-version-panel"
+              class="qm-work-grid-2"
+              :role="texts.length > 1 && texts.length <= 4 ? 'tabpanel' : 'region'"
+              :aria-labelledby="texts.length > 1 && texts.length <= 4 ? `qm-work-form-version-tab-${index}` : undefined"
+              :aria-label="texts.length === 1 || texts.length > 4 ? '当前文本版本属性' : undefined"
+            >
               <label class="qm-field">
                 <span class="qm-field-label">版本名（可选）</span>
                 <input v-model="texts[index].label" class="qm-input" placeholder="如：初稿、校注本" maxlength="191" />
@@ -607,37 +645,6 @@ async function submit(): Promise<void> {
 
 .qm-work-versions-head .qm-field-label {
   margin-bottom: 0;
-}
-
-.qm-work-version-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 6px 0 2px;
-}
-
-.qm-work-version-tab {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 12px;
-  line-height: 1.4;
-  padding: 3px 10px;
-  cursor: pointer;
-  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
-}
-
-.qm-work-version-tab:hover {
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.qm-work-version-tab.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--text);
-  font-weight: 600;
 }
 
 .qm-work-version-note {

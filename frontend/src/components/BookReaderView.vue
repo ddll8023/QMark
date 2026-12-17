@@ -6,6 +6,7 @@ import BookChapterImportDialog from './BookChapterImportDialog.vue'
 import ContextMenu, { type ContextMenuItem } from './ContextMenu.vue'
 import WorkLinkPicker from './WorkLinkPicker.vue'
 import QmButton from './QmButton.vue'
+import QmSegmented from './QmSegmented.vue'
 import QmTooltip from './QmTooltip.vue'
 import {
   createBookChapter,
@@ -54,6 +55,10 @@ const loadingBook = ref(false)
 const loadingChapter = ref(false)
 const saving = ref(false)
 const mode = ref<'read' | 'edit'>('read')
+const READER_MODE_OPTIONS: { value: 'read' | 'edit'; label: string; id: string; controls: string }[] = [
+  { value: 'read', label: '阅读', id: 'qm-reader-mode-read', controls: 'qm-reader-mode-panel' },
+  { value: 'edit', label: '编辑', id: 'qm-reader-mode-edit', controls: 'qm-reader-mode-panel' },
+]
 /** 窄屏（< 768px）目录默认收起并改为左侧抽屉，中窄屏（< 1024px）大纲默认收起并改为右侧抽屉。 */
 const isNarrow = useMediaQuery('(max-width: 767px)')
 const isRightDrawer = useMediaQuery('(max-width: 1023px)')
@@ -330,6 +335,12 @@ function enterEdit(): void {
   editTitle.value = chapterDetail.value.title
   editContent.value = chapterDetail.value.content
   mode.value = 'edit'
+}
+
+/** 阅读 / 编辑是同一章节面板的即时视图切换；进入编辑时先拷贝当前正文草稿。 */
+function changeReaderMode(nextMode: 'read' | 'edit'): void {
+  if (nextMode === 'edit') enterEdit()
+  else mode.value = 'read'
 }
 
 async function saveChapter(): Promise<void> {
@@ -1074,7 +1085,9 @@ watch(
       aria-label="书籍章节目录"
     >
       <div class="qm-reader-toc-head">
-        <strong class="qm-reader-book-name" :title="book?.title || '加载中…'">{{ book?.title || '加载中…' }}</strong>
+        <QmTooltip class="qm-reader-book-tip" :text="book?.title || '加载中…'">
+          <strong class="qm-reader-book-name">{{ book?.title || '加载中…' }}</strong>
+        </QmTooltip>
         <div class="qm-reader-toc-ops">
           <template v-if="tocView === 'chapters'">
             <QmTooltip text="导入章节">
@@ -1178,7 +1191,9 @@ watch(
               @change="toggleChapterSelect(ch.id)"
             />
             <span class="qm-reader-toc-num">{{ number }}.</span>
-            <span class="qm-reader-toc-title" :title="ch.title">{{ ch.text_id ? '↗ ' : '' }}{{ ch.title }}</span>
+            <QmTooltip class="qm-reader-toc-title-tip" :text="ch.title">
+              <span class="qm-reader-toc-title">{{ ch.text_id ? '↗ ' : '' }}{{ ch.title }}</span>
+            </QmTooltip>
             <span class="qm-reader-toc-wc">{{ formatWordCount(ch.word_count) }}</span>
             <button
               v-if="!selecting"
@@ -1234,7 +1249,9 @@ watch(
                 @click.stop
                 @change="toggleTrashSelect(ch.id)"
               />
-              <span class="qm-reader-toc-title" :title="ch.title">{{ ch.title }}</span>
+              <QmTooltip class="qm-reader-toc-title-tip" :text="ch.title">
+                <span class="qm-reader-toc-title">{{ ch.title }}</span>
+              </QmTooltip>
               <span class="qm-reader-toc-wc">{{ formatWordCount(ch.word_count) }}</span>
             </li>
           </ul>
@@ -1277,22 +1294,17 @@ watch(
           </QmTooltip>
 
           <QmButton v-if="chapterDetail?.text_id" variant="text" @click="removeCurrentChapter">解除收录</QmButton>
-          <div v-else-if="chapterDetail" class="qm-seg" role="tablist" aria-label="阅读或编辑">
-            <button
-              type="button"
-              class="qm-seg-item"
-              :class="{ active: mode === 'read' }"
-              :aria-selected="mode === 'read'"
-              @click="mode = 'read'"
-            >阅读</button>
-            <button
-              type="button"
-              class="qm-seg-item"
-              :class="{ active: mode === 'edit' }"
-              :aria-selected="mode === 'edit'"
-              @click="enterEdit"
-            >编辑</button>
-          </div>
+          <QmSegmented
+            v-else-if="chapterDetail"
+            :model-value="mode"
+            :options="READER_MODE_OPTIONS"
+            mode="tabs"
+            label="阅读或编辑"
+            id="qm-reader-mode-tabs"
+            :density="isNarrow ? 'touch' : 'compact'"
+            fit="content"
+            @update:model-value="changeReaderMode"
+          />
         </div>
 
         <div
@@ -1350,7 +1362,14 @@ watch(
         </div>
       </header>
 
-      <div ref="stageRef" class="qm-stage" :class="{ 'is-paged': mode === 'read' && Boolean(chapterDetail) && !loadingChapter }">
+      <div
+        ref="stageRef"
+        id="qm-reader-mode-panel"
+        class="qm-stage"
+        :class="{ 'is-paged': mode === 'read' && Boolean(chapterDetail) && !loadingChapter }"
+        :role="chapterDetail && !chapterDetail.text_id ? 'tabpanel' : undefined"
+        :aria-labelledby="chapterDetail && !chapterDetail.text_id ? mode === 'read' ? 'qm-reader-mode-read' : 'qm-reader-mode-edit' : undefined"
+      >
         <div v-if="loadingChapter" class="qm-reader-empty">正在加载章节正文…</div>
         <div v-else-if="!chapterDetail" class="qm-reader-empty">
           <p>请从左侧选择章节，或导入整本 `.txt` / `.md` 文本。</p>
@@ -1534,12 +1553,13 @@ watch(
             </svg>
           </button>
           <span v-else class="qm-reader-outline-spacer" aria-hidden="true"></span>
-          <button
-            type="button"
-            class="qm-reader-outline-label"
-            :title="row.heading.text"
-            @click="scrollToHeading(row.heading.id)"
-          >{{ row.heading.text }}</button>
+          <QmTooltip class="qm-reader-outline-tip" :text="row.heading.text">
+            <button
+              type="button"
+              class="qm-reader-outline-label"
+              @click="scrollToHeading(row.heading.id)"
+            >{{ row.heading.text }}</button>
+          </QmTooltip>
           <span v-if="row.hasChildren" class="qm-reader-outline-count">{{ row.childCount }}</span>
         </div>
       </nav>
@@ -1664,6 +1684,11 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+}
+
+.qm-reader-book-tip {
+  flex: 1;
+  min-width: 0;
 }
 
 .qm-reader-book-name {
@@ -1827,6 +1852,12 @@ watch(
   min-width: 18px;
   text-align: right;
   flex-shrink: 0;
+}
+
+.qm-reader-toc-title-tip {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .qm-reader-toc-title {
@@ -2026,16 +2057,7 @@ watch(
 }
 
 .qm-reader-toolbar .qm-seg {
-  padding: 2.5px;
-  border-radius: 8px;
   background: var(--surface-2);
-  border: 1px solid var(--line);
-}
-
-.qm-reader-toolbar .qm-seg-item {
-  min-height: 25px;
-  padding: 0 11px;
-  font-size: 12.5px;
 }
 
 .qm-reader-crumb {
@@ -2505,6 +2527,11 @@ watch(
   flex-shrink: 0;
 }
 
+.qm-reader-outline-tip {
+  flex: 1;
+  min-width: 0;
+}
+
 .qm-reader-outline-label {
   flex: 1;
   min-width: 0;
@@ -2752,12 +2779,6 @@ watch(
   }
   .qm-reader-toolbar .qm-seg {
     flex: none;
-  }
-  .qm-reader-toolbar .qm-seg-item {
-    flex: none;
-    min-height: 28px;
-    padding: 0 8px;
-    font-size: 11.5px;
   }
   .qm-reader-crumb {
     display: none;

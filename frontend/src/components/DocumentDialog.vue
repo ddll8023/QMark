@@ -27,6 +27,7 @@ export interface DocumentMoveDraft {
 import { computed, nextTick, ref, watch } from 'vue'
 import type { Category, DocumentSummary } from '../api/types'
 import QmButton from './QmButton.vue'
+import QmRadioGroup from './QmRadioGroup.vue'
 import QmSelect from './QmSelect.vue'
 
 const props = withDefaults(
@@ -54,6 +55,10 @@ const categoryValue = ref<number | null>(null)
 const parentValue = ref<number | null>(null)
 const targetValue = ref<number | null>(null)
 const positionValue = ref<'sibling' | 'child'>('child')
+const POSITION_OPTIONS: { value: 'child' | 'sibling'; label: string }[] = [
+  { value: 'child', label: '作为其子文档' },
+  { value: 'sibling', label: '作为其同级（排在后面）' },
+]
 const titleRef = ref<HTMLInputElement | null>(null)
 const targetRef = ref<{ focus: () => void } | null>(null)
 
@@ -138,25 +143,12 @@ function submit(): void {
               />
             </label>
             <div class="qm-field">
-              <span class="qm-field-label">位置</span>
-              <div class="qm-seg" role="radiogroup" aria-label="移动位置">
-                <button
-                  type="button"
-                  role="radio"
-                  class="qm-seg-item"
-                  :class="{ active: positionValue === 'child' }"
-                  :aria-checked="positionValue === 'child'"
-                  @click="positionValue = 'child'"
-                >作为其子文档</button>
-                <button
-                  type="button"
-                  role="radio"
-                  class="qm-seg-item"
-                  :class="{ active: positionValue === 'sibling' }"
-                  :aria-checked="positionValue === 'sibling'"
-                  @click="positionValue = 'sibling'"
-                >作为其同级（排在后面）</button>
-              </div>
+              <QmRadioGroup
+                v-model="positionValue"
+                :options="POSITION_OPTIONS"
+                label="位置"
+                orientation="horizontal"
+              />
             </div>
             <p v-if="!props.candidates.filter((entry) => entry.id !== props.document?.id).length" class="qm-field-error" role="alert">
               当前范围没有其他文档可作为移动目标

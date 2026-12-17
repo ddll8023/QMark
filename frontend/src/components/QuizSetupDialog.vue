@@ -5,6 +5,7 @@
 import { computed } from 'vue'
 import QmButton from './QmButton.vue'
 import QmSelect from './QmSelect.vue'
+import QmRadioGroup from './QmRadioGroup.vue'
 import type { QuizTypeChoice } from '../composables/useQuizRun'
 
 const props = withDefaults(
@@ -98,19 +99,13 @@ const shortage = computed<string>(() => {
           </div>
 
           <div class="qm-field">
-            <span class="qm-field-label">题型</span>
-            <div class="qm-seg" role="radiogroup" aria-label="出题题型">
-              <button
-                v-for="item in TYPE_OPTIONS"
-                :key="item.value"
-                type="button"
-                role="radio"
-                class="qm-seg-item"
-                :class="{ active: types === item.value }"
-                :aria-checked="types === item.value"
-                @click="emit('update:types', item.value)"
-              >{{ item.label }}</button>
-            </div>
+            <QmRadioGroup
+              :model-value="types"
+              :options="TYPE_OPTIONS"
+              label="题型"
+              orientation="horizontal"
+              @update:model-value="emit('update:types', $event)"
+            />
           </div>
 
           <div class="qm-field">

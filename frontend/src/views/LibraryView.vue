@@ -18,6 +18,7 @@ import type { QuestionPreset } from '../components/QuestionDialog.vue'
 import QuestionPanel from '../components/QuestionPanel.vue'
 import QuestionPreviewDialog from '../components/QuestionPreviewDialog.vue'
 import QmButton from '../components/QmButton.vue'
+import QmSegmented from '../components/QmSegmented.vue'
 import QmTooltip from '../components/QmTooltip.vue'
 import { createQuestion } from '../api/questions'
 import type { QuestionPayload } from '../api/questions'
@@ -30,6 +31,12 @@ import { useLibrary } from '../composables/useLibrary'
 import { useSettings } from '../composables/useSettings'
 import { formatWords, relativeTime } from '../utils/format'
 import { downloadMarkdown, markdownFileName, stripAnchors } from '../utils/markdownExport'
+
+const EDITOR_MODE_OPTIONS: { value: EditorMode; label: string; id: string; controls: string }[] = [
+  { value: 'live', label: '实时预览', id: 'qm-editor-mode-live', controls: 'qm-editor-mode-panel' },
+  { value: 'source', label: '纯源码', id: 'qm-editor-mode-source', controls: 'qm-editor-mode-panel' },
+  { value: 'read', label: '纯净阅读', id: 'qm-editor-mode-read', controls: 'qm-editor-mode-panel' },
+]
 
 const lib = useLibrary()
 const { settings } = useSettings()
@@ -922,11 +929,23 @@ onBeforeUnmount(() => {
               </QmButton>
             </QmTooltip>
             <!-- 窄屏收回三个模式标签的限定词，让目录 / 模式 / 大纲 / 状态 / 保存压回一行；桌面文案不变 -->
-            <div class="qm-seg" role="group" aria-label="编辑与阅读模式">
-              <button type="button" class="qm-seg-item" :class="{ active: mode === 'live' }" :aria-pressed="mode === 'live'" @click="mode = 'live'"><span class="qm-hide-mobile">实时</span>预览</button>
-              <button type="button" class="qm-seg-item" :class="{ active: mode === 'source' }" :aria-pressed="mode === 'source'" @click="mode = 'source'"><span class="qm-hide-mobile">纯</span>源码</button>
-              <button type="button" class="qm-seg-item" :class="{ active: mode === 'read' }" :aria-pressed="mode === 'read'" @click="mode = 'read'"><span class="qm-hide-mobile">纯净</span>阅读</button>
-            </div>
+            <QmSegmented
+              :model-value="mode"
+              :options="EDITOR_MODE_OPTIONS"
+              mode="tabs"
+              label="编辑与阅读模式"
+              id="qm-editor-mode-tabs"
+              density="compact"
+              shape="capsule"
+              fit="content"
+              @update:model-value="mode = $event"
+            >
+              <template #option="{ option }">
+                <template v-if="option.value === 'live'"><span class="qm-hide-mobile">实时</span>预览</template>
+                <template v-else-if="option.value === 'source'"><span class="qm-hide-mobile">纯</span>源码</template>
+                <template v-else><span class="qm-hide-mobile">纯净</span>阅读</template>
+              </template>
+            </QmSegmented>
             <span class="qm-spacer"></span>
             <span v-if="error" class="qm-error-inline" role="alert">{{ error }}</span>
             <span v-else class="qm-save-state" :data-state="saving ? 'saving' : dirty ? 'dirty' : 'saved'">{{ saveLabel }}</span>
@@ -952,7 +971,13 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div v-if="currentDocument" class="qm-stage">
+        <div
+          v-if="currentDocument"
+          id="qm-editor-mode-panel"
+          class="qm-stage"
+          role="tabpanel"
+          :aria-labelledby="mode === 'live' ? 'qm-editor-mode-live' : mode === 'source' ? 'qm-editor-mode-source' : 'qm-editor-mode-read'"
+        >
           <div class="qm-sheet">
             <div class="qm-doc-head">
               <div class="qm-doc-kicker">
@@ -987,8 +1012,20 @@ onBeforeUnmount(() => {
             />
           </div>
         </div>
-        <p v-else-if="status === 'loading'" class="qm-empty">加载中…</p>
-        <div v-else class="qm-empty qm-empty-stack">
+        <p
+          v-else-if="status === 'loading'"
+          id="qm-editor-mode-panel"
+          class="qm-empty"
+          role="tabpanel"
+          :aria-labelledby="mode === 'live' ? 'qm-editor-mode-live' : mode === 'source' ? 'qm-editor-mode-source' : 'qm-editor-mode-read'"
+        >加载中…</p>
+        <div
+          v-else
+          id="qm-editor-mode-panel"
+          class="qm-empty qm-empty-stack"
+          role="tabpanel"
+          :aria-labelledby="mode === 'live' ? 'qm-editor-mode-live' : mode === 'source' ? 'qm-editor-mode-source' : 'qm-editor-mode-read'"
+        >
           <span>选择或新建一篇文档开始</span>
           <QmButton v-if="!leftOpen" @click="toggleLeft">打开目录</QmButton>
         </div>
@@ -1001,42 +1038,60 @@ onBeforeUnmount(() => {
         :inert="!outlineOpen || focusMode"
         aria-label="阅读辅助"
       >
-        <div class="qm-right-tabs" role="tablist">
+        <div class="qm-right-tabs" role="tablist" aria-label="阅读辅助页签">
           <button
             type="button"
+            id="qm-right-tab-outline"
             role="tab"
             class="qm-right-tab"
             :class="{ active: rightTab === 'outline' }"
             :aria-selected="rightTab === 'outline'"
+            aria-controls="qm-right-panel-outline"
             @click="rightTab = 'outline'"
           >大纲</button>
           <button
             type="button"
+            id="qm-right-tab-questions"
             role="tab"
             class="qm-right-tab"
             :class="{ active: rightTab === 'questions' }"
             :aria-selected="rightTab === 'questions'"
+            aria-controls="qm-right-panel-questions"
             @click="rightTab = 'questions'"
           >题目</button>
         </div>
-        <OutlinePanel
+        <div
           v-if="rightTab === 'outline'"
-          :headings="currentDocument?.headings ?? []"
-          :active-anchor="activeAnchor"
-          @navigate="navigate"
-        />
-        <QuestionPanel
+          id="qm-right-panel-outline"
+          class="qm-right-panel"
+          role="tabpanel"
+          aria-labelledby="qm-right-tab-outline"
+        >
+          <OutlinePanel
+            :headings="currentDocument?.headings ?? []"
+            :active-anchor="activeAnchor"
+            @navigate="navigate"
+          />
+        </div>
+        <div
           v-else
-          :document-id="currentDocument?.id ?? null"
-          :document-title="currentDocument?.title ?? ''"
-          :category-id="currentCategoryId"
-          :active-anchor="activeAnchor ?? ''"
-          :active-title="activeTitle"
-          :refresh-token="questionToken"
-          @preview-question="previewQuestionId = $event"
-          @open-question="openBankTab"
-          @create="openQuestionFromPanel"
-        />
+          id="qm-right-panel-questions"
+          class="qm-right-panel"
+          role="tabpanel"
+          aria-labelledby="qm-right-tab-questions"
+        >
+          <QuestionPanel
+            :document-id="currentDocument?.id ?? null"
+            :document-title="currentDocument?.title ?? ''"
+            :category-id="currentCategoryId"
+            :active-anchor="activeAnchor ?? ''"
+            :active-title="activeTitle"
+            :refresh-token="questionToken"
+            @preview-question="previewQuestionId = $event"
+            @open-question="openBankTab"
+            @create="openQuestionFromPanel"
+          />
+        </div>
       </aside>
 
       <!-- 拖拽遮罩只做视觉提示，不接收指针事件，避免抢走窗口级拖放。 -->

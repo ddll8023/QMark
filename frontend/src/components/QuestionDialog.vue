@@ -6,6 +6,7 @@ import type { QuestionLinkInput, QuestionPayload } from '../api/questions'
 import QmButton from './QmButton.vue'
 import QmSelect from './QmSelect.vue'
 import QmRelationPicker from './QmRelationPicker.vue'
+import QmRadioGroup from './QmRadioGroup.vue'
 
 /** 阅读侧建题时带入的预填信息：当前文档与该文档的当前小节。 */
 export interface QuestionPreset {
@@ -373,19 +374,13 @@ function submittableLinks(): QuestionLinkInput[] {
 
           <div class="qm-qrow">
             <div class="qm-field">
-              <span class="qm-field-label">题型</span>
-              <div class="qm-seg" role="radiogroup" aria-label="题型">
-                <button
-                  v-for="item in TYPE_OPTIONS"
-                  :key="item.value"
-                  type="button"
-                  role="radio"
-                  class="qm-seg-item"
-                  :class="{ active: type === item.value }"
-                  :aria-checked="type === item.value"
-                  @click="type = item.value; onTypeChange()"
-                >{{ item.label }}</button>
-              </div>
+              <QmRadioGroup
+                :model-value="type"
+                :options="TYPE_OPTIONS"
+                label="题型"
+                orientation="horizontal"
+                @update:model-value="(value) => { type = value; onTypeChange() }"
+              />
             </div>
             <label class="qm-field">
               <span class="qm-field-label">知识库</span>
@@ -409,19 +404,19 @@ function submittableLinks(): QuestionLinkInput[] {
           </div>
 
           <div v-if="isChoice" class="qm-field">
-            <span class="qm-field-label">正确答案</span>
-            <div class="qm-seg" role="radiogroup" aria-label="正确答案">
-              <button
-                v-for="opt in answerOptions"
-                :key="opt.value"
-                type="button"
-                role="radio"
-                class="qm-seg-item"
-                :class="{ active: answer === opt.value }"
-                :aria-checked="answer === opt.value"
-                @click="answer = opt.value"
-              >{{ opt.label }}</button>
-            </div>
+            <QmRadioGroup
+              v-if="answerOptions.length <= 7"
+              v-model="answer"
+              :options="answerOptions"
+              label="正确答案"
+              :orientation="answerOptions.length <= 4 ? 'horizontal' : 'vertical'"
+            />
+            <QmSelect
+              v-else
+              v-model="answer"
+              :options="answerOptions"
+              aria-label="正确答案"
+            />
           </div>
           <label v-else class="qm-field">
             <span class="qm-field-label">参考答案</span>
