@@ -1069,7 +1069,7 @@ watch(
 <template>
   <div v-if="standalone !== undefined" class="qm-sheet qm-reader-sheet">
     <div v-if="renderedChapter.html" class="qm-preview" v-html="renderedChapter.html"></div>
-    <p v-else>暂无正文</p>
+    <p v-else class="qm-reader-empty-inline">暂无正文</p>
   </div>
   <div v-else class="qm-reader-shell">
     <div
