@@ -77,3 +77,21 @@ data/<书名或篇名>/            # 用中文标题命名，不转拼音 slug
 ```
 
 目录名取标题，保留中文；仅清理文件系统非法字符。来源不可达或需要回退时，在对应 JSON 的 `source` 中记录原因。
+
+---
+
+## 五、批量与体量边界
+
+超出下表任一项即导入失败，制文件前先按卷/册切分。
+
+| 项 | 上限 | 代码位置 |
+| :--- | :--- | :--- |
+| 单次作品 JSON 篇数 | 1–500 篇 | `WorkDialog.vue` 的 `parseWork` 批量校验 |
+| 作品 JSON 文件体积 | 5 MB | `WorkDialog.vue` 的 `JSON_MAX_BYTES` |
+| 单篇 `content` | 4,000,000 字符 | `work_schemas.Version.content` |
+| 单篇 `texts` 版本数 | ≤100 | `work_schemas.Draft.texts` |
+| 单章正文 | 16,000,000 UTF-8 字节 | `service.MAX_CHAPTER_CONTENT_BYTES` |
+
+- 切分单位取来源自身的卷/册，不按条数硬切；一个 `work.json` 只放同一批（≤500 篇）。
+- 上万篇的量级（如全唐诗）拆成多个书目录，每个目录不超过单文件限制。
+- 注译赏析类内容不走前端 JSON 导入（`parseWork` 只读顶层 `content`），只能走后端 `POST /works/import` 的 `texts`。
