@@ -83,7 +83,7 @@ README 提到「大部分功能免费，部分功能需付费会员」，属商�
 
 | 本项目能力 | 对方对应 | 差异 |
 | --- | --- | --- |
-| 单级分类（`categories` 表，无 `parent_id`） | 笔记本 + 多级文档树 | 输入都是「容器 + 文档」，但对方层级任意深、文档本身可再嵌套子文档；本项目单级且 `v1.md` 明确不做多级，两者不是同一模型 |
+| 单级分类（`categories` 表，无 `parent_id`） | 笔记本 + 多级文档树 | 输入都是「容器 + 文档」，但对方层级任意深、文档本身可再嵌套子文档；本项目单级且 `docs/项目说明.md` 第 1 节明确不做多级，两者不是同一模型 |
 | 文档列表（`documents/service.py:list_documents`） | `listDocsByPath` / `searchDocs` | 本项目按 `updated_at` 倒序返回全量，支持分类与回收站筛选，无分页、无关键字过滤；对方支持按路径列树、按关键字检索与自定义排序 |
 
 ### 对方独有
@@ -113,15 +113,15 @@ README 提到「大部分功能免费，部分功能需付费会员」，属商�
 
 | 方向 | 可行性 | 说明 |
 | --- | --- | --- |
-| 全文检索 | 中 | SQLite 自带 FTS5，可在现有库上建虚拟表；但 `v1.md` 把全局搜索列为暂缓项，引入后需要维护索引与锚点同步，本轮不做 |
-| 标签（多对多） | 中 | 需新增 `tags` 与 `document_tags` 两张表及筛选界面；`v1.md` 已把多级组织列为暂缓，标签同属组织维度，需先明确组织维度是否推进 |
+| 全文检索 | 中 | SQLite 自带 FTS5，可在现有库上建虚拟表；但 `docs/项目说明.md` 第 1 节把全局搜索列为不做项，引入后需要维护索引与锚点同步，本轮不做 |
+| 标签（多对多） | 中 | 需新增 `tags` 与 `document_tags` 两张表及筛选界面；`docs/项目说明.md` 第 1 节已把多级组织列为不做项，标签同属组织维度，需先明确组织维度是否推进 |
 
 软删除与分类手动排序在服务端已具备；列表批量操作及其界面随管理视图移除，不列为待借鉴方向。
 
 不建议照搬的部分：
 
 - **块级模型**。对方的引用、大纲、闪卡都建立在 Lute 块树上。本项目以整篇 Markdown 为存储单元，`headings_json` 与源文 UUID 标记是围绕这个前提设计的；改成块模型等于推翻数据层与锚点机制，收益与改动量不成比例。
-- **数据仓库与云端同步**。对方为此维护了快照、密钥与多端同步链路，本项目是个人单机场景，`DESIGN.md` 第 7 节已把并发与同步排除在范围外。
+- **数据仓库与云端同步**。对方为此维护了快照、密钥与多端同步链路，本项目是个人单机场景，`项目说明.md` 第 1 节已把并发与同步排除在范围外。
 
 ## 信息来源
 
@@ -134,6 +134,6 @@ README 提到「大部分功能免费，部分功能需付费会员」，属商�
 - 文档树管理接口：https://raw.githubusercontent.com/siyuan-note/siyuan/master/kernel/api/filetree.go
 - 删除与历史备份实现：https://raw.githubusercontent.com/siyuan-note/siyuan/master/kernel/model/file.go（`RemoveDoc`、`removeDoc`）
 - 闪卡模块存在性：https://api.github.com/repos/siyuan-note/siyuan/contents/kernel/model
-- 本项目侧事实：`backend/src/qmark/modules/documents/outline.py`、`backend/src/qmark/modules/documents/service.py`、`backend/src/qmark/modules/categories/models.py`、`frontend/src/components/DocumentEditor.vue`、`docs/v1.md`、`docs/DESIGN.md`
+- 本项目侧事实：`backend/src/qmark/modules/documents/outline.py`、`backend/src/qmark/modules/documents/service.py`、`backend/src/qmark/modules/categories/models.py`、`frontend/src/components/DocumentEditor.vue`、`docs/项目说明.md`
 
 未核实项：付费会员的具体功能边界；是否存在独立的回收站界面（只确认删除前写入历史目录）；UI 交互细节（未运行对方应用）。

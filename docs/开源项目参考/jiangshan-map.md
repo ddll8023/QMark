@@ -79,7 +79,7 @@
 | --- | --- | --- |
 | 书库人物（作者）档案：`authors` 表存 `name`、`sort_name`、`aliases`、`lifespan`、`bio`，经 `book_authors` / `work_authors` 带角色与顺序关联书目和作品；支持姓名 / 别名检索、改名重算排序键、有关联时禁止删除（`backend/src/qmark/modules/books/author_service.py`） | `PERSON_PROFILES` / `PERSON_DETAILS`：`key`、`zh/en`、`courtesy`、`dynastyKey`、数值 `span` 与 `spanUnknown`、`aliases`、`tokens`、`journeyKey`、`evCount`，按 `key` 合并详情 | QMark 是数据库实体，有 CRUD 界面与引用约束，身份服务于书目署名；对方是 Git 内静态数据，无编辑界面，身份服务于时间轴与行迹聚合，并把事件沙盘与国器也塞进同一张表 |
 | 专题组织：`book_shelves` 多级专题树，`books_shelves` / `work_shelves` 多对多归属，另有 `book_tags` 标签 | `data/topics/featured_topics.json` 静态专题配置：`slug`、`titleZh`、`summaryZh`、`keywords`、`inspectQuery`、`mapQuery`、`dynastyKeys`、`relatedSlugs`；专题互链在构建时按朝代、年份区间、35km 距离与文本提及生成 | QMark 由用户维护层级与归属并参与筛选；对方专题是人工编写的只读配置，关系由脚本推导，不存在用户管理语义 |
-| 长文阅读：共享 Markdown 渲染器，知识库实时预览 / 纯源码 / 纯净阅读三态，书库章节与作品按章读取（`frontend/src/components/DocumentEditor.vue`、`docs/books-design.md`） | 静态专题页 `topics/*.html`、人物纪事卡片与行迹时间轴 | QMark 存可编辑 Markdown 并维护章节锚点；对方页面由结构化数据离线生成，只读且以年份、站点、引文为骨架，不含整本书的目录管理 |
+| 长文阅读：共享 Markdown 渲染器，知识库实时预览 / 纯源码 / 纯净阅读三态，书库章节与作品按章读取（`frontend/src/components/DocumentEditor.vue`、`docs/项目说明.md`） | 静态专题页 `topics/*.html`、人物纪事卡片与行迹时间轴 | QMark 存可编辑 Markdown 并维护章节锚点；对方页面由结构化数据离线生成，只读且以年份、站点、引文为骨架，不含整本书的目录管理 |
 | URL 状态恢复：`?module=books&catalog=works&entry=<id>` 等参数恢复模块、范围、书目、目录与条目 | 深链 `?year=&place=&person=&event=&polity=`，支持多站点路线与多人对照，并由 `window.atlasAPI.inspect()` 返回结构化上下文 | QMark 参数只恢复界面选择；对方参数是领域查询入口，会在前端解析地名、坐标、年份与人物并驱动地图镜头、轨迹和卡片 |
 
 ### 无对应
@@ -162,6 +162,6 @@
 - 静态专题生成与共现关系：https://raw.githubusercontent.com/DeanChensj/jiangshan-map/main/scripts/build_seo_topics.js
 - 专题结构审计：https://raw.githubusercontent.com/DeanChensj/jiangshan-map/main/scripts/audit_topics.js
 - 特色专题配置：https://raw.githubusercontent.com/DeanChensj/jiangshan-map/main/data/topics/featured_topics.json
-- 本项目侧事实：`docs/books-design.md`、`docs/DESIGN.md`、`docs/modules/knowledge-base.md`、`docs/modules/question-bank.md`、`backend/src/qmark/modules/books/models.py`、`backend/src/qmark/modules/books/author_service.py`、`docs/开源项目参考/README.md`
+- 本项目侧事实：`docs/项目说明.md`、`docs/modules/knowledge-base.md`、`docs/modules/question-bank.md`、`backend/src/qmark/modules/books/models.py`、`backend/src/qmark/modules/books/author_service.py`、`docs/开源项目参考/README.md`
 
 未核实项：未运行对方站点，界面交互细节仅依据 README、贡献指南与源码；未逐一核对人物、行迹、专题的精确条目数（约 200 条人物档案来自 `CONTRIBUTING_ZH.md` 口径）；未逐目录检查是否存在根 `LICENSE` 与 `data/atlas/README.md` 之外的其他许可声明。

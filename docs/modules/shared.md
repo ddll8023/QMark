@@ -58,10 +58,12 @@
 | `frontend/src/composables/useMediaQuery.ts` | 响应式媒体查询：返回 `window.matchMedia` 命中状态并在跨断点时更新；书库窄屏侧栏/章节抽屉、默认网格与大纲可用性共用 | 需要按视口断点切换布局或行为时 |
 | `frontend/src/composables/useFocusTrap.ts` | 全局模态焦点陷阱：监听 `[aria-modal="true"]` 弹窗/抽屉的增删并维护模态栈，Tab / Shift+Tab 在栈顶模态内循环、焦点逃逸时拉回、关闭后归还触发元素焦点；Teleport 锚定的下拉/筛选浮层/右键菜单/轻提示/toast 不拦截；由 `App.vue` 挂载一次 | 新增或调整弹窗、抽屉与焦点归还行为时 |
 | `frontend/src/components/QmButton.vue` | 统一按钮：`primary` / `secondary` / `text` / `danger` 四种语义 × `sm` 28 / `md` 34 / `lg` 44 三档，圆角与字号随档；`loading` 保留宽度并在原位显示 spinner，`iconOnly` 为方形热区且必须给 `ariaLabel`；`defineExpose({ focus })` 供父级取焦点 | 任何按钮场景；禁止再裸写原生 `<button>` 并自定义样式 |
+| `frontend/src/components/QmSegmented.vue` | 分段控件：即时生效的视图/筛选切换；`mode="tabs"` 输出 `tablist`/`tab` + `aria-selected`，`mode="radio"` 输出 `radiogroup`/`radio` + `aria-checked`；roving tabindex、方向键与 Home/End（tabs 仅左右、radio 四向），`inToolbar` 切为方向键只移焦点的工具栏键位；选中指示块只过渡 `translateX`、宽度即时测量，`density` 取 regular / compact / touch，`fit="content"` 供可横滚的多项场景 | 未提交即生效的 2–4 项切换；需要先提交的表单单选改用 `QmRadioGroup` |
+| `frontend/src/components/QmRadioGroup.vue` | 单选框组：待提交表单单选，`radiogroup` + `radio` + `aria-checked`，roving tabindex（已选项优先、无选中落首项）、方向键移动即选中并首尾循环；横向项间距 18px、超过 4 项强制纵向；支持 `hint`（`aria-describedby`）与整组/单项禁用 | 弹窗表单里的互斥选项（题型、位置、阅读状态等）；选项接近 7 项以上回退 `QmSelect` |
 | `frontend/src/components/QmTooltip.vue` | 轻提示：替代原生 `title`，hover 延时出现、键盘聚焦立即出现；气泡 Teleport 到 body 并以 fixed 相对视口定位，避开 overflow 容器裁剪且不受 `backdrop-filter` / `filter` 祖先影响，视口滚动或缩放时自动收起；触发器自动挂 `aria-describedby` 指向气泡 id；`disabled` 期间不展示 | 图标按钮或禁用控件的补充说明；禁止再用原生 `title` |
 | `frontend/src/components/QmPagination.vue` | 分页条：上/下页 + 「第 x / y 页」读数，`nav aria-label="分页"`、读数 `aria-live="polite"`、端点禁用态置灰；只带降级形态（无折叠页码组与跳页） | 窄容器列表分页（如题库左栏 288px）；需要页码定位的宽容器另补完整形态 |
 | `frontend/src/composables/useConfirm.ts`、`useToast.ts` | 全局确认框与轻提示队列 | 需要不可逆操作确认或操作回执时 |
-| `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点 | 布局、配色、间距或主题变更时 |
+| `frontend/src/styles/tokens.css` | 全局设计令牌、深浅主题、`qm-*` 组件类与响应式断点；分段与单选组件的几何、状态与键盘逻辑在对应组件内维护，本文件只保留令牌与布局类 | 布局、配色、间距或主题变更时 |
 | `frontend/src/utils/markdown.ts` | 共享 Markdown 渲染配置：`createMarkdown()` 供正文追加块行号，`renderMarkdown()` 供题目等纯展示片段；代码卡片与表格容器在此统一产出 | 公式、GFM、代码块或表格渲染规则变更时 |
 | `frontend/src/utils/highlight.ts` | 代码着色：`highlightCode()` 逐行输出 `qm-line` + `tk-*`，`normalizeLang()` 归一语言别名，无外部高亮库 | 增删语言、调整着色 token 或行号结构时 |
 | `frontend/src/utils/logger.ts` | 前端日志出口：统一 `[qmark]` 前缀与结构化上下文；开发期全级别输出，生产仅保留 error 与可公开的诊断字段 | 需要输出诊断日志或调整输出级别时 |

@@ -128,15 +128,15 @@
 | 方向 | 可行性 | 说明 |
 | --- | --- | --- |
 | 回收站保留期提示 | 高 | 对方需用户手动清空，不自动清理。本项目服务端同样不自动清理，但回收站界面已随管理视图移除，当前没有可以承载该提示的位置 |
-| 标签（多对多） | 中 | 需新增两张表与筛选 UI。`v1.md` 已把多级组织列为暂缓，标签属同一维度，需先明确组织维度是否推进 |
-| 全文搜索 | 中 | SQLite FTS5 可用；`v1.md` 列为暂缓项，且需与章节锚点同步维护，本轮不做 |
+| 标签（多对多） | 中 | 需新增两张表与筛选 UI。`docs/项目说明.md` 第 1 节已把多级组织列为不做项，标签属同一维度，需先明确组织维度是否推进 |
+| 全文搜索 | 中 | SQLite FTS5 可用；`docs/项目说明.md` 第 1 节列为不做项，且需与章节锚点同步维护，本轮不做 |
 
 软删除与多字段排序在服务端已具备；列表多选、批量操作及其界面随管理视图移除，不列为待借鉴方向。
 
 不建议照搬的部分：
 
-- **同步与端到端加密**。对方为此维护同步目标适配、加密密钥派生与冲突解决。本项目 `DESIGN.md` 第 7 节明确不做并发冲突处理，单机场景引入同步只会增加状态面。
-- **可嵌套笔记本**。`v1.md` 明确 V1 只做单级分类；改成树形会牵动分类删除策略（当前删分类转未分类）与前端导航结构。
+- **同步与端到端加密**。对方为此维护同步目标适配、加密密钥派生与冲突解决。本项目 `项目说明.md` 第 1 节明确不做并发冲突处理，单机场景引入同步只会增加状态面。
+- **可嵌套笔记本**。`docs/项目说明.md` 第 1 节明确不做多级目录嵌套；改成树形会牵动分类删除策略（当前删分类转未分类）与前端导航结构。
 - **插件体系**。本项目是自用工具，插件沙箱与 API 稳定性的维护成本远高于收益。
 
 ## 信息来源
@@ -152,6 +152,6 @@
 - 笔记本模型（`parent_id`、`deleted_time`）：https://raw.githubusercontent.com/laurent22/joplin/dev/packages/lib/models/Folder.ts
 - 列表多选：https://raw.githubusercontent.com/laurent22/joplin/dev/packages/app-desktop/gui/NoteList/NoteList2.tsx
 - 回收站清空命令：https://api.github.com/repos/laurent22/joplin/contents/packages/app-desktop/commands（`emptyTrash.ts`、`restoreNoteRevision.ts`）
-- 本项目侧事实：`backend/src/qmark/modules/documents/models.py`、`backend/src/qmark/modules/documents/service.py`、`backend/src/qmark/modules/categories/models.py`、`docs/v1.md`、`docs/DESIGN.md`
+- 本项目侧事实：`backend/src/qmark/modules/documents/models.py`、`backend/src/qmark/modules/documents/service.py`、`backend/src/qmark/modules/categories/models.py`、`docs/项目说明.md`
 
 未核实项：批量移动到笔记本、批量打标签的具体命令入口（只核实了多选状态数组与 `emptyTrash`）；`sqlite-vec` 的实际启用范围；UI 交互细节（未运行对方应用）。

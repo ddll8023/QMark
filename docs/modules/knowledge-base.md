@@ -25,7 +25,7 @@
 | `frontend/src/components/LibraryListView.vue` | 知识库列表页：卡片网格（名称首字标记、文档数、最近更新），暂存箱排末并标「系统」；「⋯」分发分类菜单 |
 | `frontend/src/components/DocumentList.vue` | 当前知识库的目录树：单行 27px、缩进 12px、分组为分节标签（无图标、小号宽字距、右侧子项数）、文档尾区只放字数且悬停淡出让位给「⋯」（无悬停设备下「⋯」常驻可见）、选中只改底色与字重；拖拽排序（插入线 / 成为子项描边）；行尾「⋯」与右键菜单；表头为返回与新建两个图标按钮，各带提示 |
 | `frontend/src/components/ContextMenu.vue` | 上下文菜单定位与关闭（由行尾「⋯」或右键触发；外部点击、Esc、外部滚动、缩放），溢出视口翻转 |
-| `frontend/src/components/DocumentDialog.vue` | 文档弹窗：属性态编辑标题、分类与上级文档；移动态选目标文档与同级/子级；左下删除入口。下拉走 `QmSelect`，位置为 `.qm-seg` 平铺 |
+| `frontend/src/components/DocumentDialog.vue` | 文档弹窗：属性态编辑标题、分类与上级文档；移动态选目标文档与同级/子级；左下删除入口。下拉走 `QmSelect`，位置为 `QmRadioGroup` 单选 |
 | `frontend/src/components/ExportDialog.vue` | 导出弹窗：仅承载「保留章节锚点」开关（每次打开回到关闭态），正文与文件名由父级传入，Esc / 遮罩 / 取消关闭 |
 | `frontend/src/components/CategoryDialog.vue` | 分类弹窗：新建与重命名共用，编辑态提供删除 |
 | `frontend/src/components/DocumentEditor.vue` | 基于 CodeMirror 6 承载 `live`（实时预览连续直编）与 `source`（纯源码）态，`read`（纯净阅读）态由 `markdown-it` 渲染并按大纲顺序为标题注入 `id=anchor`（代码卡片与表格容器由渲染器直出，阅读态只补标题锚点）；支持行号沟槽与空行标记、光标移入显露源码/移开渲染、`<!-- qmark-anchor: ... -->` 原子隐藏、格式化微工具条、`focus` 大纲定位与滚动章节上报 |
@@ -63,7 +63,7 @@ Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，KaTeX `trust` 
 
 大纲跟随：`read` 态滚动 → `DocumentEditor` 用 rAF 合并事件，取顶端越过参考线的最后一个 h2–h6 标题 → 上报 `visible-anchor` → 视图只更新 `activeAnchor`；当前章节若被任一层折叠遮挡，大纲先展开整条祖先链再高亮；点击大纲后的 600ms 内忽略滚动上报，避免平滑滚动经过中间章节导致高亮跳变。
 
-编辑与阅读模式：中栏采用「画布底 + 悬浮毛玻璃胶囊工具条 + 居中纸面卡片」，`.qm-seg` 切换 `实时预览（live）/ 纯源码（source）/ 纯净阅读（read）`（快捷键 `⌘E`），支持「行号」开关、「专注」模式（`⌘\`）及左右侧边栏独立动画收缩；`< 768px` 三段标签收成「预览 / 源码 / 阅读」，与目录、大纲、保存留在一行。`live` 态以 CodeMirror 6 连续直编：行号与空行 `↵` 可见、支持跨空行拖选删除、光标移入显露源码/移开渲染，且原子隐藏 `<!-- qmark-anchor: ... -->` 标记行。
+编辑与阅读模式：中栏采用「画布底 + 悬浮毛玻璃胶囊工具条 + 居中纸面卡片」，`QmSegmented`（胶囊形态）切换 `实时预览（live）/ 纯源码（source）/ 纯净阅读（read）`（快捷键 `⌘E`），支持「行号」开关、「专注」模式（`⌘\`）及左右侧边栏独立动画收缩；`< 768px` 三段标签收成「预览 / 源码 / 阅读」，与目录、大纲、保存留在一行。`live` 态以 CodeMirror 6 连续直编：行号与空行 `↵` 可见、支持跨空行拖选删除、光标移入显露源码/移开渲染，且原子隐藏 `<!-- qmark-anchor: ... -->` 标记行。
 
 `.md` 导入：`POST /api/documents/import` 一次接收多个 `files` → 逐篇校验扩展名、2MB 上限与 UTF-8 → 走同一套 `normalize()` 与入库流程，标题取文件名（去扩展名）、一级标题或占位名并裁剪到 200 字 → 正文首个一级标题与最终标题相同时删去该行及其锚点，标题只由字段承载 → `skip_existing` 由设置页的「跳过同名文件」控制（默认开），为真时同分类同名（未删除）直接跳过。响应分 `imported` / `skipped` / `failed` 三组，单篇失败不回滚已写入的文档；前端新建菜单可选多个文件或整个笔记目录（按相对路径剔除 `.obsidian`、`.git` 等隐藏目录），导入后刷新列表、选中首篇并提示汇总。
 
