@@ -92,7 +92,7 @@
 
 - 前端位于 `frontend/`，Vue 3 + Vite + TypeScript；`/api` 开发期代理至 `127.0.0.1:28417`。类型检查用 `npm run type-check`（`vue-tsc --noEmit`），`tsconfig.json` 为 `strict` 模式。
 - 开发入口为 `scripts/start-dev.command`（macOS）与 `scripts/start-dev.cmd`（Windows），默认双启，可用 `--backend` / `--frontend` 单启；环境守卫只提示不自动安装，Ctrl+C 正常停止。脚本注入本地开发默认配置（SQLite `backend/data/qmark.db`、`QMARK_COOKIE_SECURE=false`），外部已设置的环境变量优先。端口：API 28417、Web 28418，避开常用端口。
-- 交互层为三栏工作台：分类栏、文档目录树栏、正文，大纲作为可收起的第四段；主题可选浅色 / 深色 / 跟随系统（默认跟随系统），阅读字号四档（默认 13.5px）。
+- 交互层为三栏工作台：分类栏、文档目录树栏、正文，大纲作为可收起的第四段；主题可选浅色 / 深色 / 跟随系统（默认跟随系统），阅读字号四档（小 13 / 标准 16 / 大 19 / 特大 22px，默认标准，详见第 19、20 节）。
 - 样式令牌集中在 `src/styles/tokens.css`，未引入 Tailwind、Element Plus 或独立图标库；编辑/预览分段用统一 CSS 类。
 - 渲染使用 markdown-it + markdown-it-texmath + KaTeX，禁用 KaTeX `trust` 与通用原始 HTML，仅放行 `data:image/svg+xml` 与经 `DOMParser` 清洗的内联 `<svg>`；纯净阅读态按大纲顺序把 anchor 写入标题 `id`。代码围栏与表格由渲染层直接产出结构：`.qm-code-card`（语言头 + 行号 + 内置多色着色 + 复制）与 `.qm-table-wrap`（圆角、横滚、斑马表），正文、实时预览与题目共用同一份（2026-12-11）。
 - 请求经 `src/api/client.ts` 统一解包 `{code,message,data}` 并映射错误；`useLibrary` 管理加载、保存、新建与导入状态，处理请求取消与过期响应。
@@ -210,7 +210,19 @@
 ## 19. 设置页（当前，2026-12-05）
 
 - **入口与容器**：个人菜单「设置」打开 620px 居中弹窗（方案经静态 demo 确认），Esc、遮罩点击与右上角关闭；改动即时生效，不设底部保存按钮。
-- **设置项**：主题（浅色 / 深色 / 跟随系统，默认跟随系统）、阅读字号（小 12 / 标准 13.5 / 大 16 / 特大 18px，默认标准）、默认打开方式（预览 / 编辑，默认预览）、导入跳过同名文件（默认开）。
-- **生效范围**：主题写入 `html[data-theme]`，深色令牌不再走 `prefers-color-scheme`；「跟随系统」由 `useSettings` 解析并监听系统变化，首帧由 `index.html` 内联脚本先行落值。阅读字号只写 `--reading-size`，作用于长文本正文：知识库预览（`.qm-preview`）与实时/源码编辑（`.qm-cm-host .cm-editor`）、书库章节阅读与作品正文（`.qm-preview`）、书库章节编辑区（`.qm-reader-textarea`）；题库题干、选项、答案与解析（`.qm-qb-stem` / `.qm-qb-option` / `.qm-qb-prose` / `.qm-qb-analysis`）按标准档 15 / 13 / 13 / 12.5px 的倍率随 `--reading-size` 换算；标题、目录、工具条、列表元信息等界面控件不缩放。默认打开方式在每次打开文档时生效；新建文档仍强制编辑，题库跳回仍强制预览。导入跳过同名作为 `skip_existing` 传给接口。
+- **设置项**：主题（浅色 / 深色 / 跟随系统，默认跟随系统）、阅读字号（小 13 / 标准 16 / 大 19 / 特大 22px，默认标准）、默认打开方式（预览 / 编辑，默认预览）、导入跳过同名文件（默认开）。
+- **生效范围**：主题写入 `html[data-theme]`，深色令牌不再走 `prefers-color-scheme`；「跟随系统」由 `useSettings` 解析并监听系统变化，首帧由 `index.html` 内联脚本先行落值。阅读字号只写 `--reading-size`，作用于长文本正文：知识库预览（`.qm-preview`）与实时/源码编辑（`.qm-cm-host .cm-editor`）、书库章节阅读与作品正文（`.qm-preview`）、书库章节编辑区（`.qm-reader-textarea`）；题库题干、选项、答案与解析（`.qm-qb-stem` / `.qm-qb-option` / `.qm-qb-prose` / `.qm-qb-analysis`）以标准档 16px 为基准折算回 15 / 13 / 13 / 12.5px（倍率 0.9375 / 0.8125 / 0.8125 / 0.78125），随 `--reading-size` 等比缩放；标题、目录、工具条、列表元信息等界面控件不缩放。默认打开方式在每次打开文档时生效；新建文档仍强制编辑，题库跳回仍强制预览。导入跳过同名作为 `skip_existing` 传给接口。
 - **状态归属**：`composables/useSettings.ts` 为模块级单例（与 `useTrash` 同模式），四项设置写入 localStorage `qmark.settings`，只保存在本机浏览器、不跨设备。
 - **账号区**：显示当前用户名与退出登录；修改密码需要新增服务端接口，当前标注「即将上线」。
+
+## 20. 阅读排版规范（当前，2026-12-17）
+
+书库阅读页的正文参数按成熟长文阅读规范收敛（依据：WCAG 2.2 1.4.8、W3C《中文排版需求》clreq、Apple HIG、Material Design 3、Baymard），作为后续阅读相关样式（知识库预览、题库阅读面）的统一口径。
+
+- **字号**：默认标准档 16px（桌面中文长文正文起点；Apple HIG 正文 17pt、Material Body 16sp）；四档 13 / 16 / 19 / 22px。`--reading-size` 为单一内联变量，移动端不单独提一档基准——窄屏每行约 20 字由版心宽度自然收缩。
+- **行高**：正文 1.78（`.qm-preview`、`.qm-cm-host .cm-editor`、书库编辑区 1.7），在 clreq 1.5–2.0 与 WCAG 1.5 下限之间；标题 1.35；列表、引用沿用正文行高。
+- **版心（行宽）**：书库阅读与编辑纸面 `.qm-reader-sheet` 取 `max-width: calc(var(--reading-size) * 36 + 84px)`——内容宽 36em 对应每行约 36 个汉字，随阅读字号缩放；84px = `.qm-sheet` 桌面档左右内边距 42×2，≤1080px 内边距降为 28px 后约 37–38 字，始终在 WCAG 1.4.8 的 40 字上限内。知识库纸面仍 840px、题库作答列仍 760px，不在此轮范围。
+- **段距**：`.qm-preview` 段间 `margin: 12px 0`（16px 字号下约 0.75em，落在 0.75–1em）。
+- **对齐与字距**：左对齐、不用两端对齐（中文 justify 会拉出空隙）；正文 `letter-spacing: 0`，仅标题微调负值；书库编辑区 `.qm-reader-textarea` 的 mono + 0.06em 字距只属编辑态，阅读态走 `.qm-preview` 系统无衬线。
+- **颜色与主题**：正文 `--text` 亮色 `#1d1d1f` / 暗色 `#f5f5f7`，对比度约 16.8:1 与 12.9:1（高于 WCAG AAA 7:1），不用纯黑纯白；主题沿用既有浅色/深色两套令牌。
+- **未做（后续项）**：纸色/羊皮纸主题、宋体衬线字体可选、行高与页边距档位、阅读器内 Aa 面板；不引入新色盘。

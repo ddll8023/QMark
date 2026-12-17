@@ -12,12 +12,12 @@ export interface SettingsState {
   skipExisting: boolean
 }
 
-/** 阅读字号四档：标准档与既有正文 13.5px 对齐，默认值不改变现在观感。 */
+/** 阅读字号四档：标准档 16px 为中文长文正文起始字号（桌面推荐 16px，见 docs/DESIGN.md 第 20 节）；默认取标准档。 */
 export const READING_SIZE_PX: Record<ReadingSize, string> = {
-  small: '12px',
-  standard: '13.5px',
-  large: '16px',
-  xlarge: '18px',
+  small: '13px',
+  standard: '16px',
+  large: '19px',
+  xlarge: '22px',
 }
 
 const STORAGE_KEY = 'qmark.settings'

@@ -22,8 +22,9 @@
   /* 布局级过渡（侧栏/右栏宽度与移动端抽屉）：控制在 120–180ms 区间 */
   --dur-layout: 165ms;
   /* 浮层层级梯队（自低到高）：内容内联 6/45/50 → 右键菜单 90 → 弹窗/抽屉遮罩 100 → 抽屉 101 → 筛选 104 → 下拉 105 → 关联选择 108 → 确认框 110 → toast 115 → 轻提示 120。新增浮层按此表取值，不再写孤立数字 */
-  /* 阅读字号：设置页写入，作用于正文与题目阅读面（.qm-preview / .cm-editor / 题库题干选项解析），界面控件不缩放 */
-  --reading-size: 13.5px;
+  /* 阅读字号：设置页写入，作用于正文与题目阅读面（.qm-preview / .cm-editor / 题库题干选项解析），界面控件不缩放。
+     默认 16px 为中文长文桌面正文起点（WCAG/clreq 阅读规范，见 docs/DESIGN.md 第 20 节）；题库按此基准折算回 15/13/13/12.5px */
+  --reading-size: 16px;
   --bg: #f5f5f7;
   --canvas-bg: #eef0f4;
   --surface: #ffffff;
@@ -1388,7 +1389,8 @@ select.qm-input { cursor: pointer; }
   --ok-soft: rgba(29, 138, 78, 0.1);
   --table-fade: rgba(0, 0, 0, 0.16);
   --shadow-btn: 0 1px 2px rgba(0, 0, 0, 0.05);
-  --reading-size: 13.5px;
+  /* 导出卡片固定标准档 16px：题库字号按倍率折算后仍为 15 / 13 / 13 / 12.5px，不随阅读设置缩放 */
+  --reading-size: 16px;
   color: var(--text);
   font-family: var(--font);
   font-size: 13.5px;
@@ -1431,11 +1433,11 @@ select.qm-input { cursor: pointer; }
 .qm-pdf-title p { margin: 0; font-size: 11.5px; color: var(--text-3); }
 .qm-pdf-no { font-weight: 700; }
 
-.qm-qb-stem { font-size: calc(var(--reading-size) * 1.111); line-height: 1.72; letter-spacing: -0.005em; margin-bottom: var(--space-4); }
+.qm-qb-stem { font-size: calc(var(--reading-size) * 0.9375); line-height: 1.72; letter-spacing: -0.005em; margin-bottom: var(--space-4); }
 .qm-qb-stem p { margin: 0 0 10px; }
 .qm-qb-stem p:last-child { margin-bottom: 0; }
 .qm-qb-options { display: flex; flex-direction: column; gap: 8px; margin-bottom: var(--space-4); }
-.qm-qb-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; font-size: calc(var(--reading-size) * 0.963); line-height: 1.6; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
+.qm-qb-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-align: left; font-size: calc(var(--reading-size) * 0.8125); line-height: 1.6; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
 .qm-qb-option:hover { border-color: var(--line-strong); background: var(--surface-2); }
 .qm-qb-option-key { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: 11px; color: var(--text-2); }
 .qm-qb-option-body { flex: 1; min-width: 0; }
@@ -1454,9 +1456,9 @@ select.qm-input { cursor: pointer; }
 .qm-qb-result.no { background: rgba(215, 0, 21, 0.07); color: var(--danger); }
 .qm-qb-answer { border-top: 1px solid var(--line); padding-top: var(--space-4); }
 .qm-qb-answer h3 { margin: 0 0 var(--space-2); font-size: 11px; font-weight: 650; letter-spacing: 0.06em; color: var(--text-3); }
-.qm-qb-prose { font-size: calc(var(--reading-size) * 0.963); line-height: 1.78; }
+.qm-qb-prose { font-size: calc(var(--reading-size) * 0.8125); line-height: 1.78; }
 .qm-qb-prose p { margin: 0 0 10px; }
-.qm-qb-analysis { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--surface-2); font-size: calc(var(--reading-size) * 0.926); line-height: 1.72; color: var(--text-2); }
+.qm-qb-analysis { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: var(--surface-2); font-size: calc(var(--reading-size) * 0.78125); line-height: 1.72; color: var(--text-2); }
 .qm-qb-analysis p { margin: 0 0 8px; }
 .qm-qb-analysis p:last-child { margin: 0; }
 /* 题目区沿用正文的元素排版：此前题库只定了字号，链接、引用、分割线与列表都退回浏览器默认值 */
