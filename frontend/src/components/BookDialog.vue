@@ -72,6 +72,7 @@ const editionPubDate = ref('')
 const editionIsbn13 = ref('')
 const editionDownloadUrl = ref('')
 const editionDownloadNote = ref('')
+const editionReadUrl = ref('')
 
 const jsonRaw = ref('')
 const skipExisting = ref(true)
@@ -172,6 +173,7 @@ function resetForm(book: BookDetail | null): void {
     editionIsbn13.value = ''
     editionDownloadUrl.value = ''
     editionDownloadNote.value = ''
+    editionReadUrl.value = ''
     return
   }
 
@@ -411,7 +413,8 @@ function submitForm(): void {
       editionPubDate.value.trim() ||
       editionIsbn13.value.trim() ||
       editionDownloadUrl.value.trim() ||
-      editionDownloadNote.value.trim(),
+      editionDownloadNote.value.trim() ||
+      editionReadUrl.value.trim(),
   )
 
   const payload: BookCreatePayload = {
@@ -439,6 +442,7 @@ function submitForm(): void {
           isbn13: editionIsbn13.value.trim(),
           download_url: editionDownloadUrl.value.trim(),
           download_note: editionDownloadNote.value.trim(),
+          read_url: editionReadUrl.value.trim(),
         }
       : null,
   }
@@ -679,7 +683,7 @@ const { dragging } = useFileDrop({
 
           <div v-if="!isEdit" class="qm-book-fold">
             <button type="button" class="qm-book-fold-btn" @click="editionOpen = !editionOpen">
-              <span>{{ editionOpen ? '▾' : '▸' }} 主载体与文件下载地址（可选）</span>
+              <span>{{ editionOpen ? '▾' : '▸' }} 主载体与下载 / 在线阅读入口（可选）</span>
             </button>
             <div v-if="editionOpen" class="qm-book-fold-body">
               <div class="qm-book-grid-2">
@@ -699,6 +703,15 @@ const { dragging } = useFileDrop({
                   class="qm-input"
                   maxlength="1024"
                   placeholder="https://... 或网盘/NAS 链接"
+                />
+              </label>
+              <label class="qm-field">
+                <span class="qm-field-label">在线阅读入口（书籍主页，如识典古籍）</span>
+                <input
+                  v-model="editionReadUrl"
+                  class="qm-input"
+                  maxlength="1024"
+                  placeholder="https://www.shidianguji.com/zh/book/..."
                 />
               </label>
               <div class="qm-book-grid-2">

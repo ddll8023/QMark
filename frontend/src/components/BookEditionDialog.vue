@@ -1,4 +1,4 @@
-<!-- 载体版本弹窗：用于给指定书籍添加或编辑版本信息及文件下载地址。 -->
+<!-- 载体版本弹窗：用于给指定书籍添加或编辑版本信息、文件下载地址与在线阅读入口。 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import type { BookEdition, BookEditionInput, EditionFormat } from '../api/books'
@@ -30,6 +30,7 @@ const pubDate = ref('')
 const pageCount = ref('')
 const downloadUrl = ref('')
 const downloadNote = ref('')
+const readUrl = ref('')
 const localError = ref<string | null>(null)
 const urlRef = ref<HTMLInputElement | null>(null)
 
@@ -56,6 +57,7 @@ watch(
     pageCount.value = ed?.page_count !== null && ed?.page_count !== undefined ? String(ed.page_count) : ''
     downloadUrl.value = ed?.download_url ?? ''
     downloadNote.value = ed?.download_note ?? ''
+    readUrl.value = ed?.read_url ?? ''
     nextTick(() => {
       urlRef.value?.focus()
     })
@@ -84,10 +86,11 @@ function submit(): void {
       pubDate.value.trim() ||
       parsedPages !== null ||
       downloadUrl.value.trim() ||
-      downloadNote.value.trim(),
+      downloadNote.value.trim() ||
+      readUrl.value.trim(),
   )
   if (!hasAny) {
-    localError.value = '请至少填写一项版本信息或下载地址'
+    localError.value = '请至少填写一项版本信息、下载地址或在线阅读入口'
     return
   }
 
@@ -104,6 +107,7 @@ function submit(): void {
       clear_page_count: parsedPages === null,
       download_url: downloadUrl.value.trim(),
       download_note: downloadNote.value.trim(),
+      read_url: readUrl.value.trim(),
     },
     props.edition?.id ?? null,
   )
@@ -122,7 +126,7 @@ function submit(): void {
         @keydown.esc.stop="emit('close')"
       >
         <div class="qm-dialog-head">
-          <h2 id="qm-edition-dialog-title">{{ isEdit ? '编辑版本与下载地址' : '添加版本与下载地址' }}</h2>
+          <h2 id="qm-edition-dialog-title">{{ isEdit ? '编辑版本与链接' : '添加版本与链接' }}</h2>
         </div>
 
         <div class="qm-dialog-body qm-edition-body">
@@ -151,6 +155,16 @@ function submit(): void {
           <label class="qm-field">
             <span class="qm-field-label">下载说明 / 提取码</span>
             <input v-model="downloadNote" class="qm-input" placeholder="如：提取码 1234 / 无水印版" />
+          </label>
+
+          <label class="qm-field">
+            <span class="qm-field-label">在线阅读入口（书籍主页，如识典古籍）</span>
+            <input
+              v-model="readUrl"
+              class="qm-input"
+              maxlength="1024"
+              placeholder="https://www.shidianguji.com/zh/book/..."
+            />
           </label>
 
           <div class="qm-edition-grid">

@@ -26,6 +26,7 @@ import sys
 
 from sqlalchemy import MetaData, UniqueConstraint, create_engine
 from sqlalchemy import types as sa_types
+from sqlalchemy.dialects.mysql import TINYINT as MySQLTINYINT
 
 # 显式导入全部业务模型：Base 本身不导入业务模块，不导入则 Base.metadata 为空。
 import qmark.modules.auth.models  # noqa: F401,E402
@@ -43,8 +44,11 @@ def type_signature(col_type: object) -> tuple[str, int | None]:
     """把方言类型归一到可比对的族。
 
     MySQL 的 TEXT / MEDIUMTEXT 与 SQLite 的 TEXT 归为同一族；长度只对字符串有意义。
+    MySQL 的 TINYINT(1) 是 Boolean 的线上载体，反射类型不是 sa.Boolean，需按 bool 族处理。
     """
-    if isinstance(col_type, sa_types.Boolean):
+    if isinstance(col_type, sa_types.Boolean) or (
+        isinstance(col_type, MySQLTINYINT) and getattr(col_type, "display_width", None) == 1
+    ):
         return ("bool", None)
     if isinstance(col_type, sa_types.String):
         return ("string", getattr(col_type, "length", None))
@@ -193,7 +197,7 @@ def main() -> int:
         compare_columns(code_table, online_table, blocking, warnings, infos)
         compare_indexes(code_table, online_table, blocking, warnings)
 
-    for extra in sorted(set(online.tables) - set(Base.metadata.tables)):
+    for extra in sorted(set(online.tables) - set(Base.metadata.tables) - {"alembic_version"}):
         warnings.append(f"{extra}: 线上存在但代码已无对应表，确认是否为历史残留")
 
     print_report(blocking, warnings, infos)

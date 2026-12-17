@@ -3,6 +3,7 @@
 import re
 from collections import defaultdict
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 from sqlalchemy import delete, exists, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -86,14 +87,68 @@ def _validate_cover_url(url: str) -> str:
     raise DomainError("封面链接仅支持 http(s):// 或图片 data:image/ 地址")
 
 
-def _validate_download_url(url: str) -> str:
-    """下载地址允许常见传输协议或纯文本路径，但严禁脚本或 data 伪协议。"""
+def _validate_external_url(url: str, label: str) -> str:
+    """外部链接允许常见传输协议或纯文本路径，但严禁脚本或 data 伪协议。
+
+    匹配前剔除控制字符与空白，避免 `java\tscript:` 之类写法绕过黑名单；
+    保留原有非 http(s) 下载协议兼容，仅拦截危险伪协议。
+    """
     cleaned = url.strip()
     if not cleaned:
         return ""
-    if _DANGEROUS_URL_RE.match(cleaned):
-        raise DomainError("下载地址包含不安全协议")
+    probe = re.sub(r"[\x00-\x20]+", "", cleaned)
+    if _DANGEROUS_URL_RE.match(probe):
+        raise DomainError(f"{label}包含不安全协议")
     return cleaned
+
+
+def _validate_download_url(url: str) -> str:
+    """下载地址校验：允许常见传输协议或纯文本路径，拦截危险伪协议。"""
+    return _validate_external_url(url, "下载地址")
+
+
+def _validate_read_url(url: str) -> str:
+    """在线阅读网址校验：与下载地址共用安全校验，拦截危险伪协议。"""
+    return _validate_external_url(url, "在线阅读网址")
+
+
+def _read_url_identity(url: str) -> tuple[str, str] | None:
+    """提取外部阅读链接的 host 与识典古籍 bookId，非 http(s) 链接返回 None。"""
+    parsed = urlsplit(url.strip())
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return None
+    host = parsed.netloc.lower()
+    book_id = ""
+    if host.endswith("shidianguji.com"):
+        match = re.match(r"^/(?:[a-zA-Z-]{2,8}/)?book/([^/?#]+)", parsed.path)
+        if match:
+            book_id = match.group(1)
+    return host, book_id
+
+
+def _ensure_read_position_matches_editions(
+    session: Session, book_id: int, last_read_url: str
+) -> None:
+    """续读位置与已有版本入口至少匹配一个同站同书来源，否则拒绝保存。"""
+    entry_urls = session.execute(
+        select(BookEdition.read_url).where(
+            BookEdition.book_id == book_id, BookEdition.read_url != ""
+        )
+    ).scalars().all()
+    identities = [
+        identity
+        for url in entry_urls
+        if (identity := _read_url_identity(url)) is not None
+    ]
+    if not identities:
+        return
+    target = _read_url_identity(last_read_url)
+    if target is None:
+        return
+    if not any(
+        target[0] == host and target[1] == book_id_part for host, book_id_part in identities
+    ):
+        raise DomainError("续读位置与版本入口不在同一书籍或站点")
 
 
 def _derive_title_sort(title: str) -> str:
@@ -117,6 +172,7 @@ def _edition_has_content(edition: BookEditionIn) -> bool:
             edition.format != "",
             edition.download_url.strip(),
             edition.download_note.strip(),
+            edition.read_url.strip(),
         ]
     )
 
@@ -175,6 +231,7 @@ def _create_edition_row(session: Session, book_id: int, payload: BookEditionIn) 
         format=payload.format,
         download_url=_validate_download_url(payload.download_url),
         download_note=payload.download_note.strip(),
+        read_url=_validate_read_url(payload.read_url),
     )
     session.add(edition)
     session.flush()
@@ -334,6 +391,8 @@ def book_to_detail(session: Session, book: Book) -> BookDetailOut:
         description=book.description,
         started_at=book.started_at,
         finished_at=book.finished_at,
+        last_read_url=book.last_read_url,
+        last_read_label=book.last_read_label,
         chapters=chapters,
         editions=editions_map.get(book.id, []),
     )
@@ -738,6 +797,13 @@ def update_book(session: Session, payload: BookUpdateRequest) -> Book:
             book.finished_at = None
         elif payload.finished_at is not None:
             book.finished_at = payload.finished_at
+        if payload.last_read_url is not None:
+            last_read_url = _validate_read_url(payload.last_read_url)
+            if last_read_url:
+                _ensure_read_position_matches_editions(session, book.id, last_read_url)
+            book.last_read_url = last_read_url
+        if payload.last_read_label is not None:
+            book.last_read_label = payload.last_read_label.strip()
 
         if payload.authors is not None:
             book.author_sort = _sync_authors(session, book.id, payload.authors)
@@ -860,7 +926,7 @@ def create_edition(session: Session, payload: BookEditionCreateRequest) -> BookE
         if book.deleted_at is not None:
             raise DomainError("请先从回收站恢复书籍后再添加版本")
         if not _edition_has_content(payload):
-            raise DomainError("请至少填写一项版本信息或下载地址")
+            raise DomainError("请至少填写一项版本信息、下载地址或在线阅读网址")
         edition = _create_edition_row(session, book.id, payload)
         book.updated_at = _utcnow()
     return edition
@@ -896,6 +962,8 @@ def update_edition(session: Session, payload: BookEditionUpdateRequest) -> BookE
             edition.download_url = _validate_download_url(payload.download_url)
         if payload.download_note is not None:
             edition.download_note = payload.download_note.strip()
+        if payload.read_url is not None:
+            edition.read_url = _validate_read_url(payload.read_url)
         edition.updated_at = _utcnow()
         book.updated_at = _utcnow()
     return edition

@@ -55,6 +55,9 @@ class Book(Base):
     rating: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     started_at: Mapped[date | None] = mapped_column(Date, nullable=True, default=None)
     finished_at: Mapped[date | None] = mapped_column(Date, nullable=True, default=None)
+    # 外部在线阅读（如识典古籍）续读位置：章节链接与可读位置标签，空表示尚未记录
+    last_read_url: Mapped[str] = mapped_column(String(1024), nullable=False, default="", server_default="")
+    last_read_label: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -84,6 +87,8 @@ class BookEdition(Base):
     format: Mapped[str] = mapped_column(String(32), nullable=False, default="", server_default="")
     download_url: Mapped[str] = mapped_column(String(1024), nullable=False, default="", server_default="")
     download_note: Mapped[str] = mapped_column(String(255), nullable=False, default="", server_default="")
+    # 第三方在线阅读网址（如识典古籍），与文件下载地址分列，不计入「含下载地址」筛选
+    read_url: Mapped[str] = mapped_column(String(1024), nullable=False, default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now(), onupdate=func.now()

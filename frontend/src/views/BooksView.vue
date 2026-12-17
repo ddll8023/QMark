@@ -151,6 +151,26 @@ const editingEdition = ref<BookEdition | null>(null)
 const editionSaving = ref(false)
 const editionDialogError = ref<string | null>(null)
 
+const readPosEditing = ref(false)
+const readPosSaving = ref(false)
+const readUrlDraft = ref('')
+const readLabelDraft = ref('')
+
+/** 首个带 http(s) 在线阅读入口的版本，用作尚未记录续读位置时的默认开始阅读入口。 */
+const defaultReadEntry = computed(() => {
+  const editions = current.value?.editions ?? []
+  return editions.find((ed) => isHttpUrl(ed.read_url)) ?? null
+})
+
+/** 已记录续读位置但当前版本入口均不匹配时提示；无版本入口或无法解析时不提示。 */
+const lastReadMismatch = computed(() => {
+  const book = current.value
+  if (!book || !book.last_read_url) return false
+  const entryUrls = book.editions.map((ed) => ed.read_url).filter((url) => isHttpUrl(url))
+  if (!entryUrls.length) return false
+  return !entryUrls.some((url) => sameReadSource(url, book.last_read_url))
+})
+
 const shelfDialogOpen = ref(false)
 const editingShelf = ref<BookShelf | null>(null)
 const shelfSaving = ref(false)
@@ -353,6 +373,7 @@ watch(
     headScrolled.value = false
     descExpanded.value = false
     descOverflow.value = false
+    readPosEditing.value = false
     if (drawerBodyRef.value) drawerBodyRef.value.scrollTop = 0
     void measureDesc()
   },
@@ -739,8 +760,71 @@ async function copyDownloadUrl(url: string): Promise<void> {
   }
 }
 
+async function copyReadUrl(url: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(url)
+    pushToast({ message: '已复制在线阅读网址' })
+  } catch {
+    pushToast({ message: '复制失败，请手动选中复制' })
+  }
+}
+
+function openReadPosEdit(): void {
+  if (!current.value || readPosSaving.value) return
+  readUrlDraft.value = current.value.last_read_url ?? ''
+  readLabelDraft.value = current.value.last_read_label ?? ''
+  readPosEditing.value = true
+}
+
+async function saveReadPosition(): Promise<void> {
+  if (!current.value || current.value.deleted_at || readPosSaving.value) return
+  const targetId = current.value.id
+  readPosSaving.value = true
+  try {
+    const updated = await updateBook({
+      id: targetId,
+      last_read_url: readUrlDraft.value.trim(),
+      last_read_label: readLabelDraft.value.trim(),
+    })
+    if (current.value?.id === targetId) {
+      current.value = updated
+      readPosEditing.value = false
+      pushToast({ message: '已保存阅读位置' })
+    }
+    await books.loadList()
+  } catch (error) {
+    pushToast({ message: messageOf(error, '保存阅读位置失败') })
+  } finally {
+    readPosSaving.value = false
+  }
+}
+
 function isHttpUrl(url: string): boolean {
   return /^https?:\/\//i.test(url.trim())
+}
+
+/** 提取外部阅读链接的 host 与识典古籍 bookId，用于判断续读位置与版本入口是否同源。 */
+function readUrlIdentity(url: string): { host: string; bookId: string } | null {
+  try {
+    const parsed = new URL(url.trim())
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    const host = parsed.host.toLowerCase()
+    let bookId = ''
+    if (host.endsWith('shidianguji.com')) {
+      const match = parsed.pathname.match(/^\/(?:[a-zA-Z-]{2,8}\/)?book\/([^/?#]+)/)
+      if (match) bookId = match[1]
+    }
+    return { host, bookId }
+  } catch {
+    return null
+  }
+}
+
+function sameReadSource(entryUrl: string, lastReadUrl: string): boolean {
+  const entry = readUrlIdentity(entryUrl)
+  const last = readUrlIdentity(lastReadUrl)
+  if (!entry || !last) return true
+  return entry.host === last.host && entry.bookId === last.bookId
 }
 </script>
 
@@ -1566,14 +1650,74 @@ function isHttpUrl(url: string): boolean {
                 <p v-else class="qm-muted">尚未录入书籍正文，可进入阅读器手动分章录入或导入 .txt / .md 自动拆章。</p>
               </section>
 
+              <section v-if="!current.deleted_at" class="qm-drawer-sec">
+                <div class="qm-drawer-sec-head">
+                  <h3>上次读到 <span class="qm-sec-sub">外部在线阅读</span></h3>
+                  <QmButton variant="secondary" size="sm" :disabled="readPosSaving" @click="openReadPosEdit">
+                    {{ current.last_read_url || current.last_read_label ? '更新位置' : '记录位置' }}
+                  </QmButton>
+                </div>
+                <div v-if="readPosEditing" class="qm-readpos-form">
+                  <label class="qm-field">
+                    <span class="qm-field-label">上次读到（章节网址）</span>
+                    <input
+                      v-model="readUrlDraft"
+                      class="qm-input"
+                      maxlength="1024"
+                      placeholder="https://www.shidianguji.com/zh/book/.../chapter/..."
+                    />
+                  </label>
+                  <label class="qm-field">
+                    <span class="qm-field-label">位置说明</span>
+                    <input v-model="readLabelDraft" class="qm-input" maxlength="255" placeholder="如：卷五 · 汉纪七 / 读到第 12 页" />
+                  </label>
+                  <div class="qm-readpos-actions">
+                    <QmButton variant="secondary" size="sm" @click="readPosEditing = false">取消</QmButton>
+                    <QmButton variant="primary" size="sm" :loading="readPosSaving" @click="saveReadPosition">保存</QmButton>
+                  </div>
+                </div>
+                <div v-else-if="current.last_read_url || current.last_read_label" class="qm-readpos-card">
+                  <div class="qm-readpos-info">
+                    <strong>{{ current.last_read_label || '已记录章节位置' }}</strong>
+                    <QmTooltip v-if="current.last_read_url" class="qm-edition-url-tooltip" :text="current.last_read_url">
+                      <code class="qm-edition-url">{{ current.last_read_url }}</code>
+                    </QmTooltip>
+                    <p v-if="lastReadMismatch" class="qm-readpos-hint">未找到匹配的版本入口，继续阅读将打开已记录的章节。</p>
+                  </div>
+                  <div class="qm-edition-dl-ops">
+                    <QmButton v-if="current.last_read_url" variant="secondary" size="sm" class="qm-url-btn" @click="copyReadUrl(current.last_read_url)">
+                      复制
+                    </QmButton>
+                    <a
+                      v-if="isHttpUrl(current.last_read_url)"
+                      :href="current.last_read_url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="qm-edition-open qm-url-btn"
+                    >继续阅读 ↗</a>
+                  </div>
+                </div>
+                <div v-else class="qm-readpos-empty">
+                  <p v-if="defaultReadEntry" class="qm-muted">尚未记录上次读到；可先打开版本入口开始阅读，再回来记录章节位置。</p>
+                  <p v-else class="qm-muted">尚未记录上次读到；先在「版本与链接」添加在线阅读入口，或直接记录章节网址。</p>
+                  <a
+                    v-if="defaultReadEntry"
+                    :href="defaultReadEntry.read_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="qm-edition-open qm-url-btn"
+                  >开始阅读 ↗</a>
+                </div>
+              </section>
+
               <section class="qm-drawer-sec">
                 <div class="qm-drawer-sec-head">
-                  <h3>版本与文件下载地址（{{ current.editions.length }}）</h3>
+                  <h3>版本与链接（{{ current.editions.length }}）</h3>
                   <QmButton v-if="!current.deleted_at" variant="secondary" size="sm" @click="openCreateEdition">
                     ＋ 添加版本
                   </QmButton>
                 </div>
-                <div v-if="!current.editions.length" class="qm-muted">暂未记录载体版本或文件下载地址</div>
+                <div v-if="!current.editions.length" class="qm-muted">暂未记录载体版本、下载地址或在线阅读网址</div>
                 <ul v-else class="qm-edition-list">
                   <li v-for="ed in current.editions" :key="ed.id" class="qm-edition-card">
                     <div class="qm-edition-head">
@@ -1611,6 +1755,23 @@ function isHttpUrl(url: string): boolean {
                       </div>
                     </div>
                     <p v-if="ed.download_note" class="qm-edition-note"><span>说明</span><code class="qm-note-code">{{ ed.download_note }}</code></p>
+                    <div v-if="ed.read_url" class="qm-edition-dl">
+                      <QmTooltip class="qm-edition-url-tooltip" :text="ed.read_url">
+                        <code class="qm-edition-url">{{ ed.read_url }}</code>
+                      </QmTooltip>
+                      <div class="qm-edition-dl-ops">
+                        <QmButton variant="secondary" size="sm" class="qm-url-btn" @click="copyReadUrl(ed.read_url)">
+                          复制
+                        </QmButton>
+                        <a
+                          v-if="isHttpUrl(ed.read_url)"
+                          :href="ed.read_url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="qm-edition-open qm-url-btn"
+                        >访问入口 ↗</a>
+                      </div>
+                    </div>
                   </li>
                 </ul>
               </section>
@@ -3172,6 +3333,69 @@ function isHttpUrl(url: string): boolean {
   background: var(--surface-2);
   color: var(--text);
   word-break: break-all;
+}
+
+.qm-readpos-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 9px 10px 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.qm-readpos-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.qm-readpos-info strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.qm-readpos-info .qm-edition-url {
+  flex: none;
+}
+
+.qm-readpos-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.qm-readpos-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.qm-readpos-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qm-readpos-empty .qm-muted {
+  margin: 0;
+}
+
+.qm-readpos-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-3);
 }
 
 /* 抽屉吸底主操作栏：与顶栏同毛玻璃层，左侧章节/字数摘要、右侧进入阅读；安全区让位给全面屏手势条 */

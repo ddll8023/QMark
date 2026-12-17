@@ -41,6 +41,7 @@ class BookEditionIn(BaseModel):
     format: EditionFormat = ""
     download_url: str = Field(default="", max_length=1024)
     download_note: str = Field(default="", max_length=255)
+    read_url: str = Field(default="", max_length=1024)
 
 
 class BookCreateRequest(BaseModel):
@@ -84,6 +85,8 @@ class BookUpdateRequest(BaseModel):
     clear_started_at: bool = False
     finished_at: date | None = None
     clear_finished_at: bool = False
+    last_read_url: str | None = Field(default=None, max_length=1024)
+    last_read_label: str | None = Field(default=None, max_length=255)
     authors: list[BookAuthorIn] | None = None
     tags: list[str] | None = None
     shelf_ids: list[int] | None = None
@@ -160,6 +163,7 @@ class BookEditionUpdateRequest(BaseModel):
     format: EditionFormat | None = None
     download_url: str | None = Field(default=None, max_length=1024)
     download_note: str | None = Field(default=None, max_length=255)
+    read_url: str | None = Field(default=None, max_length=1024)
 
 
 class BookEditionIdRequest(BaseModel):
@@ -257,6 +261,7 @@ class BookEditionOut(BaseModel):
     format: str
     download_url: str
     download_note: str
+    read_url: str
     created_at: datetime
     updated_at: datetime
 
@@ -410,6 +415,8 @@ class BookDetailOut(BookSummaryOut):
     description: str
     started_at: date | None
     finished_at: date | None
+    last_read_url: str
+    last_read_label: str
     chapters: list[BookChapterSummaryOut]
     editions: list[BookEditionOut]
 

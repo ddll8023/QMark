@@ -55,6 +55,8 @@ export interface BookEdition {
   format: EditionFormat
   download_url: string
   download_note: string
+  /** 第三方在线阅读网址（如识典古籍），与文件下载地址分列。 */
+  read_url: string
   created_at: string
   updated_at: string
 }
@@ -69,6 +71,7 @@ export interface BookEditionInput {
   format?: EditionFormat
   download_url?: string
   download_note?: string
+  read_url?: string
 }
 
 export interface BookSummary {
@@ -135,6 +138,9 @@ export interface BookDetail extends BookSummary {
   description: string
   started_at: string | null
   finished_at: string | null
+  /** 外部在线阅读的上次位置：章节链接与可读位置标签。 */
+  last_read_url: string
+  last_read_label: string
   chapters: BookChapterSummary[]
   editions: BookEdition[]
 }
@@ -212,6 +218,8 @@ export interface BookUpdatePayload extends Omit<BookCreatePayload, 'title' | 'ed
   clear_rating?: boolean
   clear_started_at?: boolean
   clear_finished_at?: boolean
+  last_read_url?: string | null
+  last_read_label?: string | null
 }
 
 export interface BookImportItem {
