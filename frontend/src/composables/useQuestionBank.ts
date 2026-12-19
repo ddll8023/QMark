@@ -50,6 +50,8 @@ export function useQuestionBank() {
 
   /** 请求序号：筛选切换较快时丢弃过期响应。 */
   let listSeq = 0
+  /** 详情请求序号：连续切题时晚到的旧响应不得覆盖最新选中题。 */
+  let selectSeq = 0
 
   async function loadCategories(): Promise<void> {
     try {
@@ -173,16 +175,22 @@ export function useQuestionBank() {
     await load({ pick: delta > 0 ? 'first' : 'last' })
   }
 
-  /** 读取题目详情；force 为真时忽略「已是当前题」的短路，保存后必须用它拿到新的关联与正文。 */
+  /** 读取题目详情；force 为真时忽略「已是当前题」的短路，保存后必须用它拿到新的关联与正文；
+   *  连续切题只采纳最后一次请求的响应，晚到的旧响应直接丢弃。 */
   async function select(id: number | null, force = false): Promise<void> {
     if (id === null) {
+      selectSeq += 1
       current.value = null
       return
     }
     if (!force && current.value?.id === id) return
+    const seq = ++selectSeq
     try {
-      current.value = await fetchQuestion(id)
+      const detail = await fetchQuestion(id)
+      if (seq !== selectSeq) return
+      current.value = detail
     } catch (cause) {
+      if (seq !== selectSeq) return
       error.value = messageOf(cause, '题目加载失败')
     }
   }

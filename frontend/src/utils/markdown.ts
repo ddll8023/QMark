@@ -1,5 +1,6 @@
 /** Markdown 渲染配置：正文与题目（题干 / 选项 / 答案 / 解析）必须共用同一套 GFM + LaTeX + 安全 SVG 规则，
- *  代码块（卡片 + 行号 + 着色）与表格容器也由这里统一产出，避免两处观感分叉。 */
+ *  围栏代码块（SVG 直接成图，其余为卡片 + 行号 + 着色）与表格容器也由这里统一产出，避免两处观感分叉；
+ *  列表纯文本摘要（plainExcerpt）与 SVG 围栏扫描/归一化同样由此导出。 */
 import MarkdownIt from 'markdown-it'
 import texmath from 'markdown-it-texmath'
 import katex from 'katex'
@@ -12,6 +13,12 @@ const SVG_CLOSE_RE = /<\/svg>/i
 const SVG_INLINE_RE = /^<svg\b[^>]*>[\s\S]*?<\/svg>/i
 const DANGEROUS_URI_RE = /^\s*(?:javascript:|data:text\/html)/i
 
+/** 围栏内容判定：整段就是一个 `<svg>…</svg>` 时按图形渲染，不依赖围栏语言名。 */
+export function isSvgFence(code: string): boolean {
+  const text = code.trim()
+  return /^<svg(?:\s|>|\/|$)/i.test(text) && /<\/svg>$/i.test(text)
+}
+
 /** 清洗内联 SVG：剔除脚本、外部对象、事件属性与危险链接，其余 HTML 仍由 html:false 拦截。 */
 function sanitizeSvg(raw: string): string | null {
   if (typeof DOMParser === 'undefined') return null
@@ -20,9 +27,14 @@ function sanitizeSvg(raw: string): string | null {
   const root = doc.documentElement
   if (!root || root.tagName.toLowerCase() !== 'svg') return null
 
-  root.querySelectorAll('script, foreignObject').forEach((node) => node.remove())
   const all = [root, ...root.querySelectorAll('*')]
   for (const el of all) {
+    // XML 解析标签名大小写敏感，querySelectorAll('script, foreignObject') 会漏掉全小写变体，按 localName 统一判定
+    const tag = el.localName.toLowerCase()
+    if (tag === 'script' || tag === 'foreignobject') {
+      el.remove()
+      continue
+    }
     for (const attr of [...el.attributes]) {
       const name = attr.name.toLowerCase()
       if (name.startsWith('on')) {
@@ -54,13 +66,13 @@ function registerSafeSvg(markdown: MarkdownIt): void {
     if (!foundClose) return false
 
     const raw = state.getLines(startLine, nextLine + 1, state.blkIndent, false)
-    const clean = sanitizeSvg(raw)
-    if (!clean) return false
+    const figure = renderSvgFigure(raw)
+    if (!figure) return false
     if (silent) return true
 
     const token = state.push('html_block', '', 0)
     token.map = [startLine, nextLine + 1]
-    token.content = `<div class="qm-svg-wrap">${clean}</div>\n`
+    token.content = `${figure}\n`
     state.line = nextLine + 1
     return true
   })
@@ -80,6 +92,12 @@ function registerSafeSvg(markdown: MarkdownIt): void {
     state.pos += match[0].length
     return true
   })
+}
+
+/** 图形的唯一产出：清洗后的内联 SVG 包进滚动容器；清洗或解析失败返回 null 由调用方回退。 */
+export function renderSvgFigure(raw: string): string | null {
+  const clean = sanitizeSvg(raw)
+  return clean ? `<div class="qm-svg-wrap">${clean}</div>` : null
 }
 
 /** 转义到属性值：语言名来自围栏标记，属不可信输入。 */
@@ -109,7 +127,7 @@ export function renderCodeCard(lang: string, code: string): string {
   )
 }
 
-/** 创建渲染器：代码卡片与表格容器在规则层产出，正文与题目共用同一份配置，调用方不再追加渲染规则。 */
+/** 创建渲染器：代码卡片、SVG 围栏图形与表格容器在规则层产出，正文与题目共用同一份配置，调用方不再追加渲染规则。 */
 export function createMarkdown(): MarkdownIt {
   const markdown = new MarkdownIt({ html: false, linkify: true })
   markdown.use(texmath, {
@@ -117,11 +135,16 @@ export function createMarkdown(): MarkdownIt {
     delimiters: 'dollars',
     katexOptions: { trust: false, throwOnError: false },
   })
-  // 围栏代码块直接产出卡片：语言头、行号、着色与复制入口一次成型，避免挂载后再遍历 DOM 改结构。
+  // 围栏代码块：内容整段是 SVG 时直接出图形（与裸内联 SVG 同容器），其余产出代码卡片。
   markdown.renderer.rules.fence = (tokens, idx) => {
     const token = tokens[idx]
+    const code = token.content.replace(/\n$/, '')
+    if (isSvgFence(code)) {
+      const figure = renderSvgFigure(code)
+      if (figure) return `${figure}\n`
+    }
     const info = token.info.trim().split(/\s+/)[0] ?? ''
-    return `${renderCodeCard(info, token.content.replace(/\n$/, ''))}\n`
+    return `${renderCodeCard(info, code)}\n`
   }
   // 表格包一层容器：圆角与横向滚动交给容器，表头底色和斑马纹才不会被滚动裁断。
   markdown.renderer.rules.table_open = () => '<div class="qm-table-wrap"><table>\n'
@@ -136,4 +159,85 @@ const renderer = createMarkdown()
 /** 渲染一段 Markdown 片段，空输入返回空串。 */
 export function renderMarkdown(source: string): string {
   return source ? renderer.render(source) : ''
+}
+
+const FENCE_OPEN_RE = /^\s*(`{3,}|~{3,})/
+const TABLE_SEP_LINE_RE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/
+
+interface FenceRange {
+  /** 开围栏行号（0 起）。 */
+  start: number
+  /** 闭围栏行号；未闭合时等于总行数。 */
+  end: number
+  body: string
+}
+
+/** 按行遍历围栏代码块；未闭合的围栏延续到文末。 */
+function* fenceRanges(source: string): Generator<FenceRange> {
+  const lines = source.split('\n')
+  let i = 0
+  while (i < lines.length) {
+    const open = FENCE_OPEN_RE.exec(lines[i])
+    if (!open) {
+      i += 1
+      continue
+    }
+    const closeRe = new RegExp(`^\\s*${open[1][0]}{${open[1].length},}\\s*$`)
+    const start = i
+    const body: string[] = []
+    i += 1
+    while (i < lines.length && !closeRe.test(lines[i])) {
+      body.push(lines[i])
+      i += 1
+    }
+    yield { start, end: i, body: body.join('\n') }
+    i += 1
+  }
+}
+
+/** 抽取文本中所有 SVG 围栏的内容：Word 导出据此预渲染内嵌图片。 */
+export function svgFenceSources(source: string): string[] {
+  const found: string[] = []
+  if (!source) return found
+  for (const range of fenceRanges(source)) {
+    if (isSvgFence(range.body)) found.push(svgFenceKey(range.body))
+  }
+  return found
+}
+
+/** SVG 源文归一化键：围栏缩进与行首空白不影响同一图形的去重与查找。 */
+export function svgFenceKey(code: string): string {
+  return code
+    .trim()
+    .split('\n')
+    .map((line) => line.trim())
+    .join('\n')
+}
+
+const LINE_PREFIX_RE = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)/
+
+/** 列表摘要：把 Markdown 压成单行纯文本，围栏块整体剔除（SVG 成图时记作〔图〕），避免源码挤进题目卡片。 */
+export function plainExcerpt(source: string): string {
+  if (!source) return ''
+  const lines = source.split('\n')
+  const byStart = new Map([...fenceRanges(source)].map((range) => [range.start, range]))
+  const out: string[] = []
+  for (let i = 0; i < lines.length; i += 1) {
+    const range = byStart.get(i)
+    if (range) {
+      if (isSvgFence(range.body) && renderSvgFigure(range.body)) out.push('〔图〕')
+      i = range.end
+      continue
+    }
+    if (!TABLE_SEP_LINE_RE.test(lines[i])) out.push(lines[i].replace(LINE_PREFIX_RE, ''))
+  }
+  return out
+    .join(' ')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\|/g, ' ')
+    .replace(/\*\*|__|~~/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }

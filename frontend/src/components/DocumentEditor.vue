@@ -15,7 +15,7 @@ import {
 } from '@codemirror/view'
 import type { DecorationSet, ViewUpdate } from '@codemirror/view'
 import katex from 'katex'
-import { createMarkdown, renderCodeCard, renderMarkdown } from '../utils/markdown'
+import { createMarkdown, isSvgFence, renderCodeCard, renderMarkdown, renderSvgFigure } from '../utils/markdown'
 import type { Heading } from '../api/types'
 import QmTooltip from './QmTooltip.vue'
 
@@ -47,6 +47,8 @@ const html = ref('')
 let view: EditorView | null = null
 let syncingExternal = false
 let scrollFrame = 0
+/** 已注册 scroll 监听的外层画布节点：画布不属于本组件，卸载时逐个移除。 */
+let scrollStages: Element[] = []
 let lastAnchor: string | null = null
 
 const gutterComp = new Compartment()
@@ -56,6 +58,13 @@ const anchorComp = new Compartment()
 const ANCHOR_LINE_RE = /^[ \t]*<!--\s*qmark-anchor:[^>]*-->[ \t]*$/
 const HEADING_LINE_RE = /^(#{1,6})\s+\S/
 const FENCE_LINE_RE = /^\s*(```+|~~~+)/
+
+/** 围栏闭合判定：同字符、长度不少于开围栏且其后只有空白（与 markdown-it 口径一致）。 */
+function isFenceClose(line: string, open: string): boolean {
+  const marker = FENCE_LINE_RE.exec(line)?.[1]
+  if (!marker) return false
+  return marker[0] === open[0] && marker.length >= open.length && line.trim().length === marker.length
+}
 
 const isEditing = computed<boolean>(() => props.mode === 'live' || props.mode === 'source')
 
@@ -325,8 +334,7 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
       const lang = text.slice(text.indexOf(fenceMarker) + fenceMarker.length).trim()
       let closeLn = -1
       for (let k = ln + 1; k <= doc.lines; k += 1) {
-        const t = doc.line(k).text.trim()
-        if (t.startsWith(fenceMarker[0].repeat(fenceMarker.length)) && /^[`~]+\s*$/.test(t)) {
+        if (isFenceClose(doc.line(k).text, fenceMarker)) {
           closeLn = k
           break
         }
@@ -336,12 +344,17 @@ function buildBlockDecorations(state: EditorState): DecorationSet {
         if (!hasSelectionOverlap(state, line.from, endLine.to)) {
           const codeLines: string[] = []
           for (let k = ln + 1; k < closeLn; k += 1) codeLines.push(doc.line(k).text)
+          const code = codeLines.join('\n')
+          // SVG 围栏直接出图形，与纯 Markdown 渲染同容器；其余围栏仍是代码卡片
+          const figure = isSvgFence(code) ? renderSvgFigure(code) : null
           builder.add(
             line.from,
             endLine.to,
             Decoration.replace({
               block: true,
-              widget: new CodeBlockPreviewWidget(lang, codeLines.join('\n'), line.from),
+              widget: figure
+                ? new BlockPreviewWidget('svg', figure, line.from)
+                : new CodeBlockPreviewWidget(lang, code, line.from),
             }),
           )
         }
@@ -746,11 +759,11 @@ const livePreviewPlugin = ViewPlugin.fromClass(
         let isFenceLine = false
 
         if (fenceMatch) {
-          const marker = fenceMatch[1].slice(0, 3)
+          const marker = fenceMatch[1]
           if (!fence) {
             fence = marker
             isFenceLine = true
-          } else if (marker === fence) {
+          } else if (isFenceClose(text, fence)) {
             fence = ''
             isFenceLine = true
           }
@@ -875,9 +888,9 @@ function headingLines(source: string): number[] {
   source.split('\n').forEach((line, index) => {
     const fenceMatch = FENCE_LINE_RE.exec(line)
     if (fenceMatch) {
-      const marker = fenceMatch[1].slice(0, 3)
+      const marker = fenceMatch[1]
       if (!fence) fence = marker
-      else if (marker === fence) fence = ''
+      else if (isFenceClose(line, fence)) fence = ''
       return
     }
     if (!fence && HEADING_LINE_RE.test(line)) lines.push(index)
@@ -1114,12 +1127,19 @@ watch(
 onMounted(() => {
   if (isEditing.value) mountEditor()
   else renderReadHtml()
-  // 监听外层滚动画布以在纯净阅读时同步高亮大纲
-  cmHostRef.value?.closest('.qm-stage')?.addEventListener('scroll', onStageScroll, { passive: true })
-  previewRef.value?.closest('.qm-stage')?.addEventListener('scroll', onStageScroll, { passive: true })
+  // 监听外层滚动画布以在纯净阅读时同步高亮大纲；画布常驻，卸载时必须逐一摘掉监听
+  const stages = new Set<Element>()
+  const hostStage = cmHostRef.value?.closest('.qm-stage')
+  const previewStage = previewRef.value?.closest('.qm-stage')
+  if (hostStage) stages.add(hostStage)
+  if (previewStage) stages.add(previewStage)
+  scrollStages = [...stages]
+  for (const stage of scrollStages) stage.addEventListener('scroll', onStageScroll, { passive: true })
 })
 
 onBeforeUnmount(() => {
+  for (const stage of scrollStages) stage.removeEventListener('scroll', onStageScroll)
+  scrollStages = []
   if (scrollFrame) cancelAnimationFrame(scrollFrame)
   destroyEditor()
 })

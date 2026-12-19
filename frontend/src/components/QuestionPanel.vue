@@ -5,6 +5,7 @@ import { fetchAllQuestions } from '../api/questions'
 import type { QuestionSummary } from '../api/types'
 import { messageOf } from '../api/client'
 import { relativeTime } from '../utils/format'
+import { plainExcerpt } from '../utils/markdown'
 import QmButton from './QmButton.vue'
 import QmTooltip from './QmTooltip.vue'
 
@@ -119,13 +120,13 @@ function createQuestion(): void {
             <span v-if="item.links[0]?.section_title" class="qm-qpanel-sec">{{ item.links[0].section_title }}</span>
             <span class="qm-qpanel-meta">{{ relativeTime(item.updated_at) }}</span>
           </span>
-          <span class="qm-qpanel-stem">{{ item.stem }}</span>
+          <span class="qm-qpanel-stem">{{ plainExcerpt(item.stem) }}</span>
         </button>
         <QmTooltip class="qm-qpanel-jump-host" text="在题库中打开（可作答与编辑）">
           <button
             type="button"
             class="qm-qpanel-jump"
-            :aria-label="`在题库中打开：${item.stem}`"
+            :aria-label="`在题库中打开：${plainExcerpt(item.stem)}`"
             @click="emit('open-question', item.id)"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

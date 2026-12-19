@@ -46,6 +46,11 @@ export function occupyLayer(): () => void {
   }
 }
 
+/** 是否锚定浮层（下拉菜单、筛选弹层等）或居中面板正处于打开状态：供页面级快捷键避让。 */
+export function hasOpenLayer(): boolean {
+  return openLayers.length > 0
+}
+
 export function useAnchoredLayer(options: AnchoredLayerOptions) {
   const open = ref(false)
   const triggerRef = ref<HTMLElement | null>(null)

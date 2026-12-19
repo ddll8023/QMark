@@ -1,6 +1,6 @@
-<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页；排序入口在列表表头点击直接翻转升 / 降；出题是本页功能而非独立模块——工具条右端「出题」按弹窗内选定的知识库 / 文档范围抽一轮，工具条换成进度条、左栏换成本轮清单、右栏直接作答，交卷后在作答区内联结算；≤ 768px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头并入正文只留序号与题型，分类、关联、重要性 ±1、复制、编辑与删除收进右上悬浮簇。 -->
+<!-- 题库视图：桌面端工具条横跨两列，其下左侧 288px 题目列表、右侧作答区按 760 版心居中，三级筛选收进工具条的锚定 Popover；列表分页（默认 50 条 / 页），底栏左侧「第 x / y 题」按跨页连续位次计、右侧分页条只给上/下页与页读数；上一题 / 下一题到页边界自动翻页，键盘左右方向键与底栏按钮同口径（输入中、弹窗与浮层在场时不接管）；排序入口在列表表头点击直接翻转升 / 降；出题是本页功能而非独立模块——工具条右端「出题」按弹窗内选定的知识库 / 文档范围抽一轮，工具条换成进度条、左栏换成本轮清单、右栏直接作答，交卷后在作答区内联结算；≤ 768px 切换为列表与作答两段式全屏视图，工具条压成单行（筛选图标化、搜索折叠为开关、题量让位给列表底部计数）；单选即时判对错，主观题先展开再对照；题头并入正文只留序号与题型，分类、关联、重要性 ±1、复制、编辑与删除收进右上悬浮簇。 -->
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import ContextMenu from '../components/ContextMenu.vue'
 import type { ContextMenuItem } from '../components/ContextMenu.vue'
 import QuestionDialog from '../components/QuestionDialog.vue'
@@ -14,11 +14,12 @@ import QmTreeSelect from '../components/QmTreeSelect.vue'
 import type { QuestionPayload } from '../api/questions'
 import type { QuestionDetail, QuestionType } from '../api/types'
 import { messageOf } from '../api/client'
+import { hasOpenLayer } from '../composables/useAnchoredLayer'
 import { requestConfirm } from '../composables/useConfirm'
 import { pushToast } from '../composables/useToast'
 import { PAGE_SIZE, useQuestionBank } from '../composables/useQuestionBank'
 import { useQuizRun } from '../composables/useQuizRun'
-import { renderMarkdown } from '../utils/markdown'
+import { plainExcerpt, renderMarkdown } from '../utils/markdown'
 import { relativeTime } from '../utils/format'
 import { buildQuestionMarkdown, copyQuestionImage } from '../utils/questionCopy'
 import { exportQuizPdf, exportQuizWord } from '../utils/quizExport'
@@ -377,6 +378,29 @@ async function move(step: -1 | 1): Promise<void> {
   await bank.step(step)
 }
 
+/** 方向键切题：与底栏按钮同一入口；输入中、弹窗浮层、加载中或结算卡在场时不接管。 */
+function handleKeydown(event: KeyboardEvent): void {
+  // 长按连发不重复切题，避免并发请求乱序
+  if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+  const target = event.target as HTMLElement | null
+  if (
+    target &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable)
+  ) {
+    return
+  }
+  if (loading.value || quizLoading.value) return
+  if (dialogOpen.value || quizSetupOpen.value || copyMenu.open || linkMenu.open || quizShowSummary.value) return
+  // 锚定浮层（筛选弹层、下拉菜单）与回收站抽屉、确认框等模态都归它们自己处理
+  if (hasOpenLayer() || document.querySelector('[aria-modal="true"]')) return
+  event.preventDefault()
+  void move(event.key === 'ArrowRight' ? 1 : -1)
+}
+
 /** 打开出题设置：范围默认带入题库当前的知识库 / 文档筛选，可在弹窗里改选。 */
 function openQuiz(): void {
   quiz.openSetup({ categoryId: filter.categoryId, documentId: filter.documentId })
@@ -509,6 +533,7 @@ watch(() => props.focus?.token, async () => {
 })
 
 onMounted(async () => {
+  document.addEventListener('keydown', handleKeydown)
   await bank.loadCategories()
   await bank.load()
   // 入口计数与列表并行：不阻塞首屏，也不改当前选中题
@@ -517,6 +542,10 @@ onMounted(async () => {
     await bank.select(props.focus.id)
     mobilePane.value = 'reader'
   }
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', handleKeydown)
 })
 </script>
 
@@ -636,7 +665,7 @@ onMounted(async () => {
                 :aria-label="quizStateOf(item).cls === 'ok' ? '回答正确' : quizStateOf(item).cls === 'no' ? '回答错误' : quizStateOf(item).cls === 'done' ? '已展开答案' : '未作答'"
               >{{ quizStateOf(item).mark }}</span>
             </span>
-            <span class="qm-qb-item-stem">{{ item.stem }}</span>
+            <span class="qm-qb-item-stem">{{ plainExcerpt(item.stem) }}</span>
             <span class="qm-qb-item-meta">
               <span>重要性 {{ item.importance }}</span>
               <span>·</span>
@@ -694,7 +723,7 @@ onMounted(async () => {
               <span v-else class="qm-qb-badge unlinked">未关联</span>
               <span class="qm-qb-item-id">#{{ item.id }}</span>
             </span>
-            <span class="qm-qb-item-stem">{{ item.stem }}</span>
+            <span class="qm-qb-item-stem">{{ plainExcerpt(item.stem) }}</span>
             <span class="qm-qb-item-meta">
               <span>{{ item.category_name || '未分类' }}</span>
               <span>·</span>

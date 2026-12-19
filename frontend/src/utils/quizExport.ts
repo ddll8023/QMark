@@ -1,7 +1,7 @@
 /** 出题导出：按当前设置抽出的题目导出成 Word（标准 .docx，经 docx 库打包）或
  *  PDF（逐题渲染成图后用 jsPDF 按 A4 分页拼接）。
  *  两种导出共用同一内容口径：题干 + 选项；可选附带答案与解析（答案页/答案块远离题目）。
- *  Word 公式用 KaTeX 渲染成透明底图片内嵌，显示效果与页面一致（渲染失败才回退 LaTeX 原文）；
+ *  Word 公式用 KaTeX 渲染成透明底图片内嵌，SVG 围栏同样渲染成图内嵌，显示效果与页面一致（渲染失败才回退原文）；
  *  PDF 复用页面渲染样式，公式与代码与作答区一致。 */
 import MarkdownIt from 'markdown-it'
 import katex from 'katex'
@@ -23,7 +23,7 @@ import {
 } from 'docx'
 import type { ParagraphChild } from 'docx'
 import type { QuestionDetail } from '../api/types'
-import { renderMarkdown } from './markdown'
+import { isSvgFence, renderMarkdown, renderSvgFigure, svgFenceKey, svgFenceSources } from './markdown'
 import {
   buildQuestionBody,
   createOffscreenHolder,
@@ -139,7 +139,7 @@ function findInlineDollar(source: string, from: number): number {
   return -1
 }
 
-/** Word 内嵌公式图片：data 为 PNG 字节，宽高按 96dpi 像素与正文 10.5pt 对齐。 */
+/** Word 内嵌图片：data 为 PNG 字节，宽高按 96dpi 像素与正文 10.5pt 对齐；公式与 SVG 图形共用。 */
 interface MathImage {
   data: Uint8Array
   width: number
@@ -203,7 +203,56 @@ async function renderMathImages(questions: QuestionDetail[], withAnswer: boolean
     const image = await renderMathImage(source)
     if (image) images.set(source, image)
   }
+  for (const source of collectSvgSources(questions, withAnswer)) {
+    const image = await renderSvgImage(source)
+    if (image) images.set(source, image)
+  }
   return images
+}
+
+/** 收集需内嵌的 SVG 围栏源文（含答案与解析，随 withAnswer 决定），按源文去重。 */
+function collectSvgSources(questions: QuestionDetail[], withAnswer: boolean): string[] {
+  const sources = new Set<string>()
+  const collect = (text: string): void => {
+    for (const source of svgFenceSources(text)) sources.add(source)
+  }
+  for (const question of questions) {
+    collect(question.stem)
+    for (const option of question.options) collect(option.content)
+    if (withAnswer) {
+      collect(question.answer)
+      collect(question.analysis)
+    }
+  }
+  return [...sources]
+}
+
+/** 把单个 SVG 围栏渲染成透明底 PNG（3 倍像素密度）：限宽到 Word 正文宽，失败返回 null 由调用方回退代码段落。 */
+async function renderSvgImage(source: string): Promise<MathImage | null> {
+  const figure = renderSvgFigure(source)
+  if (!figure) return null
+  const holder = createOffscreenHolder()
+  const body = document.createElement('div')
+  // 限宽而非定宽：小图保持原尺寸，大图不超过 Word 正文宽度（约 673px @96dpi）
+  body.style.cssText = 'display:inline-block;max-width:640px;background:transparent;'
+  holder.appendChild(body)
+  try {
+    body.innerHTML = figure
+    void body.offsetHeight
+    await document.fonts.ready
+    const canvas = await toCanvas(body, { pixelRatio: 3 })
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+    if (!blob) return null
+    return {
+      data: new Uint8Array(await blob.arrayBuffer()),
+      width: Math.max(1, Math.round(body.offsetWidth)),
+      height: Math.max(1, Math.round(body.offsetHeight)),
+    }
+  } catch {
+    return null
+  } finally {
+    holder.remove()
+  }
 }
 
 /** 把文本里的公式占位符拆成「文字 run / 公式图片 run」；对应图片缺失时回退为 LaTeX 原文。 */
@@ -377,7 +426,28 @@ function blocksFromTokens(tokens: MdToken[], math: string[], images: MathImages,
       case 'fence':
       case 'code_block': {
         flushLead()
-        const lines = token.content.replace(/\n$/, '').split('\n')
+        const code = token.content.replace(/\n$/, '')
+        // SVG 围栏：与页面渲染同口径出图形，图片由导出前的预渲染阶段生成（仅 fence，缩进代码块不查图）
+        const svgImage =
+          token.type === 'fence' && isSvgFence(code) ? images.get(svgFenceKey(code)) : undefined
+        if (svgImage) {
+          out.push(
+            new Paragraph({
+              children: [
+                new ImageRun({
+                  type: 'png',
+                  data: svgImage.data,
+                  transformation: { width: svgImage.width, height: svgImage.height },
+                }),
+              ],
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 80, after: 120 },
+            }),
+          )
+          index += 1
+          continue
+        }
+        const lines = code.split('\n')
         const children: TextRun[] = lines.map(
           (line, lineIndex) =>
             new TextRun({

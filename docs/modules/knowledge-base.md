@@ -35,7 +35,7 @@
 
 前端状态由 `frontend/src/composables/useLibrary.ts` 承载（草稿、保存、目录树构建、层级移动与同级排序，文档请求持有序号隔离过期响应）。全局单例为确认框、轻提示、回收站与界面设置（`useConfirm.ts`、`useToast.ts`、`useTrash.ts`、`useSettings.ts`）。
 
-Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，KaTeX `trust` 禁用；原始 HTML 保持 `html: false` 拦截，仅放行 `data:image/svg+xml` 链接与经 `DOMParser` 清洗的内联 `<svg>`。
+Markdown 渲染使用 markdown-it + markdown-it-texmath + KaTeX，KaTeX `trust` 禁用；原始 HTML 保持 `html: false` 拦截，仅放行 `data:image/svg+xml` 链接、经 `DOMParser` 清洗的内联 `<svg>` 与整段为 `<svg>…</svg>` 的围栏代码块（直接渲染成图形，清洗或解析失败回退代码卡片）。
 
 代码与表格由 `utils/markdown.ts` 的渲染规则直出，`utils/highlight.ts` 负责着色：`fence` 规则产出 `.qm-code-card`（语言头、`data-n` 行号、逐行 `tk-*` 着色、复制按钮），`table_open/close` 产出一层 `.qm-table-wrap`。复制事件由 `main.ts` 的全局委托接管（卡片散落在各处的 `v-html` 里，逐处绑定必漏）。着色器为内置逐行扫描，不引入高亮库与主题包：6 类语言（ts/js/py/sql/json/bash/css）按行匹配注释、字符串、数字、关键字与调用名，块注释跨行状态由 `highlightCode` 维护；语言别名在 `normalizeLang` 归一，未知语言退化为 `text` 但仍带行号。
 
